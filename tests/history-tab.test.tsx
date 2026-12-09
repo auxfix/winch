@@ -67,4 +67,16 @@ describe("History tab", () => {
       expect(await screen.findByText("bot check hit")).toBeInTheDocument();
     });
   });
+
+  it("refetches when the tab becomes active again", async () => {
+    // the panel stays mounted between tab switches, so a one-shot mount
+    // fetch would never show downloads finished during the session
+    const { rerender } = render(<HistoryTab active={false} />);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(invokeMock).not.toHaveBeenCalled();
+    rerender(<HistoryTab active />);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("get_history")
+    );
+  });
 });

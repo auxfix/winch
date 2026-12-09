@@ -152,8 +152,12 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
     if (typeof picked !== "string") {
       return; // user cancelled — banner stays
     }
-    await invoke("set_cookie_file", { path: picked });
-    setCookieBanner(false);
+    try {
+      await invoke("set_cookie_file", { path: picked });
+      setCookieBanner(false);
+    } catch {
+      // persistence failed — keep the banner so the user can retry
+    }
   };
 
   const running = status === "running";

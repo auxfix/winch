@@ -317,4 +317,44 @@ describe("yt-ui tabs shell", () => {
       );
     });
   });
+
+  it("disables Update engine while an update is in flight", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
+    await screen.findByTestId("engine-info");
+    let release: (() => void) | undefined;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "update_engine")
+        return new Promise<string>((res) => {
+          release = () => res("2026.10.20.233405");
+        });
+      if (cmd === "engine_version")
+        return Promise.resolve({ version: "2026.10.10.233141", origin: "user" });
+      if (cmd === "get_history") return Promise.resolve([]);
+      if (cmd === "health_check")
+        return Promise.resolve({ ok: true, components: [] });
+      return Promise.resolve(undefined);
+    });
+    fireEvent.click(screen.getByRole("button", { name: /update engine/i }));
+    expect(screen.getByRole("button", { name: /updating/i })).toBeDisabled();
+    release!();
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /update engine/i })
+      ).toBeEnabled()
+    );
+  });
+
+  it("surfaces a failed settings save instead of swallowing it", async () => {
+    await renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
+    await screen.findByLabelText("Save path");
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "set_settings"
+        ? Promise.reject("disk full")
+        : Promise.resolve(undefined)
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/save failed/i);
+  });
 });

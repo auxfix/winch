@@ -35,6 +35,9 @@ function normalize(s: Partial<Settings>): Settings {
 export default function SettingsTab({ active }: { active: boolean }) {
   const [draft, setDraft] = useState<Settings>(DEFAULTS);
   const [engine, setEngine] = useState<EngineInfo | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [updateBusy, setUpdateBusy] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   // refetch on every open so backend-written changes (banner cookie picks,
   // engine updates) are never clobbered by a stale draft
@@ -63,10 +66,15 @@ export default function SettingsTab({ active }: { active: boolean }) {
       filters: [{ name: "cookies", extensions: ["txt"] }],
     });
     if (typeof picked === "string") {
-      // persist immediately; banner flow depends on it landing even if the
-      // settings draft is never saved
-      await invoke("set_cookie_file", { path: picked });
-      setDraft((d) => ({ ...d, cookie_file: picked, cookie_mode: "file" }));
+      try {
+        // persist immediately; banner flow depends on it landing even if the
+        // settings draft is never saved
+        await invoke("set_cookie_file", { path: picked });
+        setDraft((d) => ({ ...d, cookie_file: picked, cookie_mode: "file" }));
+        setSaveError(null);
+      } catch (e) {
+        setSaveError(String(e));
+      }
     }
   };
 
@@ -87,14 +95,28 @@ export default function SettingsTab({ active }: { active: boolean }) {
   };
 
   const save = () => {
-    invoke("set_settings", { settings: draft }).catch(() => {});
+    setSaveError(null);
+    invoke("set_settings", { settings: draft }).catch((e) =>
+      setSaveError(String(e))
+    );
   };
 
   const updateEngine = async () => {
-    await invoke("update_engine");
-    invoke<EngineInfo>("engine_version")
-      .then(setEngine)
-      .catch(() => setEngine(null));
+    if (updateBusy) {
+      return;
+    }
+    setUpdateBusy(true);
+    setUpdateError(null);
+    try {
+      await invoke("update_engine");
+      invoke<EngineInfo>("engine_version")
+        .then(setEngine)
+        .catch(() => setEngine(null));
+    } catch (e) {
+      setUpdateError(String(e));
+    } finally {
+      setUpdateBusy(false);
+    }
   };
 
   return (
@@ -174,11 +196,23 @@ export default function SettingsTab({ active }: { active: boolean }) {
           <span>
             Engine: {engine?.version ?? "unknown"} ({engine?.origin ?? "?"})
           </span>
-          <button onClick={updateEngine}>Update engine</button>
+          <button onClick={updateEngine} disabled={updateBusy}>
+            {updateBusy ? "Updating…" : "Update engine"}
+          </button>
         </section>
+        {updateError && (
+          <p className="error-line" role="alert">
+            Engine update failed: {updateError}
+          </p>
+        )}
       </div>
 
       <div className="settings-actions">
+        {saveError && (
+          <p className="error-line" role="alert">
+            Save failed: {saveError}
+          </p>
+        )}
         <button className="primary" onClick={save}>
           Save
         </button>

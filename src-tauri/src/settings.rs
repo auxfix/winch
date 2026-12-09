@@ -22,9 +22,7 @@ pub struct SettingsStore {
 
 impl SettingsStore {
     pub fn new(path: &std::path::Path) -> Self {
-        Self {
-            path: path.to_path_buf(),
-        }
+        Self { path: path.to_path_buf() }
     }
 
     pub fn load(&self) -> Settings {
@@ -34,14 +32,21 @@ impl SettingsStore {
             .unwrap_or_default()
     }
 
-    pub fn save(&self, settings: &Settings) {
+    /// Write via temp file + rename: readers never observe a half-written
+    /// settings.json, and a crash mid-write can't destroy the old one.
+    pub fn save(&self, settings: &Settings) -> Result<(), String> {
         if let Some(parent) = self.path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        if let Ok(json) = serde_json::to_vec_pretty(settings) {
-            let _ = std::fs::write(&self.path, json);
-        }
+        let json = serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?;
+        atomic_write(&self.path, &json)
     }
+}
+
+pub(crate) fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -72,13 +77,27 @@ mod tests {
         let mut s = store.load();
         s.save_path = Some("/home/me/Music".into());
         s.cookie_file = Some("/home/me/cookies.txt".into());
-        store.save(&s);
+        store.save(&s).unwrap();
 
         let reloaded = SettingsStore::new(&path).load();
         assert_eq!(reloaded.save_path.as_deref(), Some("/home/me/Music"));
         assert_eq!(
             reloaded.cookie_file.as_deref(),
             Some("/home/me/cookies.txt")
+        );
+    }
+
+    #[test]
+    fn save_is_atomic_and_leaves_no_temp_file() {
+        let path = temp_dir("atomic");
+        let store = SettingsStore::new(&path);
+        store
+            .save(&Settings { save_path: Some("/x".into()), ..Default::default() })
+            .unwrap();
+        assert!(path.exists());
+        assert!(
+            !path.with_extension("tmp").exists(),
+            "temp file must be renamed away"
         );
     }
 
@@ -109,7 +128,7 @@ mod tests {
         let mut s = store.load();
         assert_eq!(s.engine_path, None);
         s.engine_path = Some("/opt/newest/yt-dlp".into());
-        store.save(&s);
+        store.save(&s).unwrap();
         let reloaded = SettingsStore::new(&path).load();
         assert_eq!(reloaded.engine_path.as_deref(), Some("/opt/newest/yt-dlp"));
     }
@@ -121,7 +140,7 @@ mod tests {
         let mut s = store.load();
         assert_eq!(s.cookie_mode, None); // caller treats None as chrome
         s.cookie_mode = Some("none".into());
-        store.save(&s);
+        store.save(&s).unwrap();
         let reloaded = SettingsStore::new(&path).load();
         assert_eq!(reloaded.cookie_mode.as_deref(), Some("none"));
     }

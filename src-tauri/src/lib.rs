@@ -1,9 +1,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use downloader::{
     build_args, classify_is_cookie_issue, parse_error_line, parse_final_file, parse_progress_line,
-    run_engine, should_retry_without_cookies, DownloadMode, EngineConfig,
+    run_engine_tracked, should_retry_without_cookies, DownloadMode, EngineConfig,
 };
 use history::{HistoryEntry, HistoryStore};
 use serde::Serialize;
@@ -21,6 +22,15 @@ struct AppState {
     store: Mutex<SettingsStore>,
     running: Arc<AtomicBool>,
     history: Arc<HistoryStore>,
+    /// The live download child process, kept so app exit can kill it instead
+    /// of orphaning yt-dlp/ffmpeg to keep writing after the window closes.
+    child: Arc<Mutex<Option<std::process::Child>>>,
+}
+
+/// Mutex lock that survives poisoning: one panic under the store lock must
+/// not brick every later settings/history command.
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 #[derive(Clone, Serialize)]
@@ -58,11 +68,18 @@ fn env_default_if_absent(current: Option<&std::ffi::OsStr>) -> Option<&'static s
 #[cfg(target_os = "linux")]
 fn apply_linux_webkit_defaults() {
     const KEY: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
-    let current = std::env::var_os(KEY);
-    if let Some(value) = env_default_if_absent(current.as_deref()) {
-        // SAFETY: called once at process start, before any threads exist
-        unsafe {
-            std::env::set_var(KEY, value);
+    // The DMA-BUF renderer causes the Wayland crash `Gdk-Message: Error 71
+    // (Protocol error)`, verified on real GPUs. Disabling it costs rendering
+    // performance on X11 and newer stacks, so only apply the fix for Wayland
+    // sessions.
+    let on_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    if on_wayland {
+        let current = std::env::var_os(KEY);
+        if let Some(value) = env_default_if_absent(current.as_deref()) {
+            // SAFETY: called once at process start, before any threads exist
+            unsafe {
+                std::env::set_var(KEY, value);
+            }
         }
     }
 }
@@ -143,23 +160,17 @@ fn resolved_engine(
     }
 }
 
-#[tauri::command]
+/// async so the engine probe never runs on the main thread (sync commands
+/// do), and probed with a hard timeout: a wrong or hung binary must not
+/// stall the UI forever.
+#[tauri::command(async)]
 fn engine_version(app: AppHandle, state: State<AppState>) -> EngineInfo {
-    use std::process::Stdio;
-    let settings = state.store.lock().unwrap().load();
-    let (engine_path, _) = resolved_engine(&app, &settings);
-    let mut invocation = std::process::Command::new(&engine_path);
-    invocation.arg("--version").stdout(Stdio::piped());
-    let version = invocation
-        .output()
-        .ok()
-        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-        .filter(|v| !v.is_empty());
-    let origin = if settings
+    let settings = lock(&state.store).load();
+    let override_set = settings
         .engine_path
         .as_deref()
-        .is_some_and(|p| !p.trim().is_empty())
-    {
+        .is_some_and(|p| !p.trim().is_empty());
+    let origin = if override_set {
         "override"
     } else {
         match current_engine(&app) {
@@ -168,6 +179,8 @@ fn engine_version(app: AppHandle, state: State<AppState>) -> EngineInfo {
             engine::EngineOrigin::Path(_) => "path",
         }
     };
+    let (engine_path, _) = resolved_engine(&app, &settings);
+    let version = health::probe_engine_version(&engine_path, Duration::from_secs(5));
     EngineInfo {
         version,
         origin: origin.to_string(),
@@ -177,7 +190,7 @@ fn engine_version(app: AppHandle, state: State<AppState>) -> EngineInfo {
 /// Preflight: complain about missing engine pieces before a download starts.
 #[tauri::command(async)]
 fn health_check(app: AppHandle, state: State<AppState>) -> health::HealthReport {
-    let settings = state.store.lock().unwrap().load();
+    let settings = lock(&state.store).load();
     let (engine_path, engine_dir) = resolved_engine(&app, &settings);
     let components =
         health::verified_engine_components(&engine_path, engine_dir.as_deref());
@@ -204,7 +217,17 @@ fn update_engine(app: AppHandle) -> Result<String, String> {
         .app_data_dir()
         .unwrap_or_else(|_| std::env::temp_dir());
     let dest = data_dir.join(engine_file_name());
-    updater::download_to_file(&pick.url, &dest)?;
+    // download to a side file, verify it really is yt-dlp, then atomically
+    // replace: resolve_engine prefers app-data over the bundled copy, so a
+    // partial or wrong download written straight to `dest` would poison
+    // every later download until the user manually clears the override
+    updater::download_to_file(&pick.url, &dest, |candidate| {
+        match health::probe_engine_version(candidate, Duration::from_secs(5)) {
+            Some(v) if health::looks_like_ytdlp(&v) => Ok(()),
+            Some(v) => Err(format!("downloaded engine is not yt-dlp (reported: {v})")),
+            None => Err("downloaded engine failed verification".to_string()),
+        }
+    })?;
     Ok(pick.tag)
 }
 
@@ -244,23 +267,36 @@ fn history_entry(
     }
 }
 
+/// Persist a history entry without letting a write failure hide the download
+/// result — but never silently either.
+fn record_history(history: &HistoryStore, app: &AppHandle, entry: &HistoryEntry) {
+    if let Err(e) = history.append(entry) {
+        let _ = app.emit(
+            EVENT,
+            DownloadEvent::Log {
+                line: format!("history write failed: {e}"),
+            },
+        );
+    }
+}
+
 #[tauri::command]
 fn get_settings(state: State<AppState>) -> Settings {
-    state.store.lock().unwrap().load()
+    lock(&state.store).load()
 }
 
 #[tauri::command]
-fn set_settings(state: State<AppState>, settings: Settings) {
-    state.store.lock().unwrap().save(&settings);
+fn set_settings(state: State<AppState>, settings: Settings) -> Result<(), String> {
+    lock(&state.store).save(&settings)
 }
 
 #[tauri::command]
-fn set_cookie_file(state: State<AppState>, path: String) {
-    let store = state.store.lock().unwrap();
+fn set_cookie_file(state: State<AppState>, path: String) -> Result<(), String> {
+    let store = lock(&state.store);
     // merge over current settings so save_path survives
     let mut current = store.load();
     current.cookie_file = Some(path);
-    store.save(&current);
+    store.save(&current)
 }
 
 #[tauri::command]
@@ -287,7 +323,7 @@ fn start_download(
             return Err(format!("unknown mode: {mode}"));
         }
     };
-    let settings = state.store.lock().unwrap().load();
+    let settings = lock(&state.store).load();
     let (engine_path, engine_dir) = resolved_engine(&app, &settings);
     let mut config = EngineConfig {
         engine_path,
@@ -300,6 +336,7 @@ fn start_download(
     let app = app.clone();
     let running = state.running.clone();
     let history = state.history.clone();
+    let child_slot = state.child.clone();
     std::thread::spawn(move || {
         let _ = app.emit(EVENT, DownloadEvent::Started { url: url.clone() });
         let mut last_error: Option<String>;
@@ -331,45 +368,60 @@ fn start_download(
                         .unwrap_or_else(|_| std::ffi::OsString::from(format!("{dir}{sep}"))),
                 );
             }
-            let result = run_engine(&mut cmd, &mut |line| {
-                if let Some(p) = parse_progress_line(line) {
+            // Throttle progress events: yt-dlp can emit several --newline
+            // lines per second and each one is a serde + IPC round-trip.
+            // Emit on a time budget or a meaningful pct jump, whichever
+            // comes first; the frontend renders the latest value it hears.
+            let mut last_emit = Instant::now() - Duration::from_secs(60);
+            let mut last_pct = f64::NEG_INFINITY;
+            let result = run_engine_tracked(
+                &mut cmd,
+                &mut |line| {
+                    if let Some(p) = parse_progress_line(line) {
+                        let now = Instant::now();
+                        if now.duration_since(last_emit) >= Duration::from_millis(100)
+                            || (p.pct - last_pct).abs() >= 1.0
+                        {
+                            last_emit = now;
+                            last_pct = p.pct;
+                            let _ = app.emit(
+                                EVENT,
+                                DownloadEvent::Progress {
+                                    pct: p.pct,
+                                    speed: p.speed,
+                                    eta: p.eta,
+                                },
+                            );
+                        }
+                        return;
+                    }
+                    // everything else is narrative: show it live in the engine log
                     let _ = app.emit(
                         EVENT,
-                        DownloadEvent::Progress {
-                            pct: p.pct,
-                            speed: p.speed,
-                            eta: p.eta,
+                        DownloadEvent::Log {
+                            line: line.to_string(),
                         },
                     );
-                    return;
-                }
-                // everything else is narrative: show it live in the engine log
-                let _ = app.emit(
-                    EVENT,
-                    DownloadEvent::Log {
-                        line: line.to_string(),
-                    },
-                );
-                if let Some(err) = parse_error_line(line) {
-                    last_error = Some(err);
-                }
-                if let Some(file) = parse_final_file(line) {
-                    final_file = Some(file);
-                }
-            });
+                    if let Some(err) = parse_error_line(line) {
+                        last_error = Some(err);
+                    }
+                    if let Some(file) = parse_final_file(line) {
+                        final_file = Some(file);
+                    }
+                },
+                &child_slot,
+            );
 
             let handle = match result {
                 Ok(r) => r,
                 // spawn error: engine binary missing / not executable
                 Err(e) => {
                     running.store(false, Ordering::SeqCst);
-                    history.append(&history_entry(
-                        &url,
-                        &mode,
-                        false,
-                        "could not start engine",
-                        None,
-                    ));
+                    record_history(
+                        &history,
+                        &app,
+                        &history_entry(&url, &mode, false, "could not start engine", None),
+                    );
                     let _ = app.emit(
                         EVENT,
                         DownloadEvent::Finished {
@@ -407,7 +459,11 @@ fn start_download(
         } else {
             last_error.unwrap_or_else(|| "download failed".to_string())
         };
-        history.append(&history_entry(&url, &mode, handle.ok, &message, final_file));
+        record_history(
+            &history,
+            &app,
+            &history_entry(&url, &mode, handle.ok, &message, final_file),
+        );
         let _ = app.emit(
             EVENT,
             DownloadEvent::Finished {
@@ -428,7 +484,6 @@ pub fn run() {
     apply_linux_webkit_defaults();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let config_dir = app
                 .path()
@@ -443,6 +498,7 @@ pub fn run() {
                 store: Mutex::new(store),
                 running: Arc::new(AtomicBool::new(false)),
                 history: Arc::new(HistoryStore::new(&data_dir.join("history.json"))),
+                child: Arc::new(Mutex::new(None)),
             });
             Ok(())
         })
@@ -456,6 +512,18 @@ pub fn run() {
             health_check,
             update_engine
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // kill a live download child on exit so quitting doesn't orphan
+            // yt-dlp/ffmpeg to keep writing files after the window is gone
+            if let tauri::RunEvent::Exit = event
+                && let Some(state) = app.try_state::<AppState>()
+                && let Ok(mut guard) = state.child.lock()
+                && let Some(child) = guard.as_mut()
+            {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        });
 }

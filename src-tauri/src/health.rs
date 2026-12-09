@@ -169,7 +169,10 @@ pub fn verified_engine_components(
         Some(dir) => bundled_components(engine_path, dir),
         None => path_components(&std::env::var_os("PATH").unwrap_or_default()),
     };
-    let probe = probe_engine_version(engine_path, std::time::Duration::from_secs(3));
+    // 8s: a cold zipapp start on a slow disk (or under antivirus scanning)
+    // can take a couple of seconds; 3s produced false "engine did not
+    // answer" blocks on healthy setups
+    let probe = probe_engine_version(engine_path, std::time::Duration::from_secs(8));
     if let Some(engine) = comps.iter_mut().find(|c| c.name == "yt-dlp") {
         match probe {
             Some(v) if looks_like_ytdlp(&v) => {

@@ -120,7 +120,7 @@ export default function App() {
           <DownloadTab blocked={blocked} />
         </section>
         <section className="panel" hidden={tab !== "history"} role="tabpanel">
-          <HistoryTab />
+          <HistoryTab active={tab === "history"} />
         </section>
         <section className="panel" hidden={tab !== "settings"} role="tabpanel">
           <SettingsTab active={tab === "settings"} />

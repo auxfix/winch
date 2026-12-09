@@ -20,14 +20,20 @@ function fmtTime(ts: number): string {
   return WHEN_FORMATTER.format(ts);
 }
 
-export default function HistoryTab() {
+export default function HistoryTab({ active = true }: { active?: boolean }) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
 
+  // refetch on every activation: the panel stays mounted (hidden) between
+  // tab switches, so a one-shot mount fetch would never show downloads that
+  // finished during this session
   useEffect(() => {
+    if (!active) {
+      return;
+    }
     invoke<HistoryEntry[]>("get_history")
       .then((entries) => setEntries(entries))
       .catch(() => setEntries([]));
-  }, []);
+  }, [active]);
 
   return (
     <div className={entries !== null && entries.length > 0 ? "history" : undefined}>

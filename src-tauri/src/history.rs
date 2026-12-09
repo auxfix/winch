@@ -36,16 +36,20 @@ impl HistoryStore {
         self.read()
     }
 
-    pub fn append(&self, entry: &HistoryEntry) {
+    pub fn append(&self, entry: &HistoryEntry) -> Result<(), String> {
         let mut entries = self.read();
         entries.insert(0, entry.clone());
         entries.truncate(HISTORY_MAX);
         if let Some(parent) = self.path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
         }
-        if let Ok(json) = serde_json::to_vec(&entries) {
-            let _ = std::fs::write(&self.path, json);
-        }
+        let json = serde_json::to_vec(&entries).map_err(|e| e.to_string())?;
+        // temp file + rename: a concurrent get_history can never observe a
+        // half-written file (which would silently load as empty and then
+        // lose every older entry on the next append)
+        let tmp = self.path.with_extension("tmp");
+        std::fs::write(&tmp, &json).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &self.path).map_err(|e| e.to_string())
     }
 }
 
@@ -86,8 +90,8 @@ mod tests {
     fn append_then_load_roundtrip() {
         let path = temp_path("roundtrip");
         let store = HistoryStore::new(&path);
-        store.append(&entry("one", true));
-        store.append(&entry("two", false));
+        store.append(&entry("one", true)).unwrap();
+        store.append(&entry("two", false)).unwrap();
 
         let entries = store.load();
         assert_eq!(entries.len(), 2);
@@ -111,7 +115,7 @@ mod tests {
         let path = temp_path("cap");
         let store = HistoryStore::new(&path);
         for i in 0..(HISTORY_MAX + 10) {
-            store.append(&entry(&i.to_string(), true));
+            store.append(&entry(&i.to_string(), true)).unwrap();
         }
         let entries = store.load();
         assert_eq!(entries.len(), HISTORY_MAX);

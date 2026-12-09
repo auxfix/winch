@@ -44,28 +44,55 @@ pub fn pick_asset(json: &str, os: &str) -> Option<PickedAsset> {
         .map(|a| PickedAsset { tag, url: a.url })
 }
 
-/// Download `url` into `dest` following redirects. Returns error text on
-/// failure. Network side — no test double here.
-pub fn download_to_file(url: &str, dest: &std::path::Path) -> Result<(), String> {
-    let resp = reqwest::blocking::get(url)
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?;
-    let bytes = resp.bytes().map_err(|e| e.to_string())?;
-    if let Some(parent) = dest.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    }
-    std::fs::write(dest, &bytes).map_err(|e| e.to_string())?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let mut perms = std::fs::metadata(dest)
+/// Download `url` following redirects into a `.part` file beside `dest`, run
+/// `verify` on it, then atomically rename it onto `dest`. A partial, corrupt,
+/// or wrong download therefore never replaces a working engine — and since
+/// `resolve_engine` prefers app-data over the bundled copy, a bad write there
+/// would poison every subsequent download.
+///
+/// Network side — no test double here; the pure pieces above are covered.
+pub fn download_to_file(
+    url: &str,
+    dest: &std::path::Path,
+    verify: impl FnOnce(&std::path::Path) -> Result<(), String>,
+) -> Result<(), String> {
+    let part = part_path(dest);
+    let result = (|| -> Result<(), String> {
+        let resp = reqwest::blocking::get(url)
             .map_err(|e| e.to_string())?
-            .permissions();
-        perms.set_mode(0o755);
-        std::fs::set_permissions(dest, perms).map_err(|e| e.to_string())?;
+            .error_for_status()
+            .map_err(|e| e.to_string())?;
+        let bytes = resp.bytes().map_err(|e| e.to_string())?;
+        if let Some(parent) = part.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&part, &bytes).map_err(|e| e.to_string())?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&part)
+                .map_err(|e| e.to_string())?
+                .permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&part, perms).map_err(|e| e.to_string())?;
+        }
+        verify(&part)?;
+        std::fs::rename(&part, dest).map_err(|e| e.to_string())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&part);
     }
-    Ok(())
+    result
+}
+
+/// `yt-dlp` → `yt-dlp.part`, `yt-dlp.exe` → `yt-dlp.exe.part`
+fn part_path(dest: &std::path::Path) -> std::path::PathBuf {
+    let mut name = dest
+        .file_name()
+        .map(|n| n.to_owned())
+        .unwrap_or_else(|| std::ffi::OsString::from("engine"));
+    name.push(".part");
+    dest.with_file_name(name)
 }
 
 #[cfg(test)]
@@ -121,5 +148,17 @@ mod tests {
     fn missing_asset_is_none() {
         assert!(pick_asset(JSON_FIXTURE, "templeos").is_none());
         assert!(pick_asset("not json", "linux").is_none());
+    }
+
+    #[test]
+    fn part_path_keeps_extension_and_appends_part() {
+        assert_eq!(
+            part_path(std::path::Path::new("/data/yt-dlp")),
+            std::path::PathBuf::from("/data/yt-dlp.part")
+        );
+        assert_eq!(
+            part_path(std::path::Path::new("/data/yt-dlp.exe")),
+            std::path::PathBuf::from("/data/yt-dlp.exe.part")
+        );
     }
 }

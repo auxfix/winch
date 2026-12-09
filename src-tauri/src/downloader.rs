@@ -23,17 +23,40 @@ pub struct EngineResult {
 /// Run the engine process: stream stdout AND stderr line-by-line into
 /// `on_line` while it runs (slow retries must be visible, not silent),
 /// capture the stderr tail, and report the exit status.
+// convenience wrapper without child tracking; the app uses run_engine_tracked,
+// tests use this one
+#[allow(dead_code)]
 pub fn run_engine<F>(cmd: &mut Command, on_line: &mut F) -> std::io::Result<EngineResult>
+where
+    F: FnMut(&str) + Send,
+{
+    let slot = std::sync::Mutex::new(None);
+    run_engine_tracked(cmd, on_line, &slot)
+}
+
+/// Like [`run_engine`], but registers the spawned child in `child_slot` so
+/// the app can kill it on exit instead of orphaning it; the slot is cleared
+/// once the child has been reaped.
+pub fn run_engine_tracked<F>(
+    cmd: &mut Command,
+    on_line: &mut F,
+    child_slot: &std::sync::Mutex<Option<std::process::Child>>,
+) -> std::io::Result<EngineResult>
 where
     F: FnMut(&str) + Send,
 {
     use std::process::Stdio;
     // freshly-written scripts can transiently refuse exec with ETXTBSY
-    // (write-exclusion lingers a beat after fs::write returns); retry briefly
+    // (write-exclusion lingers a beat after fs::write returns); retry for a
+    // bounded window rather than spinning forever if the file stays busy
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
     let mut child = loop {
         match cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
             Ok(child) => break child,
-            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && std::time::Instant::now() < deadline =>
+            {
                 std::thread::sleep(std::time::Duration::from_millis(5));
                 continue;
             }
@@ -43,6 +66,7 @@ where
 
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();
+    *child_slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(child);
 
     // stderr reader and stdout reader both call the same parser; the lock is
     // held only for the callback, which is cheap (parse + emit)
@@ -75,7 +99,16 @@ where
                 cb(&line);
             }
         }
-        let status = child.wait()?;
+        let status = {
+            let mut guard = child_slot.lock().unwrap_or_else(|e| e.into_inner());
+            match guard.as_mut() {
+                Some(child) => child.wait()?,
+                None => {
+                    return Err(std::io::Error::other("child slot emptied during run"));
+                }
+            }
+        };
+        *child_slot.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let tail = stderr_handle.join().unwrap_or_default();
         Ok((status, tail))
     })?;
@@ -186,15 +219,20 @@ pub fn parse_error_line(line: &str) -> Option<String> {
     }
 }
 
-/// A lone path line with no `[prefix]` and one path-shaped thing on it is
-/// what `--print after_move:filepath` emits — the final file on disk.
+/// A lone path-shaped line with no `[prefix]` and no narrative prefix is what
+/// `--print after_move:filepath` emits — the final file on disk. The shape
+/// check (absolute path, or a separator + extension) keeps prose like
+/// "Deleting file cache directory /home/u/.cache" from stealing the slot.
 pub fn parse_final_file(line: &str) -> Option<String> {
     let t = line.trim();
     const NON_PATH: [&str; 3] = ["ERROR:", "WARNING", "Deprecated"];
     if t.is_empty() || t.starts_with('[') || NON_PATH.iter().any(|p| t.starts_with(p)) {
         return None;
     }
-    Some(t.to_string())
+    let p = std::path::Path::new(t);
+    let path_shaped = p.is_absolute()
+        || ((t.contains('/') || t.contains('\\')) && p.extension().is_some());
+    path_shaped.then(|| t.to_string())
 }
 
 /// Build the full argv for one download, per PLAN.md locked flags.
@@ -272,6 +310,25 @@ mod final_file_tests {
         assert_eq!(
             parse_final_file("WARNING: [youtube] Read timed out, retrying"),
             None
+        );
+    }
+
+    #[test]
+    fn narrative_lines_are_not_final_file() {
+        // prose without a path shape must not overwrite the real result
+        assert_eq!(parse_final_file("Finishing beta"), None);
+        assert_eq!(parse_final_file("song.mp3"), None);
+        assert_eq!(
+            parse_final_file("Deleting file cache directory /home/u/.cache/yt-dlp"),
+            None
+        );
+    }
+
+    #[test]
+    fn relative_path_with_extension_is_final_file() {
+        assert_eq!(
+            parse_final_file("out/song.mp3"),
+            Some("out/song.mp3".to_string())
         );
     }
 }
@@ -420,6 +477,27 @@ mod runner_tests {
         let script = fixture_script("\ni=0; while [ $i -lt 4000 ]; do printf '\u{e6fc}\u{0935}'; i=$((i+1)); done >&2; echo done >&2; echo handled >&2");
         let result = run_engine(&mut Command::new(&script), &mut |_| {});
         assert!(result.is_ok() && result.unwrap().ok);
+    }
+
+    #[test]
+    fn child_is_registered_then_cleared_after_reap() {
+        // the exit-killer depends on the slot: populated while running,
+        // empty again once the child has been waited on
+        let script = fixture_script("echo hi");
+        let slot = std::sync::Mutex::new(None);
+        let slot_ref = &slot;
+        let mut saw_child = false;
+        let result = run_engine_tracked(&mut Command::new(&script), &mut |_| {
+            // the line callback only runs while the child is alive
+            saw_child = slot_ref.lock().unwrap().is_some();
+        }, &slot)
+        .unwrap();
+        assert!(result.ok);
+        assert!(saw_child, "child must be registered in the slot while running");
+        assert!(
+            slot.lock().unwrap().is_none(),
+            "slot must be cleared after the child is reaped"
+        );
     }
 }
 
