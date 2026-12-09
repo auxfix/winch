@@ -32,7 +32,7 @@ The engine set is fetched by an OS-aware script — rerun it on whichever OS you
 ```bash
 ./scripts/fetch-engine.sh          # Linux
 # on Windows run the same script under MSYS/Git-Bash:
-# sh scripts/fetch-engine.sh
+# bash scripts/fetch-engine.sh
 ```
 
 It pulls the yt-dlp nightly (stored as `src-tauri/engine/yt-dlp` / `yt-dlp.exe`), ffmpeg + ffprobe, and deno (required for yt-dlp's YouTube JS challenges).
@@ -74,6 +74,12 @@ Releases are tag-driven: pushing a `vX.Y.Z` tag runs
    (`tauri build --bundles appimage,deb`),
 4. publishes a GitHub Release whose description is auto-generated from the
    commits since the previous tag, plus a bundled-components license summary.
+
+   Want a hand-crafted description? Drop `.github/release-notes/vX.Y.Z.md`
+   into the repo — it becomes the release body, with the auto-generated
+   commit log appended under a "What's changed" heading. (v0.0.1 is the
+   first user of this.) Re-pushing a tag is safe: an existing release gets
+   its notes/assets refreshed instead of failing.
 
 To cut a release:
 

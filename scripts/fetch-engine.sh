@@ -1,8 +1,11 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 # Fetch the engine set (yt-dlp + ffmpeg + deno) for the CURRENT build target
 # into src-tauri/engine/. Only the current target's binaries are kept, so the
 # resource bundle stays small. Linux CI runs this for linux builds; Windows
 # builds run it again on Windows.
+#
+# NOTE: bash is required (the `pipefail` below is a bashism — Ubuntu's /bin/sh
+# is dash, which rejects it with exit code 2).
 #
 # Usage: scripts/fetch-engine.sh [linux|windows]
 set -euo pipefail

@@ -59,7 +59,8 @@ jobs:
           (cd src-tauri && cargo test)
 
       - name: Fetch engine binaries (yt-dlp, ffmpeg, ffprobe, deno)
-        run: sh scripts/fetch-engine.sh linux
+        # explicit bash: the script needs it (pipefail); Ubuntu's sh is dash
+        run: bash scripts/fetch-engine.sh linux
 
       - name: Build bundles
         run: npm run tauri build -- --bundles appimage,deb
@@ -77,33 +78,53 @@ jobs:
             gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
               -f tag_name="$TAG" -q .body > auto-notes.md
           fi
-          {
-            echo "## yt-ui $TAG — Linux"
-            echo
-            echo "Plug-and-play bundles with the full engine set inside: **AppImage** (run directly, no install) and **.deb** (install). yt-dlp, ffmpeg, ffprobe and deno are bundled — nothing extra to set up."
-            echo
-            cat auto-notes.md
-            echo
-            echo "### Bundled third-party components"
-            echo
-            echo "- **yt-dlp** (nightly) — Unlicense"
-            echo "- **ffmpeg / ffprobe** — GPL-2.0-or-later (-gpl builds; see THIRD-PARTY-LICENSES.md for source availability)"
-            echo "- **deno** — MIT"
-            echo
-            echo "Full license details: THIRD-PARTY-LICENSES.md and licenses/ in the repository."
-          } > release-notes.md
+          TEMPLATE=".github/release-notes/$TAG.md"
+          if [ -f "$TEMPLATE" ]; then
+            # hand-crafted description for this tag, commit log appended
+            {
+              cat "$TEMPLATE"
+              echo
+              echo "---"
+              echo
+              echo "## 📜 What's changed"
+              echo
+              cat auto-notes.md
+            } > release-notes.md
+          else
+            {
+              echo "## yt-ui $TAG — Linux"
+              echo
+              echo "Plug-and-play bundles with the full engine set inside: **AppImage** (run directly, no install) and **.deb** (install). yt-dlp, ffmpeg, ffprobe and deno are bundled — nothing extra to set up."
+              echo
+              cat auto-notes.md
+              echo
+              echo "### Bundled third-party components"
+              echo
+              echo "- **yt-dlp** (nightly) — Unlicense"
+              echo "- **ffmpeg / ffprobe** — GPL-2.0-or-later (-gpl builds; see THIRD-PARTY-LICENSES.md for source availability)"
+              echo "- **deno** — MIT"
+              echo
+              echo "Full license details: THIRD-PARTY-LICENSES.md and licenses/ in the repository."
+            } > release-notes.md
+          fi
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file release-notes.md \
-            src-tauri/target/release/bundle/appimage/*.AppImage \
-            src-tauri/target/release/bundle/deb/*.deb
+          ASSETS=(src-tauri/target/release/bundle/appimage/*.AppImage src-tauri/target/release/bundle/deb/*.deb)
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            # re-run for an existing tag: refresh description + assets in place
+            gh release edit "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md
+            gh release upload "$GITHUB_REF_NAME" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file release-notes.md \
+              "${ASSETS[@]}"
+          fi
 
 # Windows (deferred per PLAN — "start with Linux"): duplicate this job with
-# `runs-on: windows-latest`, run `sh scripts/fetch-engine.sh windows` under
+# `runs-on: windows-latest`, run `bash scripts/fetch-engine.sh windows` under
 # Git-Bash (the runner provides it), build with
 # `npm run tauri build -- --bundles nsis`, and upload the same way.
