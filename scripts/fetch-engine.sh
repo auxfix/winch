@@ -38,11 +38,13 @@ curl -fsSL -o "$dest/$ytdlp_name" \
 if [ "$target" != "windows" ]; then chmod +x "$dest/$ytdlp_name"; fi
 
 # ffmpeg + ffprobe (yt-dlp's own builds)
+# ffplay is intentionally NOT bundled: it's a media player that neither
+# yt-dlp nor yt-ui ever invokes (see THIRD-PARTY-LICENSES.md).
 if [ "$target" = "windows" ]; then
   echo "- ffmpeg (win64-gpl)"
   curl -fsSL -o "$dest/ffmpeg.zip" \
     "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
-  (cd "$dest" && unzip -oq ffmpeg.zip && mv ffmpeg-master-latest-win64-gpl/bin/ff* . && rm -rf ffmpeg-master-latest-win64-gpl ffmpeg.zip)
+  (cd "$dest" && unzip -oq ffmpeg.zip && mv ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe ffmpeg-master-latest-win64-gpl/bin/ffprobe.exe . && rm -rf ffmpeg-master-latest-win64-gpl ffmpeg.zip)
 else
   echo "- ffmpeg (linux64-gpl)"
   curl -fsSL -o "$dest/ffmpeg.tar.xz" \

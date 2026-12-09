@@ -53,11 +53,49 @@ The app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` at startup unless you already se
 All gates must be green at all times; fixes land as a RED→GREEN pass per unit:
 
 ```bash
-cd src-tauri && cargo test            # Rust: 43 tests
-npx vitest run                        # front-end: 25 tests
+cd src-tauri && cargo test            # Rust: 71 tests
+npx vitest run                        # front-end: 34 tests
 cd src-tauri && cargo clippy --all-targets   # no warnings
 npx tsc --noEmit                      # types clean
 ```
+
+CI (GitHub Actions) runs the Linux gates — vitest, typecheck+build, cargo test
+and clippy — on every push to `main` and every PR (`.github/workflows/ci.yml`).
+
+## Releases
+
+Releases are tag-driven: pushing a `vX.Y.Z` tag runs
+`.github/workflows/release.yml`, which
+
+1. re-runs the test gates (no release from red tests),
+2. fetches the engine set (`scripts/fetch-engine.sh linux`) so the bundles are
+   **plug and play** — yt-dlp, ffmpeg, ffprobe and deno are inside,
+3. builds the Linux bundles (**AppImage** + **.deb**)
+   (`tauri build --bundles appimage,deb`),
+4. publishes a GitHub Release whose description is auto-generated from the
+   commits since the previous tag, plus a bundled-components license summary.
+
+To cut a release:
+
+```bash
+# 1. bump `version` in package.json, src-tauri/tauri.conf.json and
+#    src-tauri/Cargo.toml (keep all three equal)
+# 2. commit, then:
+git tag v0.2.0 && git push && git push origin v0.2.0
+```
+
+Windows bundles are deferred ("start with Linux"); `release.yml` ends with a
+comment showing where a `windows-latest` job goes.
+
+## Licensing
+
+- **yt-ui's own code: MIT** — see [`LICENSE`](LICENSE).
+- The bundle ships third-party binaries: yt-dlp (Unlicense), ffmpeg/ffprobe
+  (**GPL-2.0-or-later**, the `-gpl` builds), deno (MIT). Attribution, the GPL
+text, and the source-availability offer live in
+  [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md) and `licenses/`.
+- The Rust dependency tree (480 crates) is entirely permissive — no copyleft
+  crates anywhere in it.
 
 ## Contributing
 
@@ -68,7 +106,7 @@ Contributions welcome — the app is small and opinionated on purpose, so a few 
 3. **Tests are RED→GREEN by habit.** Write the failing test first, then the fix. If you're deliberately changing a contract (e.g. the runner now feeding stderr to the parser), say so in the commit message.
 4. **Don't regenerate engine assets.** `src-tauri/engine/` is filled by `scripts/fetch-engine.sh`; commit script changes, not re-fetched binaries — binaries are build-day inputs and live unpacked on the build machine.
 5. **Commit style:** one-line summary, blank line, bullet body. Example: `fix(engine): --progress, ffmpeg-location, PATH for deno`.
-6. **Cross-platform honesty:** changes to engine resolution, path handling, or arg building must be Windows-safe (`cfg!(windows)` gates, `PathBuf` joins, no Unix-only shell assumptions). There is no CI here, so the reviewer's Windows run is the safety net — call out what you couldn't test.
+6. **Cross-platform honesty:** changes to engine resolution, path handling, or arg building must be Windows-safe (`cfg!(windows)` gates, `PathBuf` joins, no Unix-only shell assumptions). CI only covers Linux, so the reviewer's Windows run is the safety net — call out what you couldn't test.
 7. **Where the bugs live** ("my app doesn't do X" fixes): `src-tauri/src/downloader.rs` (arg builder/parser/runner), `src-tauri/src/lib.rs` (commands, events, engine resolution), `src/components/*.tsx` (the three tabs). The shell conventions (all tabs stay mounted; Settings refetches on open) are deliberate — see `src/App.tsx`.
 
 ## Project layout
@@ -76,8 +114,11 @@ Contributions welcome — the app is small and opinionated on purpose, so a few 
 ```
 src/                     React front end (DownloadTab, HistoryTab, SettingsTab)
 src-tauri/src/           Rust commands, engine chain, yt-dlp plumbing
-src-tauri/engine/        fetched binaries (build-day inputs)
+src-tauri/engine/        fetched binaries (build-day inputs, gitignored)
 scripts/fetch-engine.sh  engine set fetcher (run per build OS)
 tests/                   vitest suites
+.github/workflows/       CI + tag-driven release pipelines
+licenses/                bundled-license texts (GPL-2.0, deno MIT)
 PLAN.md                  locked decisions / milestone ledger
+THIRD-PARTY-LICENSES.md  what ships, under which license, source offers
 ```
