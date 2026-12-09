@@ -28,4 +28,7 @@ dist-ssr
 yt-dlp-ui/
 
 # bundled engine binaries — restore with scripts/fetch-engine.sh
-src-tauri/engine/
+# README.txt stays tracked so the `engine/*` resource glob in tauri.conf.json
+# always matches (tauri-build fails the build script on an empty/missing dir)
+src-tauri/engine/*
+!src-tauri/engine/README.txt
