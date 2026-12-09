@@ -33,9 +33,11 @@ jobs:
       - name: Install Linux system dependencies
         run: |
           sudo apt-get update
+          # nasm: aws-lc-sys (rustls TLS backend) needs it on x86_64 and the
+          # ubuntu-22.04 runner image does not ship it
           sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl \
             wget file libxdo-dev libssl-dev libayatana-appindicator3-dev \
-            librsvg2-dev patchelf
+            librsvg2-dev patchelf nasm
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
