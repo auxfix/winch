@@ -113,21 +113,47 @@ case "$os" in
       || fail "hdiutil verify failed: $(tail -n 5 "$target/smoke-hdiutil.log")"
     notes+=("hdiutil verify: passed")
     rm -rf "$target/smoke"
-    mkdir -p "$target/smoke"
-    mountpoint=$(hdiutil attach -nobrowse -readonly -mountrandom "$target/smoke" "$dmg" \
-      | awk -F'\t' '/\/Volumes\// {print $NF}' | tail -1)
-    [ -n "$mountpoint" ] || fail "could not mount the DMG"
+    # a fixed mount point: the DMG name is not known here and a parsed
+    # `hdiutil attach` listing is easy to misread
+    mountpoint="$target/smoke/mnt"
+    mkdir -p "$mountpoint"
+    hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "$dmg" \
+      > "$target/smoke-hdiutil.log" 2>&1 \
+      || fail "could not mount the DMG: $(tail -n 5 "$target/smoke-hdiutil.log")"
     app="$mountpoint/yt-ui.app"
+    [ -d "$app" ] || fail "yt-ui.app is not on the DMG"
     main="$app/Contents/MacOS/yt-ui"
-    archs=$(lipo -info "$main" 2>&1) || fail "lipo failed on the app binary"
-    case "$archs" in
-      *x86_64*arm64*|*arm64*x86_64*) notes+=("app binary: $archs") ;;
-      *) fail "app binary is not universal: $archs" ;;
-    esac
+    engine="$app/Contents/Resources/engine"
+    binaries=("$main" "$engine/yt-dlp" "$engine/ffmpeg" "$engine/ffprobe" "$engine/deno")
+    # everything the app launches must carry both slices...
+    for bin in "${binaries[@]}"; do
+      archs=$(lipo -info "$bin" 2>&1) || fail "lipo failed on $bin"
+      case "$archs" in
+        *x86_64*arm64*|*arm64*x86_64*) ;;
+        *) fail "$(basename "$bin") is not universal: $archs" ;;
+      esac
+    done
+    notes+=("app + 4 engine binaries: universal (x86_64 + arm64)")
+    # ...and none may need a newer macOS than the bundle declares. vtool
+    # reports `minos` for LC_BUILD_VERSION and `version` for the older
+    # LC_VERSION_MIN_MACOSX (the x86_64 slice of yt-dlp still uses it)
+    floor=$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$app/Contents/Info.plist") \
+      || fail "LSMinimumSystemVersion missing from Info.plist"
+    for bin in "${binaries[@]}"; do
+      build=$(vtool -show-build "$bin") || fail "vtool failed on $bin"
+      needs=$(printf '%s' "$build" | awk '$1 == "minos" || $1 == "version" { print $2 }' \
+        | sort -t . -k1,1n -k2,2n -k3,3n | tail -n 1)
+      [ -n "$needs" ] || fail "no deployment target reported for $(basename "$bin")"
+      newest=$(printf '%s\n%s\n' "$needs" "$floor" | sort -t . -k1,1n -k2,2n -k3,3n | tail -n 1)
+      [ "$newest" = "$floor" ] || fail "$(basename "$bin") needs macOS $needs, above the declared minimum $floor"
+      notes+=("$(basename "$bin"): macOS $needs+")
+    done
+    notes+=("declared minimum: macOS $floor")
     codesign --verify --deep --strict "$app" \
       || fail "codesign --verify --deep --strict rejected the app bundle"
     notes+=("codesign --verify --deep --strict: passed")
-    run_engine "$app/Contents/Resources/engine"
+    run_engine "$engine"
+    check_ffmpeg_license "$engine"
     hdiutil detach "$mountpoint" -quiet
     ;;
   *)
