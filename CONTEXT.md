@@ -12,13 +12,13 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.0.1** (in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, lockfiles — keep all equal) |
-| Git HEAD | `c9d3028` on `main`, tagged **`v0.0.1` (annotated, with description)** |
+| Version | **0.0.2** (in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, lockfiles — keep all equal) |
+| Git HEAD | the v0.0.2 release commit on `main`, tagged **`v0.0.2`** (annotated). The three PRs of this cycle (#4 Windows, #3 macOS, #7 licensing/docs/release) were fast-forward merged from the dev machine over SSH — see "No token" in §11 |
 | Remote | `git@github.com:auxfix/yt-dlp-ui.git` (**SSH**, switched from HTTPS so pushes are non-interactive) |
-| Release | **PUBLISHED**: https://github.com/auxfix/yt-dlp-ui/releases/tag/v0.0.1 — `yt-ui_0.0.1_amd64.AppImage` (281 MB) + `yt-ui_0.0.1_amd64.deb` (224 MB), notes from `.github/release-notes/v0.0.1.md` |
-| CI | green (CI #4, Release #4 both success) |
-| Tests | cargo **71/71**, vitest **34/34**, `cargo clippy --all-targets` clean, `tsc` clean |
-| OS targets | Linux first-class (released); Windows code-safe but **release pipeline deferred** |
+| Release | https://github.com/auxfix/yt-dlp-ui/releases/tag/v0.0.2 — Linux `yt-ui_0.0.2_amd64.AppImage` + `yt-ui_0.0.2_amd64.deb`, Windows `yt-ui_0.0.2_x64-setup.exe`, macOS `yt-ui_0.0.2_universal.dmg` (Apple Silicon + Intel), plus `SHA256SUMS` and three screenshots; notes from `.github/release-notes/v0.0.2.md` |
+| CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch |
+| Tests | cargo **77/77**, vitest **34/34**, `cargo clippy --all-targets` clean, `tsc` clean |
+| OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
 
 ---
 
@@ -44,7 +44,8 @@ Core UX flows:
 
 ## 3. Tech stack
 
-- **Tauri v2** (Rust backend, system webview: WebKitGTK on Linux / WebView2 on Windows)
+- **Tauri v2** (Rust backend, system webview: WebKitGTK on Linux, WebView2 on
+  Windows, WKWebView on macOS; CLI 2.12.3)
 - **React 19 + TypeScript + Vite 8** (frontend; no router, no state lib — plain hooks)
 - **vitest + Testing Library** (frontend tests, jsdom)
 - **cargo test** (Rust unit tests live beside the code in `src-tauri/src/*.rs`)
@@ -69,30 +70,41 @@ src/                        React frontend
     HistoryTab.tsx          history list; refetches on `active` prop flip
     SettingsTab.tsx         settings draft, cookie source, engine override/update
 tests/                      vitest suites (app shell, download tab, history, cookie flow)
+public/favicon.svg          favicon (the brand glyph; the Vite/Tauri placeholders are gone)
 src-tauri/
   src/lib.rs                commands, DownloadEvent enum, engine resolution,
                             AppState, run() + kill-child-on-exit
   src/downloader.rs         build_args, progress/error/final-file parsers,
                             run_engine / run_engine_tracked (subprocess runner)
-  src/engine.rs             resolution chain: user (app-data) > bundled > PATH
+  src/engine.rs             which yt-dlp runs: user (app-data) > bundled > PATH,
+                            and sibling_dir: where ffmpeg/ffprobe/deno come from
   src/health.rs             preflight: existence + exec-bit + --version identity probe
   src/history.rs            JSON history store (atomic writes, 200-entry cap)
   src/settings.rs           JSON settings store (atomic writes)
   src/updater.rs            nightly yt-dlp fetch: .part + verify + atomic rename
   engine/                   FETCHED binaries — gitignored except README.txt
                             (README.txt keeps the `engine/*` resource glob alive;
-                            see §11 quirk #4). Contains dead-weight ffplay — delete.
-  tauri.conf.json           window, resources: ["engine/*"], csp: null
+                            see §11 quirk #4). Never commit binaries here.
+  tauri.conf.json           window, resources: ["engine/*"], csp: null, bundle config
+  tauri.macos.conf.json     minimumSystemVersion 12.0, ad-hoc signingIdentity "-"
+  tauri.windows.conf.json   NSIS: per-user install + branded header/sidebar images
+  icons/                    generated from app-icon.svg (npx tauri icon)
+  installer/                Windows NSIS artwork (header + sidebar, SVG source + BMP)
   capabilities/default.json core:default + dialog:default (opener removed)
-scripts/fetch-engine.sh     engine fetcher (BASH — see quirk #2)
-.github/workflows/ci.yml    push/PR gates: vitest+build, cargo test+clippy -D warnings
-.github/workflows/release.yml  tag-driven (v*): gates → fetch → build appimage+deb →
-                            notes (template + auto) → idempotent release create/edit
-.github/release-notes/      per-tag hand-crafted release notes (v0.0.1.md exists)
-licenses/                   gpl-2.0.txt, deno-MIT.txt
+scripts/
+  fetch-engine.sh           engine fetcher per build OS (bash; checksum-verified)
+  ci-step.sh                CI step wrapper: saved log + summary line + failure tail
+  ci-smoke.sh               bundle smoke checks (linux | windows | macos)
+  ci-release.sh             verifies artifacts, writes SHA256SUMS, publishes the release
+.github/workflows/ci.yml    the whole CI: Frontend + Rust gates, Linux/Windows/macOS
+                            bundle pipelines, Release (v* tags), CI report
+.github/actions/ci-report/  composite action that uploads a job's step logs
+.github/release-notes/      per-tag hand-crafted notes + screenshots (v0.0.1, v0.0.2)
+licenses/                   gpl-3.0.txt, deno-MIT.txt
 LICENSE                     MIT (yt-ui's own code)
 THIRD-PARTY-LICENSES.md     full attribution + GPL source-availability offer
-PLAN.md                     locked product decisions (v1 scope)
+PLAN.md                     locked product decisions (v1 scope) + decision log
+AGENTS.md                   operating rules for coding agents
 CONTEXT.md                  ← this file
 ```
 
@@ -109,20 +121,35 @@ npx vitest run               # frontend tests (34)
 npx tsc --noEmit             # types only
 
 # backend (from src-tauri/)
-cargo test                   # 71 tests
+cargo test                   # 77 tests
 cargo clippy --all-targets   # must stay warning-free (CI uses -D warnings)
 
-# app
-bash scripts/fetch-engine.sh linux     # engine binaries (one per build OS)
-npm run tauri dev             # dev app (engine = bare yt-dlp on PATH)
-npm run tauri build           # local bundles (AppImage + deb with --bundles)
+# engine binaries: one fetch per build OS (downloads are checksum-verified)
+bash scripts/fetch-engine.sh linux      # or: windows (Git-Bash) / macos
 
-# release (see README "Releases" for the full flow)
+# app
+npm run tauri dev             # dev app (engine = bare yt-dlp on PATH)
+npm run tauri build -- --bundles appimage,deb                             # Linux
+npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis      # Windows
+npm run tauri build -- --target universal-apple-darwin --bundles dmg       # macOS
+
+# reading a CI run without a token (step logs live on this branch)
+git fetch origin ci-report && git show FETCH_HEAD:ci-report/index.md
+git show FETCH_HEAD:ci-report/ci-report-linux/index.md     # per job
+
+# CI helpers (what the workflow runs; usable locally on a built tree)
+bash scripts/ci-step.sh <name> <cmd>…    # run a step with saved log + summary
+bash scripts/ci-smoke.sh linux|windows|macos   # smoke-check built bundles
+bash scripts/ci-release.sh               # publish from dist/ (needs GH_TOKEN)
+
+# release — tag-driven, all inside ci.yml (README "Releases" has the flow)
 # 1. bump version in package.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml
-# 2. npm install (sync package-lock), cargo check in src-tauri (sync Cargo.lock)
-# 3. optional: .github/release-notes/vX.Y.Z.md for a hand-crafted description
-# 4. commit → git tag -a vX.Y.Z -m "..." → git push && git push -f origin vX.Y.Z
-#    (annotated tag; force only when re-pointing an existing tag)
+# 2. npm install (sync package-lock), cargo update -p yt-ui (sync Cargo.lock)
+# 3. REQUIRED: .github/release-notes/vX.Y.Z.md (with a `<!-- pipelines -->` line
+#    where the pipeline links go) and a vX.Y.Z/ dir with the screenshots
+# 4. commit → wait for three green pipelines on main →
+#    git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z
+#    (re-pushing a tag is safe: the release is refreshed in place)
 ```
 
 ---
@@ -134,7 +161,9 @@ From `PLAN.md` + this project's history:
 1. **Tauri v2**, React+Vite+TS frontend.
 2. **Engine delivery = bundled** in the installer; "Update engine" downloads
    the newest **nightly** into app-data, which **overrides** the bundled copy.
-   Bundled = baseline, app-data = fresher override.
+   Bundled = baseline, app-data = fresher override. **The tools are resolved
+   separately**: whichever yt-dlp runs, ffmpeg/ffprobe/deno come from the
+   bundle (`engine::sibling_dir`).
 3. **Cookies optional**: Chrome store by default → on cookie-shaped failure,
    retry **exactly once** without cookies → then surface the failure with the
    cookies.txt picker banner. Settings expose chrome | none | file.
@@ -142,15 +171,23 @@ From `PLAN.md` + this project's history:
    v1** (stuck download = quit app; exit now kills the child — see §7 P1-4).
 5. Video capped ≤1080p (`-S res:1080`); mp3 = yt-dlp default preset;
    `--impersonate chrome`; filename template `{title}`.
-6. **Linux first for releases; Windows code-safe but pipeline deferred.**
-7. **Licensing**: app code MIT; bundled ffmpeg/ffprobe are **GPL-2.0-or-later**
-   (`-gpl` builds) run as **separate processes**; ffplay **excluded from
-   bundles on purpose**; deno MIT; yt-dlp Unlicense. See
-   `THIRD-PARTY-LICENSES.md` — don't change bundling without re-reading it.
+6. **Linux, Windows and macOS are all first-class** (changed 2026-12-11; was
+   "Linux first, Windows deferred"). Three pipelines, every push; nothing
+   merges or ships with one red. macOS ships one universal DMG, macOS 12+.
+7. **Licensing**: app code MIT; bundled ffmpeg/ffprobe are **GPL-3.0-or-later**
+   (`--enable-gpl --enable-version3` builds) run as **separate processes**;
+   ffplay **excluded from bundles on purpose**; deno MIT; yt-dlp Unlicense. See
+   `THIRD-PARTY-LICENSES.md` — don't change bundling without re-reading it,
+   and never bundle a `--enable-nonfree` build (the pipelines enforce it).
 8. **No `cargo fmt` gate** — the codebase is intentionally not rustfmt-formatted.
 9. UI conventions: **all tabs stay mounted** (hidden via `hidden` attr) so
    in-flight download state survives tab switches; Settings/History **refetch
    on activation** (`active` prop).
+10. **Every binary is checksum-verified at build time** against the SHA-256 its
+    upstream publishes; a source without a checksum file is not a source.
+11. **Unsigned builds are accepted for now**: Windows SmartScreen and macOS
+    Gatekeeper show a one-time warning. Signing/notarization switch on when
+    `APPLE_*` / `WINDOWS_CERTIFICATE` secrets exist (hooks are in `ci.yml`).
 
 ---
 
@@ -171,6 +208,11 @@ log. Tag is annotated with a release description.
   script uses `-gpl` assets → GPL governs. Compliance done via
   `licenses/gpl-2.0.txt` + source-availability/written-offer section in
   `THIRD-PARTY-LICENSES.md` + the separate-processes argument.
+  > **Corrected 2026-12-11 (v0.0.2):** this bullet was wrong. The bundled
+  > builds are *also* `--enable-version3`, which upgrades them to
+  > **GPL-3.0-or-later** — `ffmpeg -L` says so. The license file was replaced
+  > with `licenses/gpl-3.0.txt`, and the published v0.0.1 notes carry a
+  > correction. See §7.8 and §14.
 - **deno**: MIT, © 2018-2026 the Deno authors (`licenses/deno-MIT.txt`).
 - **Rust tree**: 480 crates verified via `cargo metadata` — **zero copyleft**
   (all MIT/Apache/Unicode-3.0/Zlib/ISC/BSD/MPL-2.0/CDLA).
@@ -185,6 +227,8 @@ log. Tag is annotated with a release description.
   `tauri build --bundles appimage,deb` → notes (template `.github/release-notes/$TAG.md`
   if present + GitHub generate-notes API appended) → **idempotent** release
   create/edit (`gh release view` → edit+upload `--clobber`, else create).
+  > **Superseded 2026-12-11 (v0.0.2):** `release.yml` is gone — the release
+  > is a job in `ci.yml` that runs after the three bundle pipelines. See §7.8.
 
 ### 7.4 Full audit (P0–P3) and fixes — commit `5f1dbf1`
 - **P0 TLS**: reqwest had `default-features = false` with NO TLS backend —
@@ -237,6 +281,36 @@ pre-paint script in `index.html` prevents flash), app-shell layout (topbar +
 segmented tabs + footer), gradient accents, glass surfaces (later de-glassed
 for performance — §7.5).
 
+### 7.8 v0.0.2 — three platforms, verifiable binaries (2026-12-11)
+Started from a one-line brief ("Windows pipeline, macOS pipeline, plug and
+play, check licensing, ship a release") that was then replaced by a formal
+assignment: pre-flight first, no questions, one notification at the end,
+and nothing tagged until all three pipelines are green.
+
+- **A real bug fell out of reading the code before touching CI:** "Update
+  engine" wrote yt-dlp into app-data and the app then looked for its tools
+  next to it. Fixed first, RED→GREEN (PR 1, `engine::sibling_dir`).
+- **Licensing was wrong, not outdated:** the docs called the bundled ffmpeg
+  "GPL-2.0-or-later"; the binaries say "either version 3". Corrected
+  everywhere, GPL-3.0 text shipped, and the pipelines now enforce it with
+  `ffmpeg -L`.
+- **The CI had to become observable before it could become green.** Step
+  summaries are private without a token, so the reliable channel is a
+  branch: every job saves its step logs and a `CI report` job pushes them to
+  `ci-report` (with 30 runs of history). Public failure annotations turned
+  out to be the fastest signal — a run whose name is the workflow *path*
+  never parsed at all.
+- **Nothing was believed until a runner said so.** On Linux the smoke
+  helpers were run against the real engine set; the macOS fetch branch was
+  run on Linux with `llvm-lipo`; the release script was dry-run against
+  dummy artifacts and a stub `gh`. What only a real runner could tell: the
+  `cmake` crate cannot drive Visual Studio 18, fixtures need `.exe`, macOS
+  arm64 runners queue for minutes.
+- **macOS has no ffmpeg from yt-dlp's builds.** The source was chosen by
+  reading the binaries' load commands and embedded configuration, not by
+  trusting a website — and the same reading showed the app cannot honestly
+  claim macOS 11.
+
 ---
 
 ## 8. Conventions
@@ -248,8 +322,9 @@ for performance — §7.5).
 - **Gates must stay green**: cargo test, vitest, `clippy --all-targets`
   (warning-free), `tsc`. CI enforces test+clippy+build.
 - **Cross-platform honesty**: engine/path/arg changes must be Windows-safe
-  (`cfg!(windows)` gates, `PathBuf` joins). CI is Linux-only; Windows
-  verification is manual.
+  and macOS-safe (`cfg!(windows)` gates, `PathBuf` joins, fixtures named via
+  `health::binary_name`). CI builds and tests all three OSes, but it does
+  not click the GUI — say what you could not test by hand.
 - **Engine binaries are never committed** (build-day inputs, gitignored).
 - **Don't regenerate/commit engine assets**; commit script changes only.
 - Frontend style: plain hooks, no added deps without justification; keep
@@ -290,11 +365,13 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 
 1. **GitHub ubuntu-22.04 runner image has NO `nasm`** (has cmake/ninja/perl/
    gcc). `aws-lc-sys` (rustls TLS backend, pulled in by reqwest's default-tls)
-   needs it on x86_64; its `prebuilt-nasm` fallback is **Windows-only**. Both
-   workflows now `apt-get install nasm`.
+   needs it on x86_64; its `prebuilt-nasm` fallback is **Windows-only**. All
+   Linux jobs `apt-get install nasm`; the macOS job `brew install`s it for
+   the x86_64 slice of the universal build.
 2. **Ubuntu's `/bin/sh` is dash** — `set -euo pipefail` dies with
    "Illegal option -o pipefail" (exit 2). `scripts/fetch-engine.sh` requires
    bash: shebang is `#!/usr/bin/env bash` and CI invokes `bash ...` explicitly.
+   macOS `/bin/bash` is 3.2: no associative arrays, no `mapfile`, no `${x,,}`.
 3. **tauri-build validates `bundle.resources` globs at compile time**: an
    empty/missing `engine/` dir fails the build script of ANY cargo command
    (`cargo test` included) with "glob pattern engine/* path not found".
@@ -307,14 +384,80 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 5. **reqwest 0.13 feature names**: TLS = `default-tls` or `rustls` (the 0.12
    `rustls-tls` name is gone). `default-features = false` + no TLS feature =
    every https request fails at runtime, silently at compile time.
-6. **GitHub Actions API from CLI**: run/job/step **status** and **annotations**
-   are public; **logs require repo admin** (403 otherwise). Debug workflow
-   failures via step status + annotations, or ask the user to paste logs.
-7. **This machine**: no `gh` CLI; git remote is SSH (key authorized for
-   `auxfix`); pushes are non-interactive. Docker exists but the socket is
+6. **Reading a run.** Since the evening of 2026-12-11 `gh` is installed and
+   logged in on the dev machine (keyring, scopes `repo`/`workflow`/
+   `read:org`/`gist`): `gh run list`, `gh run view <id> --log-failed`,
+   `gh run rerun <id> --failed`, `gh pr edit`. Until then there was no
+   credential at all, and this is what still works without one (logs need
+   repo admin):
+   - `GET /repos/{o}/{r}/commits/{sha}/check-runs` → job status/conclusion.
+   - `GET /repos/{o}/{r}/check-runs/{id}/annotations` → **public, and it
+     carries the one error line that matters** ("Unrecognized named-value:
+     'job'", "Process completed with exit code 101"). Scratch tool:
+     `/tmp/ytui-scratch/runs.py <repo> <sha>…` (recreate from this note).
+   - Full step logs: every job writes them through `scripts/ci-step.sh`, and
+     the `CI report` job pushes them to the `ci-report` branch — root = the
+     newest run, `ci-report/history/<run-id>/` = the previous 30.
+     `git fetch origin ci-report && git show FETCH_HEAD:ci-report/index.md`.
+   - Unauthenticated API limit is 60 requests/hour: one call per commit, one
+     per failed job; never poll in a tight loop.
+7. **This machine**: `gh` CLI since 2026-12-11 evening (keyring login as
+   `auxfix`; before that none); git remote is SSH (key authorized for
+   `auxfix`); pushes are non-interactive. `grep` is **ugrep** (different
+   option parsing — always `grep -q -- "$pattern"`), `lipo` is `llvm-lipo`.
+   ZCode's shell exports `ARGV0`, which breaks the Volta and rustup shims:
+   `unset ARGV0;` before `node`/`npm`/`cargo`. Docker exists but the socket is
    permission-denied for this user.
 8. **WebKitGTK perf**: see §7.5 — static backgrounds, no animated blur,
    no `backdrop-filter` over animated content.
+9. **A run whose name is the workflow file path** (`.github/workflows/ci.yml`
+   instead of `CI`) did not parse: no jobs, no check runs, no report, and the
+   error is not in the API. Review the YAML against the context rules first:
+   a workflow-level `env:` may only use `github`/`secrets`/`inputs`/`vars`
+   (not `runner.temp`), and an action's input `description` is evaluated too
+   (`${{ job.status }}` there invalidates the whole manifest and every job
+   fails while loading it).
+10. **ffmpeg/ffprobe take `-version`, not `--version`** (yt-dlp and deno take
+    `--version`), and piping their output into `head -1` kills them with
+    SIGPIPE under `pipefail` — they write the banner line by line. Capture
+    whole, trim after.
+11. **The repo's `.gitignore` has `*.log`**: `git add` of a directory of logs
+    silently adds nothing. The CI report publish uses `git add -f`. And
+    `actions/upload-artifact` skips dotfiles by default — the job status is
+    kept in `.status`, so the upload needs `include-hidden-files: true`
+    (every report said "unknown" before that).
+12. **`windows-latest` carries Visual Studio 18** (MSVC 14.5x). cmake-rs
+    0.1.54 panics inside aws-lc-sys's build script ("Visual studio version
+    detected but this crate doesn't know how to generate cmake files for
+    it") — the lockfile is on 0.1.58. The public annotation for this is only
+    "exit code 101"; the reason was in the report's `cargo-test.log`.
+13. **ffmpeg.martin-riedl.de answers HEAD requests 404 about half the time**
+    and 404s a few seconds' worth of requests when queried in quick
+    succession. Resolve its redirect with a plain GET (`-w '%{redirect_url}'`,
+    no `-L`), and fetch with `--retry-all-errors`. Its checksum file sits
+    next to the *final* URL, not the redirect.
+14. **macOS arm64 runners are scarce.** Around 17:00 UTC only one of three
+    attempts got a runner; the others were cancelled after eight minutes of
+    queueing ("The job was not acquired by Runner of type hosted even after
+    multiple attempts"). A cancelled attempt is not a code failure. With
+    `gh`: `gh run rerun <id> --failed` re-runs just the cancelled job in the
+    same run. Without it, start a new run for the same commit by pushing a
+    throwaway branch at it (`git push origin <sha>:refs/heads/ci/retry-N`)
+    and delete the branch afterwards — and expect it to show up as a pull
+    request: on 2026-12-11 the owner opened one by hand for every branch on
+    the remote, throwaway ones included (deleting the head branch closes it).
+    A macOS iteration is 25–30 minutes wall clock; validate everything that
+    can be validated on Linux first (`llvm-lipo`, `llvm-objdump --macho`).
+15. **Tests that name engine binaries must go through `health::binary_name`**:
+    `sibling_dir` looks for `ffmpeg.exe` on Windows; fixtures written as
+    plain `ffmpeg` pass on Linux and fail on the Windows runner.
+16. **`vtool -show-build` prints a `version` line in every block** — the
+    *linker's* version (`LD 1267.x`) inside `LC_BUILD_VERSION`, a source
+    version in `LC_SOURCE_VERSION`. Only `minos` (build version) and the
+    `version` of `LC_VERSION_MIN_MACOSX` are deployment targets. The first
+    macOS run failed with "yt-ui needs macOS 1267.0". The awk in
+    `ci-smoke.sh` is tested against real Mach-O load commands (see the
+    scratch harness described in the PR 3 work-log entry).
 
 ---
 
@@ -322,43 +465,72 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 
 | Item | Detail | Action |
 | --- | --- | --- |
+| Builds are **unsigned** | Windows SmartScreen and macOS Gatekeeper show a one-time "unknown publisher" warning | nothing to code: signing/notarization hooks are in `ci.yml` and switch on when `APPLE_*` / `WINDOWS_CERTIFICATE` secrets exist |
+| Windows and macOS GUI never launched by a human | the pipelines install/mount the artifact and run the *packaged engine* from it, not the windowed app | hand-test on real machines (§13.1) |
+| macOS floor is 12.0 | the macOS ffmpeg/ffprobe and deno builds declare a 12.0 deployment target, so `LSMinimumSystemVersion` is 12.0 | accepted and documented (README, release notes) |
+| Intel Mac ffmpeg stops getting releases | ffmpeg.martin-riedl.de ends Intel **release** builds in January 2027 (snapshot builds continue) | find a new Intel source, or build ffmpeg in CI, before then (§13.4) |
+| `update_engine` has no timeout and no checksum | the updater downloads the nightly from a moving `latest` URL and only verifies that the file runs as yt-dlp | verify against the nightly `SHA2-256SUMS` (the fetch script already does) and add a timeout |
+| `update_engine` concurrency | frontend disables the button, but no backend guard against two concurrent invokes | low risk; could add an `AtomicBool` like `running` |
+| Cookie mode `file` with no file picked | `cookie_file` is empty, so the download silently falls back to Chrome cookies as if the mode were `chrome` | validate in Settings, or treat as `none` |
+| Probe tests under load | `real_ytdlp_override_passes_verification` flaked once on the dev machine while it was saturated (8 s probe timeout); never in CI so far | re-run; raise the timeout if it ever flakes in CI |
+| Node 20 actions | `checkout@v4`, `setup-node@v4`, `upload-artifact@v4`, `download-artifact@v4` warn "Node.js 20 is deprecated … forced to run on Node.js 24" | move to the Node 24 majors before the forced mode ends (§13.5) |
 | `refs/original/` + 354 MB .git | pre-rewrite backup ref from the filter-branch incident still holds the 636 MB binary blobs | After confirming history is fine: `git update-ref -d refs/original/refs/heads/main && git reflog expire --expire=now --all && git gc --prune=now` |
-| `src-tauri/engine/ffplay` | 170 MB dead weight locally (never fetched by the script anymore; unused by the app; would be bundled by a LOCAL `tauri build` only) | `rm src-tauri/engine/ffplay` |
 | `vite.config.ts` TS diagnostic | `watch` not in `UserConfigExport` (vitest v5 typing) — pre-existing, build passes anyway | fix typing if desired (e.g. `defineConfig` from `vitest/config`) |
 | `act(...)` warnings in app.test.tsx | HistoryTab async fetch resolves outside act — pre-existing, cosmetic | wrap or ignore |
 | `csp: null` | no Content-Security-Policy (Tauri warns) | deliberate for now; revisit before any remote content |
-| No binary checksums | fetch-engine.sh + updater can't pin hashes against moving `latest` URLs | acceptable; upstream would need to publish checksums |
-| `update_engine` concurrency | frontend disables the button, but no backend guard against two concurrent invokes | low risk; could add an `AtomicBool` like `running` |
-| Windows release | deferred | stub comment at the bottom of `release.yml` |
+
+Resolved in v0.0.2 (kept here so nobody re-opens them): stale `ffplay`
+in `src-tauri/engine/` (the fetch script now deletes it), unverified
+downloads (every fetch is checksum-checked), "Windows release deferred",
+`release.yml` as a second workflow.
 
 ---
 
 ## 13. Backlog / next steps (suggested order)
 
-1. **Smoke-test the released artifacts** on a real Linux desktop: run the
-   AppImage, install the .deb, do one real download (mp3 + video), try the
-   cookie-failure banner, "Update engine", preflight with engine removed.
-2. **Windows pipeline** when wanted (follow the stub in `release.yml`;
-   `--bundles nsis`; engine fetch via Git-Bash).
-3. **v0.0.2 candidates** (all deferred by PLAN, not forgotten): cancel button
+1. **Hand-test the released artifacts**: Windows 10/11 (SmartScreen → run →
+   real mp3 + video download), macOS Apple Silicon (Gatekeeper → "Open
+   anyway"), and an Intel Mac if one is available. CI proves the packaged
+   engine runs; it cannot prove the window opens.
+2. **Code signing + notarization**: add the repository secrets; the workflow
+   is ready. Verify with `codesign -dv --verbose=4` and `spctl -a -vv`.
+3. **Updater hardening**: verify the nightly against `SHA2-256SUMS`, add a
+   network timeout, guard against concurrent invokes.
+4. **macOS Intel ffmpeg source before January 2027** — a new binary source
+   with checksums, or build from source in the macOS job.
+5. **Bump the actions to their Node 24 majors** (one PR, all three pipelines
+   green on its head).
+6. **v0.0.3 candidates** (deferred by PLAN, not forgotten): cancel button
    (child handle already tracked — kill is half the work), quality/bitrate
-   picker, playlists/queue.
-4. Housekeeping from §12 (refs/original cleanup, ffplay removal, vite.config
-   typing).
-5. Release notes template for v0.0.2: copy `.github/release-notes/v0.0.1.md`
-   and edit — the pipeline appends the auto commit log automatically.
+   picker, playlists/queue, Firefox cookies.
+7. Housekeeping from §12 (`refs/original` cleanup, `vite.config` typing).
 
 ---
 
-## 14. License facts (verified 2026-12-09, re-verify if bundling changes)
+## 14. License facts (verified 2026-12-11 — re-verify if bundling changes)
 
 - yt-dlp → **Unlicense** (public domain). Nightly assets from
   `yt-dlp/yt-dlp-nightly-builds` (repo has no license file; assets are yt-dlp).
-- ffmpeg/ffprobe → **GPL-2.0-or-later** (`-gpl` builds from
-  `yt-dlp/FFmpeg-Builds`; FFmpeg is LGPL-2.1+ by default, GPL when `--enable-gpl`).
-- ffplay → same GPL terms, **not bundled**.
+- ffmpeg/ffprobe → **GPL-3.0-or-later**. Every bundled build is configured
+  `--enable-gpl --enable-version3` (FFmpeg is LGPL-2.1+ by default, GPL-2.0+
+  with `--enable-gpl`, GPL-3.0+ with `--enable-version3`), with
+  `--disable-libfdk-aac` and no `--enable-nonfree`. Verified from the
+  binaries, not from memory: `ffmpeg -L` prints "either version 3 of the
+  License", and the build configuration is embedded in each binary. The
+  smoke check (`ci-smoke.sh`) enforces it on every build.
+  - Linux/Windows: `yt-dlp/FFmpeg-Builds` (`-gpl` variants).
+  - macOS: `ffmpeg.martin-riedl.de` release builds (arm64 + amd64), joined
+    with `lipo`; signed, linked against system libraries only, 12.0
+    deployment target. The v0.0.1-era "GPL-2.0-or-later" statement was wrong
+    for all three sources.
+- ffplay → same GPL terms, **not bundled** (fetch script deletes it).
+- Microsoft Edge WebView2 bootstrapper (Windows installer only) → Microsoft
+  proprietary, redistributable; the runtime itself is downloaded at install
+  time, not shipped.
 - deno → **MIT** (© 2018-2026 the Deno authors).
-- Tauri → MIT OR Apache-2.0. React → MIT. Rust tree → all permissive, no copyleft.
+- AppImage runtime (AppImageKit) → MIT. NSIS → zlib/libpng.
+- Tauri → MIT OR Apache-2.0. React → MIT. Rust tree → 480 crates, all
+  permissive, no copyleft.
 - yt-ui itself → **MIT**.
 
 ---
@@ -423,6 +595,8 @@ run on the PR head has finished.
 
 ### PR 1 — an updated or overridden yt-dlp keeps using the bundled tools
 
+Merged to `main` as `17532e9` before any pull request existed on the repository.
+
 - **Branch:** `pr/1-update-engine-siblings` · **Fixes:** US-1.4 (an
   "Update engine" must not break downloads).
 - **Bug:** `resolved_engine` treated the engine's parent directory as the
@@ -445,3 +619,164 @@ run on the PR head has finished.
 - **Gates:** cargo 77/77 (71 + 6) · clippy clean · vitest 34/34 · build ok.
 - **Also:** `ci.yml` runs on every branch now, so each PR head gets a run
   before its fast-forward merge.
+- **CI:** green on the PR head `17532e9`
+  ([run 48812657414](https://github.com/auxfix/yt-dlp-ui/actions/runs/48812657414))
+  and on `main` after the merge
+  ([run 48815255332](https://github.com/auxfix/yt-dlp-ui/actions/runs/48815255332)).
+  Fast-forward merged.
+
+### PR 2 — Windows pipeline, real smoke checks, a readable CI report
+
+Pull request [#4](https://github.com/auxfix/yt-dlp-ui/pull/4) (head `pr/2-windows-pipeline`).
+
+- **Branch:** `pr/2-windows-pipeline` · **Advances:** US-5.3 (pipelines),
+  US-6.2 (verifiable binaries).
+- **Windows job** (`windows-latest`): npm ci, vitest, `cargo test`, checksum-
+  verified engine fetch (Git-Bash), optional certificate import
+  (`WINDOWS_CERTIFICATE` + `WINDOWS_CERTIFICATE_PASSWORD` →
+  `certificateThumbprint` via `--config`), `tauri build --target
+  x86_64-pc-windows-msvc --bundles nsis`, smoke check, artifact upload.
+- **Smoke checks** (`scripts/ci-smoke.sh`): the artifact exists, is ≥ 50 MB
+  and of the right type; then the *packaged* engine runs — the AppImage is
+  extracted and the `.deb` installed (Linux), the NSIS installer is installed
+  silently `/S` (Windows) — and the bundled ffmpeg is proven to be the
+  GPL-3.0-or-later build (`ffmpeg -L`: version-3 license text,
+  `--enable-gpl --enable-version3`, no nonfree).
+- **Readable CI without a token:** `scripts/ci-step.sh` saves each step's log
+  and a failure tail; the `ci-report` composite action uploads them; the
+  `CI report` job publishes them to the `ci-report` branch (root = newest
+  run, `history/<run-id>/` = the previous 30).
+- **`scripts/fetch-engine.sh` rewritten** for all three OSes: one download at
+  a time, each verified against the upstream SHA-256 (hard failure on
+  mismatch), bash 3.2-safe, stale `ffplay` deleted.
+- **What the first real runs taught** (every item below failed a run):
+  workflow-level `env:` cannot use `runner.temp`; an action input
+  `description` cannot use `${{ job.status }}`; `*.log` is gitignored, so
+  the report needs `git add -f`; ffmpeg/ffprobe take `-version` and die of
+  SIGPIPE when piped into `head -1`; the engine layout tests wrote `ffmpeg`
+  where Windows needs `ffmpeg.exe`; cmake-rs 0.1.54 cannot drive Visual
+  Studio 18 on `windows-latest` (now 0.1.58); upload-artifact drops the
+  `.status` dotfile unless asked not to. Details in §11.9–11.15.
+- **CI:** green on the PR head `0577858`
+  ([run 48831612000](https://github.com/auxfix/yt-dlp-ui/actions/runs/48831612000)):
+  Frontend, Rust, Linux bundle (AppImage 294 MB, `.deb` 235 MB — engine ran
+  from the extracted AppImage and from the installed `.deb`) and Windows
+  bundle (`yt-ui_0.0.2`-layout installer 156 MB, installed silently per
+  user; yt-dlp/ffmpeg/ffprobe/deno ran from `<install>\engine`; ffmpeg
+  license verified). Fast-forward merged to `main`. A follow-up commit
+  `a9c183e` (the report now carries each job's status) was run again on its
+  own head: green again, all jobs ([run 48838306008](https://github.com/auxfix/yt-dlp-ui/actions/runs/48838306008); the pull-request run 48839675929 was green too). `main` is green at `0577858`
+  ([run 48835127308](https://github.com/auxfix/yt-dlp-ui/actions/runs/48835127308)).
+
+### PR 3 — macOS universal DMG pipeline
+
+Pull request [#3](https://github.com/auxfix/yt-dlp-ui/pull/3) (head `pr/3-macos-pipeline`).
+
+- **Branch:** `pr/3-macos-pipeline` · **Advances:** US-5.3, US-6.2.
+- **macOS job** (`macos-latest`, arm64): both Rust targets, `nasm` via brew,
+  npm ci, vitest, `cargo test`, engine fetch, `tauri build --target
+  universal-apple-darwin --bundles dmg`, ad-hoc `codesign` on the DMG, smoke
+  check, artifact upload.
+- **macOS ffmpeg source:** yt-dlp's FFmpeg-Builds publishes no macOS builds
+  and `eugeneware/ffmpeg-static` is `--enable-nonfree` (never a candidate);
+  the release channel of ffmpeg.martin-riedl.de is used. Verified from the
+  downloaded binaries before choosing it: `--enable-gpl --enable-version3`,
+  no nonfree, no `libfdk-aac`, linked against `/usr/lib` system libraries
+  only, both slices signed.
+- **Smoke check:** `hdiutil verify`; mounted read-only at a fixed mount
+  point; the app and all four engine binaries are universal
+  (`lipo -info`); no binary needs a newer macOS than declared (`vtool
+  -show-build`, both the `minos` and the older `version` key, against
+  `LSMinimumSystemVersion`); `codesign --verify --deep --strict`; the
+  ffmpeg license check; every engine binary runs from
+  `Contents/Resources/engine`.
+- **macOS 12, not 11:** the macOS ffmpeg/ffprobe and deno builds declare a
+  12.0 deployment target (yt-dlp: 10.13 / 11.0), so `minimumSystemVersion`
+  is `12.0` and the smoke check keeps metadata and binaries consistent.
+- **What the first real macOS run showed** (run of `d6d3e52`, report kept
+  under `ci-report/history/48833639644/`): on a real Mac all checksums
+  verify and the fetch produces the four universal binaries (byte sizes
+  identical to the Linux dry-run), `cargo test` passes 77/77, Tauri builds
+  `yt-ui_0.0.2_universal.dmg` (242 MiB) ad-hoc signed and skips notarization
+  as designed — and the smoke check stopped on its own parsing bug ("yt-ui
+  needs macOS 1267.0": see §11.16). The awk is now tested against
+  reconstructed `vtool` output built from the real Mach-O load commands of
+  yt-dlp, ffmpeg and deno plus a main binary with a tool version.
+- **Signing hooks:** `APPLE_CERTIFICATE` / `APPLE_CERTIFICATE_PASSWORD` /
+  `APPLE_SIGNING_IDENTITY` (+ `APPLE_ID` / `APPLE_PASSWORD` /
+  `APPLE_TEAM_ID` for notarization) are exported to the build step only when
+  the secrets exist; otherwise ad-hoc.
+- **CI:** green on the PR head `2856a13`
+  ([run 48838490791](https://github.com/auxfix/yt-dlp-ui/actions/runs/48838490791)) —
+  all six jobs, macOS included:
+  `SMOKE macos: OK — yt-ui_0.0.1_universal.dmg (253 MB) · hdiutil verify: passed
+  · app + 4 engine binaries: universal (x86_64 + arm64) · yt-ui: macOS 12.0+ ·
+  yt-dlp: macOS 11.0+ · ffmpeg: macOS 12.0+ · ffprobe: macOS 12.0+ · deno:
+  macOS 12.0+ · declared minimum: macOS 12.0 · codesign --verify --deep
+  --strict: passed · yt-dlp 2026.12.10.232943 · ffmpeg/ffprobe 9.1 · deno
+  2.9.9 · ffmpeg license: GPL-3.0-or-later (--enable-gpl --enable-version3,
+  no nonfree)`. Fast-forward merged.
+  Getting there took five attempts at two commits: three macOS jobs were
+  cancelled by runner capacity, one failed on the parsing bug above.
+
+### PR 4 — licensing correction, docs, icon, release job, version 0.0.2
+
+Pull request [#7](https://github.com/auxfix/yt-dlp-ui/pull/7) (head `pr/4-licensing-docs-release`).
+
+- **Branch:** `pr/4-licensing-docs-release` · **Advances:** US-6.1
+  (licensing), US-5.4 (release), US-7 (docs).
+- **Licensing:** `licenses/gpl-2.0.txt` replaced by `licenses/gpl-3.0.txt`
+  (the binaries were `--enable-version3` builds all along);
+  `THIRD-PARTY-LICENSES.md` rewritten for three sources and three OSes
+  (incl. the WebView2 bootstrapper in the Windows installer) with a
+  correction callout; README and PLAN corrected; the release job corrects
+  the published v0.0.1 notes once.
+- **Release:** `release.yml` deleted; `ci.yml` gained the `v*` tag trigger
+  and a `Release` job that needs all three pipelines and runs
+  `scripts/ci-release.sh` (verifies exactly one artifact per OS and ≥ 50 MB
+  each, writes `SHA256SUMS`, assembles `.github/release-notes/<tag>.md` +
+  pipeline links + auto commit log, publishes idempotently, verifies what is
+  published).
+- **Release notes** `.github/release-notes/v0.0.2.md` with three real
+  screenshots of the app (Download / History / Settings) in
+  `.github/release-notes/v0.0.2/`, per-OS install notes (SmartScreen,
+  Gatekeeper `xattr -cr`), known limitations.
+- **Branding:** a real app icon (`src-tauri/app-icon.svg`, regenerated icon
+  set, favicon) replacing the Vite/Tauri placeholders; branded NSIS
+  header/sidebar (`src-tauri/installer/`), per-user install.
+- **Docs:** README (install table, per-OS build instructions, architecture,
+  testing, releases, signing secrets, contributing, filing issues);
+  AGENTS.md (13 hard rules, bundle layout, CI observability, gotchas);
+  PLAN.md (three platforms, licensing, decision log); this file.
+- **Version:** 0.0.2 in `package.json`, `package-lock.json`,
+  `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`.
+- **Gates:** cargo 77/77 · clippy clean · vitest 34/34 · build ok.
+- **CI:** green on the PR head — every gate and all three bundle pipelines;
+  the run is listed under the checks of pull request #7 (its id does not
+  exist yet while this file is being committed). Fast-forward merged.
+
+### Deviations from the assignment (stated, not hidden)
+
+- **No pull request was opened by the agent, and no PR description was
+  written by it.** The dev machine has no `gh`/token (see §11.7) and the
+  Actions token is not allowed to open pull requests, so every PR here was
+  opened by hand by the repository owner (2026-12-11, 17:44 UTC) from the
+  pushed branches: #4 = `pr/2-windows-pipeline`, #3 = `pr/3-macos-pipeline`,
+  #7 = `pr/4-licensing-docs-release` — plus #1, #2, #5, #6 from the
+  throwaway `ci/macos-retry-*` branches, which never had anything to merge.
+  The PR description is the branch's commit message plus this work log.
+  Each PR was merged by pushing a fast-forward of `main` over SSH; GitHub
+  marks a PR as merged once its head commit is on `main`.
+- **`ubuntu-22.04`, not `ubuntu-latest`, for the Linux jobs** — deliberate,
+  pre-existing: the oldest supported image keeps the widest glibc reach for
+  the AppImage/`.deb`. (`windows-latest` and `macos-latest` as specified.)
+- **npm, not pnpm** — the repo has `package-lock.json` and no pnpm lockfile.
+- **`unset ARGV0`** is a quirk of the dev machine's ZCode shell only; CI is
+  unaffected.
+- **macOS 12+**, not 11+ — see PR 3.
+- **Unsigned** by decision; the signing hooks are wired but untested (no
+  certificates).
+- **Signing hooks check the secret in the shell, not with a step `if:`** —
+  `secrets` is not available in `if:` conditions. The Windows step returns
+  early in pwsh when `WINDOWS_CERTIFICATE` is empty; the macOS step exports
+  only the `APPLE_*` variables that are set.

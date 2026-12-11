@@ -1,32 +1,58 @@
 # Third-Party Licenses
 
-What yt-ui ships, under which license, and where its source lives. This applies
-to every release artifact (AppImage, .deb) and to the engine binaries fetched
+What yt-ui ships, under which license, and where its source lives. This
+applies to every release artifact — the Linux AppImage and `.deb`, the
+Windows NSIS installer, the macOS DMG — and to the engine binaries fetched
 by `scripts/fetch-engine.sh` and replaced by the in-app **Update engine**
 button.
 
 ## Bundled binaries
 
-The installer embeds the engine set from `src-tauri/engine/` (see
+The installers embed the engine set from `src-tauri/engine/` (see
 `bundle.resources` in `src-tauri/tauri.conf.json`). Binaries are fetched per
 build OS by `scripts/fetch-engine.sh`; "Update engine" replaces only `yt-dlp`
 with the newest nightly from the same upstream.
 
 | Component | Upstream | License | Notes |
 | --- | --- | --- | --- |
-| yt-dlp (nightly) | [yt-dlp/yt-dlp-nightly-builds](https://github.com/yt-dlp/yt-dlp-nightly-builds) | **Unlicense** | yt-dlp is dedicated to the public domain ([The Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE)). The nightly-builds repo carries no license file; its assets are yt-dlp builds under the same terms. |
-| ffmpeg, ffprobe | [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds), asset `ffmpeg-master-latest-linux64-gpl` | **GPL-2.0-or-later** | FFmpeg is LGPL-2.1+ by default, but these are `--enable-gpl` builds, which makes all of FFmpeg GPL-2.0-or-later ([ffmpeg.org/legal.html](https://ffmpeg.org/legal.html)). The FFmpeg-Builds *repository* is MIT; the binaries it produces inherit FFmpeg's license. Full text: [licenses/gpl-2.0.txt](licenses/gpl-2.0.txt). |
-| deno | [denoland/deno](https://github.com/denoland/deno) | **MIT** | JS runtime required by yt-dlp's YouTube challenge solver. © 2018-2026 the Deno authors; full text: [licenses/deno-MIT.txt](licenses/deno-MIT.txt). |
+| yt-dlp (nightly) | [yt-dlp/yt-dlp-nightly-builds](https://github.com/yt-dlp/yt-dlp-nightly-builds) | **Unlicense** | yt-dlp is dedicated to the public domain ([The Unlicense](https://github.com/yt-dlp/yt-dlp/blob/master/LICENSE)). The nightly-builds repo carries no license file; its assets are yt-dlp builds under the same terms. Assets: `yt-dlp_linux`, `yt-dlp.exe`, `yt-dlp_macos` (already a universal binary). |
+| ffmpeg, ffprobe (Linux, Windows) | [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds), assets `ffmpeg-master-latest-linux64-gpl`, `ffmpeg-master-latest-win64-gpl` | **GPL-3.0-or-later** | See "Why GPL version 3" below. |
+| ffmpeg, ffprobe (macOS) | [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de), release builds for macOS arm64 and amd64 | **GPL-3.0-or-later** | Used because yt-dlp/FFmpeg-Builds publishes no macOS binaries. Signed builds of the current FFmpeg release that link against macOS system libraries only, published with SHA-256 checksums; the two architectures are joined with `lipo`. Same license: also configured `--enable-gpl --enable-version3`, with no `--enable-nonfree` — read from the binaries' embedded build configuration, and every pipeline re-checks it with `ffmpeg -L` (`scripts/ci-smoke.sh`). |
+| deno | [denoland/deno](https://github.com/denoland/deno) | **MIT** | JS runtime required by yt-dlp's YouTube challenge solver. © 2018-2026 the Deno authors; full text: [licenses/deno-MIT.txt](licenses/deno-MIT.txt). On macOS the `aarch64` and `x86_64` builds are joined with `lipo`. |
+| Microsoft Edge WebView2 bootstrapper (Windows only) | [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) | Microsoft proprietary, redistributable | Embedded in the Windows installer by Tauri's bundler (`webviewInstallMode: downloadBootstrapper`). At install time it downloads the WebView2 Runtime on the user's machine; yt-ui itself redistributes only the bootstrapper, not the runtime. |
+
+### Why GPL version 3
+
+FFmpeg is LGPL-2.1-or-later by default and GPL-2.0-or-later once
+`--enable-gpl` is given. Every build bundled here is *additionally* configured
+with `--enable-version3`, which upgrades the license to
+**GPL-3.0-or-later** ([ffmpeg.org/legal.html](https://ffmpeg.org/legal.html)).
+The binary says so itself:
+
+```
+$ ffmpeg -L
+ffmpeg is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 3 of the License, or
+(at your option) any later version.
+```
+
+Full text: [licenses/gpl-3.0.txt](licenses/gpl-3.0.txt).
+
+> **Correction (v0.0.2):** the v0.0.1 release notes and this file stated
+> "GPL-2.0-or-later" and shipped the GPL-2.0 text. That was wrong for the
+> binaries actually bundled, which were GPL-3.0-or-later builds all along.
+> The published v0.0.1 notes are corrected together with the v0.0.2 release,
+> and this file now matches the binaries.
 
 ### ffplay — intentionally not bundled
 
 `ffplay` ships inside the same FFmpeg build archives and would carry the same
-**GPL-2.0-or-later** terms, but it is a media player that neither yt-dlp nor
-yt-ui ever invokes, so `scripts/fetch-engine.sh` excludes it from every
-bundle (Linux and Windows). If a local `src-tauri/engine/` still contains an
-`ffplay`/`ffplay.exe` from an older fetch, the same GPL-2.0-or-later license
-and the source-availability terms below apply to it — and it is safe to
-delete; the app's preflight never looks for it.
+GPL-3.0-or-later terms, but it is a media player that neither yt-dlp nor
+yt-ui ever invokes. `scripts/fetch-engine.sh` extracts only ffmpeg and
+ffprobe and deletes a stale `ffplay`/`ffplay.exe` left behind by an older
+fetch, so it cannot end up in a bundle. The app's preflight never looks for
+it.
 
 ### Full component inventory
 
@@ -36,20 +62,38 @@ its license:
 | Binary | License | Ships in bundles? |
 | --- | --- | --- |
 | yt-dlp (nightly) | Unlicense | yes (also replaced by "Update engine") |
-| ffmpeg | GPL-2.0-or-later | yes |
-| ffprobe | GPL-2.0-or-later | yes |
-| ffplay | GPL-2.0-or-later | **no** (excluded on purpose) |
+| ffmpeg | GPL-3.0-or-later | yes |
+| ffprobe | GPL-3.0-or-later | yes |
 | deno | MIT | yes |
+| ffplay | GPL-3.0-or-later | **no** (excluded on purpose) |
 
-### FFmpeg source availability (GPL compliance)
+### Verifiable binaries
+
+Nothing is bundled on trust. At build time `scripts/fetch-engine.sh`
+verifies every archive against the SHA-256 that its upstream publishes next
+to it — `SHA2-256SUMS` for yt-dlp, `checksums.sha256` for FFmpeg-Builds, a
+per-archive `.sha256` for the macOS ffmpeg builds and `.sha256sum` for deno —
+and aborts on a mismatch. Every release also carries a `SHA256SUMS` file for
+the artifacts themselves, so a download can be checked the same way.
+
+### yt-dlp's own embedded components
+
+The yt-dlp standalone binaries are official upstream builds, redistributed
+unmodified. They embed their own runtime (Python, the PyInstaller
+bootloader, `curl_cffi` and friends); the notices for those components live
+with [yt-dlp](https://github.com/yt-dlp/yt-dlp#license-and-copyright) and
+their respective upstreams.
+
+## FFmpeg source availability (GPL compliance)
 
 The GPL requires that recipients of the binaries can obtain the corresponding
 source:
 
-- The source is the [FFmpeg git tree](https://github.com/FFmpeg/FFmpeg)
-  (master, at the revision the build was cut from) together with the exact
-  build scripts of [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds)
-  — both are public.
+- The source is the [FFmpeg git tree](https://github.com/FFmpeg/FFmpeg) at
+  the revision the build was cut from, together with the build scripts that
+  produced it: [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds)
+  for Linux and Windows, and [Martin Riedl's ffmpeg build script](https://git.martin-riedl.de/ffmpeg/build-script)
+  for macOS — all public.
 - **Written offer:** for any yt-ui release, the maintainers will provide the
   complete corresponding source for the bundled ffmpeg/ffprobe binaries on
   request, at no more than the cost of physical distribution. This offer
@@ -59,6 +103,16 @@ source:
 yt-ui runs ffmpeg/ffprobe/yt-dlp/deno as **separate OS processes** (spawned
 with arguments, communicating over pipes). They are independent programs; the
 GPL terms of the FFmpeg binaries do not extend to yt-ui's own source code.
+
+## Installer scaffolding
+
+The installers are produced by standard packaging tools that add no copyleft
+obligation to yt-ui's own code:
+
+| Component | License | Used for |
+| --- | --- | --- |
+| AppImage runtime ([AppImageKit](https://github.com/AppImage/AppImageKit)) | MIT | the Linux AppImage |
+| NSIS ([nsis.sourceforge.io](https://nsis.sourceforge.io)) | zlib/libpng license (compression modules under their own licenses) | the Windows installer |
 
 ## Rust dependencies
 

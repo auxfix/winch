@@ -1,23 +1,55 @@
 # yt-ui
 
-A small desktop GUI wrapper around [yt-dlp](https://github.com/yt-dlp/yt-dlp) for downloading YouTube videos and mp3s locally. Personal-use MVP, built with **Tauri v2 + React + TypeScript**, works on **Linux and Windows**.
+A small desktop GUI wrapper around [yt-dlp](https://github.com/yt-dlp/yt-dlp) for downloading YouTube videos and mp3s. Personal-use MVP, built with **Tauri v2 + React + TypeScript**, for **Linux, Windows and macOS**.
+
+Every release carries the whole engine set inside — yt-dlp (nightly), ffmpeg, ffprobe and deno — so the installer is plug and play: download, install, paste a link.
 
 Features (v1 scope, see `PLAN.md` for the locked decisions):
 
 - Paste a URL, pick **mp3** or **video**, hit Download — live %, speed and ETA, plus a live engine log (warnings/retries show up immediately, not after the process ends).
 - Cookies are **optional**: Chrome cookies by default (best bot-check resilience), `None` or a `cookies.txt` file in Settings. If Chrome's store is locked, the download retries once without cookies before failing.
-- Bot-check resilience: reads Chrome cookies automatically, falls back to a `cookies.txt` file picker when that breaks (exported once, stored and reused).
-- Bundled engine (`yt-dlp` nightly + `ffmpeg` + `deno`) shipped in the installer; an **Update engine** button pulls the newest nightly into app-data and overrides the bundled one — no PATH skills required from you.
 - **Preflight check on launch**: missing engine/ffmpeg/ffprobe/deno are listed with fix hints, Download stays disabled, and Recheck re-runs the check — no mystery failures.
-- History of past downloads (successes ✅ and failures ✖ with the engine logs in the error details).
+- **Update engine** pulls the newest yt-dlp nightly into app-data; it overrides the bundled yt-dlp while the bundled ffmpeg/ffprobe/deno stay in use.
+- History of past downloads (successes ✅ and failures ✖).
 - Download | History | Settings tabs; settings persist save path, cookie source, cookies file and an optional engine-binary override.
+- **Three installers, one engine set**: a Linux AppImage and `.deb`, a Windows installer and a macOS universal DMG — each built, smoke-checked and published by its own CI pipeline.
+
+## Install
+
+Grab the artifact for your system from the [latest release](https://github.com/auxfix/yt-dlp-ui/releases/latest):
+
+| System | Artifact | Good to know |
+| --- | --- | --- |
+| Linux (x86_64) | `yt-ui_<version>_amd64.AppImage` or `.deb` | AppImage: `chmod +x` it and run; needs WebKitGTK 4.1, which current desktop distros ship. `.deb`: `sudo apt install ./yt-ui_<version>_amd64.deb`. |
+| Windows 10/11 (x64) | `yt-ui_<version>_x64-setup.exe` | Installs per user, no admin rights needed. Needs the Microsoft Edge WebView2 Runtime, which the installer downloads if the machine lacks it. |
+| macOS 12+ | `yt-ui_<version>_universal.dmg` | One DMG for Apple Silicon **and** Intel: open it and drag **yt-ui** to **Applications**. |
+
+Every release also carries a `SHA256SUMS` file (`sha256sum -c SHA256SUMS` on
+Linux, `shasum -a 256 -c SHA256SUMS` on macOS).
+
+The builds are **not code-signed** yet (no certificates), so each OS shows its
+own one-time warning for an unknown publisher:
+
+- **Windows** — SmartScreen: "Windows protected your PC" → **More info** →
+  **Run anyway**.
+- **macOS** — Gatekeeper: "Apple could not verify yt-ui is free of malware" →
+  open **System Settings → Privacy & Security**, scroll to the security
+  section, click **Open anyway** and confirm once. (Or strip the quarantine
+  flag in Terminal: `xattr -cr /Applications/yt-ui.app`.)
+- **Linux** — no warning.
+
+Signing is wired up in CI and switches on automatically once signing
+certificates are added to the repository secrets.
 
 ## Getting set up
 
 Tauri's [prerequisites page](https://tauri.app/start/prerequisites/) covers the platform list; the short version:
 
-- **All platforms:** Node.js ≥ 18, npm, Rust (stable; MSVC toolchain on Windows).
-- **Linux:** `libwebkit2gtk-4.1-dev` (Debian/Ubuntu) or `webkit2gtk-4.1` (Arch), plus `binutils` and `patchelf` for AppImage bundling.
+- **All platforms:** Node.js 22, npm, Rust (stable; MSVC toolchain on Windows).
+- **Linux:** `libwebkit2gtk-4.1-dev` (Debian/Ubuntu) or `webkit2gtk-4.1` (Arch), plus `binutils` and `patchelf` for the AppImage.
+- **macOS:** Xcode command line tools, and for the universal build
+  `rustup target add aarch64-apple-darwin x86_64-apple-darwin` plus `nasm`
+  (`brew install nasm`) for the x86_64 slice.
 
 Then, from a fresh clone:
 
@@ -27,78 +59,125 @@ npm install
 
 ### Engine binaries (one per build OS)
 
-The engine set is fetched by an OS-aware script — rerun it on whichever OS you ship from:
+The engine set is fetched by an OS-aware script — run it for the OS you build on:
 
 ```bash
-./scripts/fetch-engine.sh          # Linux
-# on Windows run the same script under MSYS/Git-Bash:
-# bash scripts/fetch-engine.sh
+bash scripts/fetch-engine.sh linux     # or: windows (Git-Bash), macos
 ```
 
-It pulls the yt-dlp nightly (stored as `src-tauri/engine/yt-dlp` / `yt-dlp.exe`), ffmpeg + ffprobe, and deno (required for yt-dlp's YouTube JS challenges).
+It pulls the yt-dlp nightly, ffmpeg + ffprobe and deno into
+`src-tauri/engine/`, verifying every download against the SHA-256 published
+upstream. On macOS it also joins both architectures into universal binaries
+with `lipo`. The binaries are build-day inputs: they are gitignored and never
+committed.
 
 ### Building
 
 ```bash
-npm run tauri build                # full installer/bundles (AppImage on Linux)
-npm run tauri dev                  # dev mode (engine = bare `yt-dlp` on PATH)
+npm run tauri build -- --bundles appimage,deb                              # Linux
+npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis      # Windows
+npm run tauri build -- --target universal-apple-darwin --bundles dmg       # macOS
+npm run tauri dev                                                            # dev mode (engine = bare `yt-dlp` on PATH)
 ```
+
+The bundles land in `src-tauri/target/<target>/release/bundle/`.
 
 ### Linux/Wayland note
 
 The app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` at startup unless you already set it. Without it, WebKitGTK on some Wayland/GPU stacks crashes with `Gdk-Message: Error 71 (Protocol error) dispatching to Wayland display`. If you want GPU compositing back, set the variable yourself (any value, e.g. `0`) before launching; we skip the override when it's present.
+
+## Architecture
+
+```
+┌─ Tauri v2 app ────────────────────────────────────────────┐
+│  React webview (Download | History | Settings)            │
+│        │ invoke() / download-event                        │
+│  Rust commands: get/set settings · set cookie file ·      │
+│   start_download · get_history · health_check ·           │
+│   engine_version · update_engine                          │
+│        │ spawn                                           │
+│  yt-dlp ── ffmpeg / ffprobe (media) · deno (YouTube JS)  │
+└───────────────────────────────────────────────────────────┘
+```
+
+- `src/App.tsx` — shell (topbar, theme toggle, tabs, preflight banner); all tabs stay mounted so an in-flight download survives tab switches.
+- `src/components/` — the three panels.
+- `src-tauri/src/lib.rs` — Tauri commands, the `download-event` channel, engine resolution.
+- `src-tauri/src/downloader.rs` — argv builder, `--newline` parsers, the subprocess runner.
+- `src-tauri/src/engine.rs` / `health.rs` — which yt-dlp runs and where its sibling tools come from; the preflight.
+- `src-tauri/src/settings.rs` / `history.rs` / `updater.rs` — JSON stores and the nightly updater.
+
+**Which engine runs:** a manual override from Settings → the nightly downloaded by *Update engine* (app-data) → the bundled one → bare `yt-dlp` on PATH (dev). ffmpeg, ffprobe and deno always come from the app bundle, wherever the yt-dlp binary itself came from.
+
+**Where the bundle keeps the engine:**
+
+| Bundle | Engine directory |
+| --- | --- |
+| AppImage | `<APPDIR>/usr/lib/yt-ui/engine/` |
+| `.deb` | `/usr/lib/yt-ui/engine/` |
+| Windows installer | `<install dir>\engine\` |
+| macOS `.app` | `Contents/Resources/engine/` |
 
 ## Testing
 
 All gates must be green at all times; fixes land as a RED→GREEN pass per unit:
 
 ```bash
-cd src-tauri && cargo test            # Rust: 71 tests
+cd src-tauri && cargo test            # Rust: 77 tests
 npx vitest run                        # front-end: 34 tests
 cd src-tauri && cargo clippy --all-targets   # no warnings
 npx tsc --noEmit                      # types clean
 ```
 
-CI (GitHub Actions) runs the Linux gates — vitest, typecheck+build, cargo test
-and clippy — on every push to `main` and every PR (`.github/workflows/ci.yml`).
+CI runs these gates plus the three bundle pipelines — Linux, Windows and
+macOS — on every push and every PR (`.github/workflows/ci.yml`). Each
+pipeline builds the real installer and then smoke-checks it: the artifact
+exists and is non-empty, and the engine binaries actually run from inside
+the packaged layout. Every run publishes its step logs to the `ci-report`
+branch, so results are readable without signing in.
 
 ## Releases
 
-Releases are tag-driven: pushing a `vX.Y.Z` tag runs
-`.github/workflows/release.yml`, which
+Releases are tag-driven: pushing a `vX.Y.Z` tag runs the same pipelines and
+then publishes a GitHub Release from their artifacts
+(`scripts/ci-release.sh`):
 
-1. re-runs the test gates (no release from red tests),
-2. fetches the engine set (`scripts/fetch-engine.sh linux`) so the bundles are
-   **plug and play** — yt-dlp, ffmpeg, ffprobe and deno are inside,
-3. builds the Linux bundles (**AppImage** + **.deb**)
-   (`tauri build --bundles appimage,deb`),
-4. publishes a GitHub Release whose description is auto-generated from the
-   commits since the previous tag, plus a bundled-components license summary.
-
-   Want a hand-crafted description? Drop `.github/release-notes/vX.Y.Z.md`
-   into the repo — it becomes the release body, with the auto-generated
-   commit log appended under a "What's changed" heading. (v0.0.1 is the
-   first user of this.) Re-pushing a tag is safe: an existing release gets
-   its notes/assets refreshed instead of failing.
+1. every pipeline must be green — a failed one means no release;
+2. each artifact is verified (present, non-empty, expected type) and gets a
+   `SHA256SUMS` file;
+3. the release notes come from `.github/release-notes/vX.Y.Z.md`, with the
+   pipeline links and the auto-generated commit log appended.
 
 To cut a release:
 
 ```bash
 # 1. bump `version` in package.json, src-tauri/tauri.conf.json and
-#    src-tauri/Cargo.toml (keep all three equal)
-# 2. commit, then:
-git tag v0.2.0 && git push && git push origin v0.2.0
+#    src-tauri/Cargo.toml (keep all three equal), sync both lockfiles
+# 2. add .github/release-notes/vX.Y.Z.md
+# 3. commit, wait for green pipelines on main, then:
+git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z
 ```
 
-Windows bundles are deferred ("start with Linux"); `release.yml` ends with a
-comment showing where a `windows-latest` job goes.
+Re-pushing a tag is safe: an existing release gets its notes and assets
+refreshed instead of failing.
+
+### Code signing (optional)
+
+The pipelines sign automatically when these repository secrets exist; without
+them the builds are unsigned:
+
+| Platform | Secrets |
+| --- | --- |
+| macOS | `APPLE_CERTIFICATE` (base64 `.p12`), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`; for notarization also `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` |
+| Windows | `WINDOWS_CERTIFICATE` (base64 PFX), `WINDOWS_CERTIFICATE_PASSWORD` |
 
 ## Licensing
 
 - **yt-ui's own code: MIT** — see [`LICENSE`](LICENSE).
-- The bundle ships third-party binaries: yt-dlp (Unlicense), ffmpeg/ffprobe
-  (**GPL-2.0-or-later**, the `-gpl` builds), deno (MIT). Attribution, the GPL
-text, and the source-availability offer live in
+- The bundles ship third-party binaries: yt-dlp (Unlicense), ffmpeg/ffprobe
+  (**GPL-3.0-or-later** — every bundled build is configured
+  `--enable-gpl --enable-version3`), deno (MIT). Attribution, the GPL text
+  and the source-availability offer live in
   [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md) and `licenses/`.
 - The Rust dependency tree (480 crates) is entirely permissive — no copyleft
   crates anywhere in it.
@@ -112,8 +191,20 @@ Contributions welcome — the app is small and opinionated on purpose, so a few 
 3. **Tests are RED→GREEN by habit.** Write the failing test first, then the fix. If you're deliberately changing a contract (e.g. the runner now feeding stderr to the parser), say so in the commit message.
 4. **Don't regenerate engine assets.** `src-tauri/engine/` is filled by `scripts/fetch-engine.sh`; commit script changes, not re-fetched binaries — binaries are build-day inputs and live unpacked on the build machine.
 5. **Commit style:** one-line summary, blank line, bullet body. Example: `fix(engine): --progress, ffmpeg-location, PATH for deno`.
-6. **Cross-platform honesty:** changes to engine resolution, path handling, or arg building must be Windows-safe (`cfg!(windows)` gates, `PathBuf` joins, no Unix-only shell assumptions). CI only covers Linux, so the reviewer's Windows run is the safety net — call out what you couldn't test.
+6. **Cross-platform honesty:** changes to engine resolution, path handling, or arg building must be Windows-safe and macOS-safe (`cfg!(windows)` gates, `PathBuf` joins, no Unix-only shell assumptions). CI builds all three OSes; still call out what you couldn't test.
 7. **Where the bugs live** ("my app doesn't do X" fixes): `src-tauri/src/downloader.rs` (arg builder/parser/runner), `src-tauri/src/lib.rs` (commands, events, engine resolution), `src/components/*.tsx` (the three tabs). The shell conventions (all tabs stay mounted; Settings refetches on open) are deliberate — see `src/App.tsx`.
+8. **Agent instructions live in `AGENTS.md`**, with the full history and handoff in `CONTEXT.md`.
+
+## Filing issues
+
+Please include:
+
+- your OS and where you got the app (release artifact, or built from source at which commit);
+- what you expected and what happened;
+- for a failed download: the one-line error and the **Full engine output** block
+  the app shows under it (check it for cookies or tokens before posting);
+- for a startup problem: what the **Missing components** banner says, or the
+  output of `yt-dlp --version` if you run the engine from the bundle manually.
 
 ## Project layout
 
@@ -121,10 +212,16 @@ Contributions welcome — the app is small and opinionated on purpose, so a few 
 src/                     React front end (DownloadTab, HistoryTab, SettingsTab)
 src-tauri/src/           Rust commands, engine chain, yt-dlp plumbing
 src-tauri/engine/        fetched binaries (build-day inputs, gitignored)
-scripts/fetch-engine.sh  engine set fetcher (run per build OS)
+src-tauri/icons/         app icons, generated from src-tauri/app-icon.svg
+src-tauri/installer/     Windows installer artwork (source + BMP)
+scripts/fetch-engine.sh  engine set fetcher (run per build OS, checksum-verified)
+scripts/ci-*.sh          CI helpers: step logging, bundle smoke checks, release
 tests/                   vitest suites
-.github/workflows/       CI + tag-driven release pipelines
-licenses/                bundled-license texts (GPL-2.0, deno MIT)
+.github/workflows/       CI: gates + Linux/Windows/macOS pipelines + release
+.github/release-notes/   per-tag hand-crafted release notes and screenshots
+licenses/                bundled-license texts (GPL-3.0, deno MIT)
 PLAN.md                  locked decisions / milestone ledger
+AGENTS.md                operating rules for coding agents
+CONTEXT.md               project history, handoff and work log
 THIRD-PARTY-LICENSES.md  what ships, under which license, source offers
 ```

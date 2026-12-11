@@ -4,8 +4,10 @@ A Tauri desktop GUI wrapper around yt-dlp. Personal-use MVP, covering local down
 
 ## Status
 
-- **Stage:** planned (no code yet)
+- **Stage:** v1 shipped (v0.0.1, Linux). **v0.0.2** added the Windows and
+  macOS pipelines and made all three platforms first-class.
 - **Built via:** grill-me interview — all decisions below are locked.
+  Changes since are dated and listed under "Decision log" at the end.
 
 ## Locked decisions
 
@@ -13,8 +15,9 @@ A Tauri desktop GUI wrapper around yt-dlp. Personal-use MVP, covering local down
 | --- | --- |
 | Framework | Tauri v2 |
 | Frontend | React + Vite + TypeScript |
-| OS targets | Linux and Windows, both first-class (two builds) |
+| OS targets | **Linux, Windows and macOS**, all first-class (three CI pipelines; macOS ships one universal DMG for Apple Silicon and Intel, macOS 12+) |
 | Engine delivery | **B — bundle**: yt-dlp, ffmpeg/ffprobe, and deno shipped in the installer |
+| Licensing | App MIT · yt-dlp Unlicense · ffmpeg/ffprobe **GPL-3.0-or-later** (`--enable-gpl --enable-version3` builds) · deno MIT · ffplay never bundled |
 | Cookie strategy | (i) `--cookies-from-browser chrome` → on failure, cookies.txt file picker |
 | Download concurrency | One at a time; Download button disabled while running |
 | Cancel | Not in v1 (stuck download = quit app) |
@@ -89,7 +92,12 @@ Bundled yt-dlp goes stale in weeks (bot-detection moves weekly). Settings theref
 
 ## Bundling
 
-- Per-target binaries: `yt-dlp.exe` (Windows) / `yt-dlp_linux` (Linux), ffmpeg + ffprobe (yt-dlp/FFmpeg-Builds), deno.
+- Per-target binaries: `yt-dlp_linux` (Linux) / `yt-dlp.exe` (Windows) /
+  `yt-dlp_macos` (already universal), ffmpeg + ffprobe (yt-dlp/FFmpeg-Builds on
+  Linux and Windows; ffmpeg.martin-riedl.de release builds on macOS, joined
+  with `lipo`), deno (both macOS architectures joined with `lipo`).
+- Every download is verified against the upstream SHA-256 at build time;
+  each release publishes `SHA256SUMS` for its own artifacts.
 - Installer stays as small as bundling allows (~300MB+ accepted trade-off).
 
 ### Build-day verification checklist (#1 risk)
@@ -100,9 +108,16 @@ Bundled yt-dlp goes stale in weeks (bot-detection moves weekly). Settings theref
 - [ ] Windows: Chrome app-bound encryption / cookie DB lock handling → fallback banner path works.
 - [ ] Engine works when Chrome is running (or clean error path).
 
+### v0.0.2 pipeline verification (automated, every push)
+
+- [x] Linux: AppImage unpacks and installs as `.deb`; engine runs from `usr/lib/yt-ui/engine`.
+- [x] Windows: NSIS installer installs silently per user; engine runs from `<install>\engine`.
+- [x] macOS: DMG passes `hdiutil verify`; app and engine binaries are universal; none needs a newer macOS than declared (12.0); `codesign --verify --deep --strict` passes; engine runs from `Contents/Resources/engine` (first green on `2856a13`, run 48838490791).
+- [ ] A real download started from the GUI on Windows and macOS (the pipelines verify the packaged engine, not the GUI session).
+
 ## Definition of done (v1)
 
-Fresh install on Linux **and** Windows → paste a YouTube URL → press Download → reliably get the mp3 or video wanted, even while YouTube throws bot-checks. The only manual step ever is pointing at a cookies.txt when Chrome-reading breaks.
+Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → press Download → reliably get the mp3 or video wanted, even while YouTube throws bot-checks. The only manual step ever is pointing at a cookies.txt when Chrome-reading breaks.
 
 ## Milestones
 
@@ -119,3 +134,24 @@ Fresh install on Linux **and** Windows → paste a YouTube URL → press Downloa
 - No cancel button — stuck download requires quitting the app.
 - Queue of 1; no playlists.
 - Engine auto-update is manual (button only), no check on launch.
+- Builds are not code-signed: Windows SmartScreen and macOS Gatekeeper each
+  show a one-time warning. The signing hooks are wired in CI and switch on
+  when certificates are added as repository secrets.
+
+## Decision log
+
+- **2026-10-19** — plan locked (grill-me interview).
+- **2026-12-09** — v0.0.1 released, Linux only ("start with Linux"; Windows
+  pipeline deferred).
+- **2026-12-11** — v0.0.2 scope: Windows and macOS pipelines added, all three
+  platforms first-class. License of the bundled ffmpeg corrected from
+  "GPL-2.0-or-later" to **GPL-3.0-or-later** (the binaries were
+  `--enable-version3` builds all along; the docs were wrong). "Update engine"
+  fixed so an updated yt-dlp keeps using the bundled ffmpeg/ffprobe/deno.
+- **2026-12-11** — macOS is **12+**, not 11+: the macOS ffmpeg/ffprobe and
+  deno builds declare a 12.0 deployment target, so the bundle does not claim
+  an older system than its own binaries support. macOS ffmpeg comes from
+  ffmpeg.martin-riedl.de (no macOS builds from yt-dlp's FFmpeg-Builds).
+- **2026-12-11** — **unsigned v0.0.2**: SmartScreen and Gatekeeper each show
+  a one-time warning; signing and notarization switch on with repository
+  secrets and were left as hooks, untested.

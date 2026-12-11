@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- yt-ui app icon. Regenerate every platform icon with:
+       npx tauri icon src-tauri/app-icon.svg
+       The rounded tile is inset 100px so it matches the macOS icon grid. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff3d6e"/>
+      <stop offset="0.55" stop-color="#ff7a45"/>
+      <stop offset="1" stop-color="#a855f7"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.26"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <clipPath id="shape">
+      <rect x="100" y="100" width="824" height="824" rx="186"/>
+    </clipPath>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="430" fill="url(#sheen)" clip-path="url(#shape)"/>
+  <rect x="111" y="111" width="802" height="802" rx="176" fill="none" stroke="#ffffff" stroke-opacity="0.2" stroke-width="10"/>
+
+  <!-- download: an arrow landing in a tray -->
+  <g>
+    <path d="M404 318 L708 512 L404 706 Z" fill="#ffffff" stroke="#ffffff" stroke-width="52" stroke-linejoin="round"/>
+  </g>
+</svg>

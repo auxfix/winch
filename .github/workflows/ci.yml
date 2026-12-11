@@ -4,6 +4,8 @@ on:
   push:
     # every branch: a PR head gets its own green run before it is merged
     branches: ["**"]
+    # a v* tag runs the same pipelines and publishes the release from them
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -248,11 +250,41 @@ jobs:
           name: macos
           status: ${{ job.status }}
 
+  release:
+    name: Release
+    # only a tag publishes — and only once every pipeline is green
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [frontend, rust, linux, windows, macos]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history + tags, needed for release notes
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      # verifies every artifact, writes SHA256SUMS, assembles the notes and
+      # publishes (re-running for an existing tag refreshes it in place)
+      - name: Publish release
+        run: bash scripts/ci-step.sh release bash scripts/ci-release.sh
+      - uses: ./.github/actions/ci-report
+        if: always()
+        with:
+          name: release
+          status: ${{ job.status }}
+
   report:
     name: CI report
     # always: a failed run is exactly what needs a readable report
     if: always()
-    needs: [frontend, rust, linux, windows, macos]
+    needs: [frontend, rust, linux, windows, macos, release]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -269,6 +301,7 @@ jobs:
             linux=${{ needs.linux.result }}
             windows=${{ needs.windows.result }}
             macos=${{ needs.macos.result }}
+            release=${{ needs.release.result }}
         run: |
           {
             echo "# CI report"
