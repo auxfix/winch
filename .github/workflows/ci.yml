@@ -5,9 +5,15 @@ on:
     # every branch: a PR head gets its own green run before it is merged
     branches: ["**"]
   pull_request:
+  workflow_dispatch:
+
+permissions: {}
 
 env:
   CARGO_TERM_COLOR: always
+  # every job saves its step logs here (scripts/ci-step.sh); the "CI report"
+  # job publishes them to the `ci-report` branch, readable without a token
+  CI_REPORT_DIR: ${{ runner.temp }}/ci-report
 
 jobs:
   frontend:
@@ -20,11 +26,16 @@ jobs:
           node-version: 22
           cache: npm
       - name: Install dependencies
-        run: npm ci
+        run: bash scripts/ci-step.sh npm-ci npm ci
       - name: Vitest
-        run: npx vitest run
+        run: bash scripts/ci-step.sh vitest npx vitest run
       - name: Typecheck + production build
-        run: npm run build
+        run: bash scripts/ci-step.sh build npm run build
+      - uses: ./.github/actions/ci-report
+        if: always()
+        with:
+          name: frontend
+          status: ${{ job.status }}
 
   rust:
     name: Rust (cargo test + clippy)
@@ -46,10 +57,191 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - name: cargo test
-        working-directory: src-tauri
-        run: cargo test
+        run: bash scripts/ci-step.sh cargo-test cargo test --manifest-path src-tauri/Cargo.toml
       - name: cargo clippy (warnings are errors)
-        working-directory: src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: bash scripts/ci-step.sh clippy cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
       # NOTE: no `cargo fmt --check` gate — the codebase is intentionally not
       # rustfmt-formatted; adding one would fail on day one.
+      - uses: ./.github/actions/ci-report
+        if: always()
+        with:
+          name: rust
+          status: ${{ job.status }}
+
+  linux:
+    name: "Linux bundle (AppImage + deb)"
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          # nasm: aws-lc-sys (rustls TLS backend) needs it on x86_64 and the
+          # ubuntu-22.04 runner image does not ship it
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl \
+            wget file libxdo-dev libssl-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf nasm
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install dependencies
+        run: bash scripts/ci-step.sh npm-ci npm ci
+      - name: Fetch engine binaries (checksum-verified)
+        run: bash scripts/ci-step.sh fetch-engine bash scripts/fetch-engine.sh linux
+      - name: Build bundles
+        run: bash scripts/ci-step.sh tauri-build npm run tauri build -- --bundles appimage,deb
+      - name: Smoke-check the bundles
+        run: bash scripts/ci-step.sh smoke bash scripts/ci-smoke.sh linux
+      - name: Upload bundles
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: |
+            src-tauri/target/release/bundle/appimage/*.AppImage
+            src-tauri/target/release/bundle/deb/*.deb
+          if-no-files-found: error
+          retention-days: 14
+      - uses: ./.github/actions/ci-report
+        if: always()
+        with:
+          name: linux
+          status: ${{ job.status }}
+
+  windows:
+    name: "Windows bundle (NSIS)"
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Install dependencies
+        shell: bash
+        run: bash scripts/ci-step.sh npm-ci npm ci
+      - name: Frontend tests
+        shell: bash
+        run: bash scripts/ci-step.sh vitest npx vitest run
+      - name: Rust tests
+        shell: bash
+        run: bash scripts/ci-step.sh cargo-test cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Fetch engine binaries (checksum-verified)
+        shell: bash
+        run: bash scripts/ci-step.sh fetch-engine bash scripts/fetch-engine.sh windows
+      - name: Import code-signing certificate (only when the secret exists)
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          if (-not $env:WINDOWS_CERTIFICATE) {
+            "signing: no WINDOWS_CERTIFICATE secret — building unsigned" >> $env:GITHUB_STEP_SUMMARY
+            exit 0
+          }
+          $dir = Join-Path $env:RUNNER_TEMP "cert"
+          New-Item -ItemType directory -Path $dir | Out-Null
+          Set-Content -Path (Join-Path $dir "cert.b64") -Value $env:WINDOWS_CERTIFICATE
+          certutil -decode (Join-Path $dir "cert.b64") (Join-Path $dir "cert.pfx") | Out-Null
+          $secret = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+          $cert = Import-PfxCertificate -FilePath (Join-Path $dir "cert.pfx") -CertStoreLocation Cert:\CurrentUser\My -Password $secret
+          Remove-Item -Recurse -Force $dir
+          "TAURI_WINDOWS_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+          "signing: certificate imported, signtool will sign the build" >> $env:GITHUB_STEP_SUMMARY
+      - name: Build NSIS installer
+        shell: bash
+        run: |
+          args=(--target x86_64-pc-windows-msvc --bundles nsis)
+          if [ -n "${TAURI_WINDOWS_THUMBPRINT:-}" ]; then
+            args+=(--config "{\"bundle\":{\"windows\":{\"certificateThumbprint\":\"$TAURI_WINDOWS_THUMBPRINT\",\"digestAlgorithm\":\"sha256\",\"timestampUrl\":\"http://timestamp.digicert.com\"}}}")
+          fi
+          bash scripts/ci-step.sh tauri-build npm run tauri build -- "${args[@]}"
+      - name: Smoke-check the installer
+        shell: bash
+        run: bash scripts/ci-step.sh smoke bash scripts/ci-smoke.sh windows
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-windows
+          path: src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+      - uses: ./.github/actions/ci-report
+        if: always()
+        with:
+          name: windows
+          status: ${{ job.status }}
+
+  report:
+    name: CI report
+    # always: a failed run is exactly what needs a readable report
+    if: always()
+    needs: [frontend, rust, linux, windows]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ci-report-*
+          path: ci-report
+      - name: Write the report index
+        env:
+          RESULTS: frontend=${{ needs.frontend.result }}
+            rust=${{ needs.rust.result }}
+            linux=${{ needs.linux.result }}
+            windows=${{ needs.windows.result }}
+        run: |
+          {
+            echo "# CI report"
+            echo
+            echo "Run [$GITHUB_RUN_ID]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)"
+            echo "commit \`$GITHUB_SHA\` · \`$GITHUB_REF_NAME\` · $GITHUB_EVENT_NAME · $(date -u '+%Y-%m-%d %H:%M UTC')"
+            echo
+            echo "| job | result | report |"
+            echo "| --- | --- | --- |"
+            for item in $RESULTS; do
+              job="${item%%=*}"
+              echo "| $job | ${item#*=} | [logs](ci-report-$job/index.md) |"
+            done
+          } > ci-report/index.md
+          for dir in ci-report/*/; do
+            [ -d "$dir" ] || continue
+            {
+              echo "# ${dir%/} — $(cat "$dir/.status" 2> /dev/null || echo unknown)"
+              echo
+              echo "Step logs:"
+              for log in "$dir"*.log; do
+                [ -f "$log" ] || continue
+                echo "- [$(basename "$log")](./$(basename "$log")) ($(wc -c < "$log" | tr -d ' ') bytes)"
+              done
+              for failed in "$dir"*.fail; do
+                [ -f "$failed" ] || continue
+                echo
+                cat "$failed"
+              done
+            } > "$dir/index.md"
+          done
+          cat ci-report/index.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish to the ci-report branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # build the commit straight from a throwaway index: the working tree
+          # of this job is never touched
+          export GIT_INDEX_FILE="$RUNNER_TEMP/ci-report.index"
+          git read-tree --empty
+          git add ci-report
+          commit=$(git commit-tree "$(git write-tree)" \
+            -m "CI report for run $GITHUB_RUN_ID ($GITHUB_SHA)")
+          git push --force origin "$commit:refs/heads/ci-report"
+          echo "published: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/tree/ci-report"

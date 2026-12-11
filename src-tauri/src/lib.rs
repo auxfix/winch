@@ -61,6 +61,7 @@ const EVENT: &str = "download-event";
 /// Default value for a WebKitGTK env knob, applied only when the user hasn't
 /// set it: disabling the DMA-BUF renderer avoids the Wayland crash
 /// `Gdk-Message: Error 71 (Protocol error)`, verified on real GPUs.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn env_default_if_absent(current: Option<&std::ffi::OsStr>) -> Option<&'static str> {
     current.is_none().then_some("1")
 }

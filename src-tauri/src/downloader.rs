@@ -369,7 +369,9 @@ mod parse_tests {
     }
 }
 
-#[cfg(test)]
+// the runner is exercised through POSIX shell fixture scripts, so these
+// tests are Unix-only; Windows and macOS builds verify the real engine in CI
+#[cfg(all(test, unix))]
 mod runner_tests {
     use super::*;
 

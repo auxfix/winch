@@ -1,0 +1,9 @@
+# One line ending everywhere, on every platform: scripts and workflow files
+# must keep LF when a Windows runner checks them out.
+* text=auto eol=lf
+
+*.png binary
+*.ico binary
+*.icns binary
+*.jpg binary
+*.bmp binary

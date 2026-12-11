@@ -1,0 +1,29 @@
+name: Collect CI report
+description: >-
+  Finalizes this job's report directory (step logs written by
+  scripts/ci-step.sh) and uploads it for the "CI report" job, which publishes
+  it to the `ci-report` branch so results are readable without a token.
+  Use it with `if: always()` as the job's last step.
+inputs:
+  name:
+    description: Job key; the artifact is uploaded as `ci-report-<name>`.
+    required: true
+  status:
+    description: The job's final status (`${{ job.status }}`).
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        STATUS: ${{ inputs.status }}
+      run: |
+        mkdir -p "$CI_REPORT_DIR"
+        echo "$STATUS" > "$CI_REPORT_DIR/.status"
+        echo "- job status: **$STATUS**" >> "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@v4
+      with:
+        name: ci-report-${{ inputs.name }}
+        path: ${{ env.CI_REPORT_DIR }}
+        if-no-files-found: ignore
+        retention-days: 2
