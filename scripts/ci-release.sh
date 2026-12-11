@@ -13,6 +13,8 @@ set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tag="${GITHUB_REF_NAME:?not a tag ref}"
+# the release title carries the app name from the single brand source
+app_name=$(node -p "require(process.argv[1]).name" "$root/brand/brand.json")
 dist="$root/dist"
 notes_dir="$root/.github/release-notes"
 work="$(mktemp -d)"
@@ -107,10 +109,10 @@ for image in "$notes_dir/$tag"/*.png; do
   [ -f "$image" ] && assets+=("$image")
 done
 if gh release view "$tag" > /dev/null 2>&1; then
-  gh release edit "$tag" --title "yt-ui $tag" --notes-file "$work/release-notes.md"
+  gh release edit "$tag" --title "$app_name $tag" --notes-file "$work/release-notes.md"
   gh release upload "$tag" "${assets[@]}" --clobber
 else
-  gh release create "$tag" --title "yt-ui $tag" --notes-file "$work/release-notes.md" "${assets[@]}"
+  gh release create "$tag" --title "$app_name $tag" --notes-file "$work/release-notes.md" "${assets[@]}"
 fi
 echo "RELEASE publish: OK — ${#assets[@]} assets"
 

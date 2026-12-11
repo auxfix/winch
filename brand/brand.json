@@ -1,0 +1,15 @@
+{
+  "name": "Winch",
+  "slug": "winch",
+  "identifier": "com.auxfix.winch",
+  "productName": "Winch",
+  "tagline": "Pull videos in. Keep them.",
+  "oneLiner": "A desktop downloader for YouTube, Instagram, VK and Rutube — and every other site yt-dlp supports. One link in, a file on your disk.",
+  "website": "https://auxfix.github.io/winch-site/",
+  "issues": "https://github.com/auxfix/winch/issues",
+  "releases": "https://github.com/auxfix/winch/releases",
+  "author": "auxfix",
+  "copyright": "© 2026 auxfix",
+  "attribution": "Powered by yt-dlp",
+  "disclaimer": "Not affiliated with or endorsed by YouTube, Instagram, Meta, VK or Rutube."
+}

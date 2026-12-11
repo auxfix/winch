@@ -1,6 +1,6 @@
 # AGENTS.md — operating rules for coding agents
 
-**yt-ui**: Tauri v2 + React 19 + TypeScript desktop GUI around yt-dlp (mp3/video
+**Winch**: Tauri v2 + React 19 + TypeScript desktop GUI around yt-dlp (mp3/video
 downloader). Linux, Windows and macOS, all first-class. Full history & handoff:
 [`CONTEXT.md`](CONTEXT.md); one long-form file per work iteration:
 [`docs/context/`](docs/context/README.md) (rule 14). Locked product decisions:
@@ -13,9 +13,10 @@ npx vitest run                          # frontend tests (jsdom)
 npm run build                           # tsc + vite build (typecheck gate)
 cd src-tauri && cargo test              # Rust unit tests (live beside the code)
 cd src-tauri && cargo clippy --all-targets   # MUST stay warning-free
+bash scripts/check-brand.sh             # brand gate (needs `git add` first: it greps tracked files)
 ```
 
-All four are green in CI (`-D warnings` on clippy). A change that breaks any
+All five are green in CI (`-D warnings` on clippy). A change that breaks any
 gate is not done. **No `cargo fmt` gate — the codebase is intentionally not
 rustfmt-formatted; do not reformat en masse.**
 
@@ -106,6 +107,18 @@ start such commands with `unset ARGV0;`.
     the evidence (commit, PR and run links, test counts), how to work with
     the result, what is left open. Write down only what you verified, and
     name what you could not. `docs/context/02_…` is the example to follow.
+15. **`brand/brand.json` is the single source of truth for the brand**: name
+    (`Winch`), slug (`winch`), identifier (`com.auxfix.winch`), tagline,
+    one-liner, links, attribution, disclaimer. `scripts/check-brand.sh` (runs
+    in the `frontend` CI job) fails when `package.json`, `Cargo.toml`,
+    `tauri.conf.json`, `index.html`, the shell strings in `src/strings.ts`,
+    the release title in `scripts/ci-release.sh` or the README heading
+    disagree with it, when `src-tauri/app-icon.svg` is not a byte-identical
+    copy of `brand/logo.svg`, and on stray old-brand strings (the B-14
+    allowlist: historical mentions in `CONTEXT.md`, `docs/context/`,
+    `ASSIGNMENT-v0.1.0.md`, the published v0.0.1 notes, plus exactly one
+    sanctioned line each in `src-tauri/src/migrate.rs` and `src/strings.ts`).
+    Change brand strings through `brand.json` and its mirrors together.
 
 ## Commit style
 
@@ -136,9 +149,9 @@ fix.
 
 | Bundle | Engine directory |
 | --- | --- |
-| AppImage | `<APPDIR>/usr/lib/yt-ui/engine/` |
-| `.deb` | `/usr/lib/yt-ui/engine/` |
-| Windows NSIS | `<install dir>\engine\` |
+| AppImage | `<APPDIR>/usr/lib/<product name>/engine/` — discovered by the smoke check |
+| `.deb` | `/usr/lib/<product name>/engine/` — read via `dpkg -L` |
+| Windows NSIS | `<install dir>\engine\` (per-user install dir `%LOCALAPPDATA%\Winch`) |
 | macOS `.app` | `Contents/Resources/engine/` |
 
 Platform-specific bundle config lives in `tauri.linux/macos/windows.conf.json`
@@ -160,8 +173,8 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   --failed` for a job that runner capacity cancelled (macOS does that a lot
   — re-run it, do not change code). Without a login, step summaries are not
   public and the unauthenticated limit is 60 requests/hour; what is public:
-  - `GET /repos/auxfix/yt-dlp-ui/commits/<sha>/check-runs` — job conclusions;
-  - `GET /repos/auxfix/yt-dlp-ui/check-runs/<id>/annotations` — the one error
+  - `GET /repos/auxfix/winch/commits/<sha>/check-runs` — job conclusions;
+  - `GET /repos/auxfix/winch/check-runs/<id>/annotations` — the one error
     line that matters ("Unrecognized named-value: 'job'", "exit code 101");
   - the `ci-report` branch — full step logs. Every job writes them through
     `scripts/ci-step.sh` and the `CI report` job pushes them there: read a

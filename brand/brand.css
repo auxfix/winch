@@ -1,0 +1,32 @@
+/*
+ * Brand tokens (B-10) — the single place where the Winch palette and type
+ * scale are declared. src/App.css imports this file as its first line and
+ * maps its own theme variables onto the brand colors, so the values here are
+ * authoritative while the app renders exactly as before the rebrand.
+ * System fonts only: nothing is downloaded at runtime.
+ */
+
+:root {
+  /* type: system font stack (no webfont) */
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* the brand gradient (logo, favicon, installer art use the same stops) */
+  --brand-1: #ff3d6e;
+  --brand-2: #ff7a45;
+  --brand-3: #a855f7;
+
+  /* light-theme variants of the brand colors */
+  --brand-1-light: #e5185a;
+  --brand-2-light: #ff5f3c;
+  --brand-3-light: #8b49ff;
+
+  /* type scale — mirrors the sizes src/App.css actually renders today;
+     new UI should use these tokens (see docs/brand.md) */
+  --text-2xs: 0.72rem;
+  --text-xs: 0.78rem;
+  --text-sm: 0.85rem;
+  --text-md: 0.95rem;
+  --text-base: 1rem;
+  --text-lg: 1.15rem;
+  --text-xl: 1.45rem;
+}

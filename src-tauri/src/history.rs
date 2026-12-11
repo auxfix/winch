@@ -61,7 +61,7 @@ mod tests {
     fn temp_path(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir();
         let p = dir.join(format!(
-            "ytui_history_test_{}_{}.json",
+            "winch_history_test_{}_{}.json",
             tag,
             std::process::id()
         ));

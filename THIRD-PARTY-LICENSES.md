@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-What yt-ui ships, under which license, and where its source lives. This
+What Winch ships, under which license, and where its source lives. This
 applies to every release artifact — the Linux AppImage and `.deb`, the
 Windows NSIS installer, the macOS DMG — and to the engine binaries fetched
 by `scripts/fetch-engine.sh` and replaced by the in-app **Update engine**
@@ -19,7 +19,7 @@ with the newest nightly from the same upstream.
 | ffmpeg, ffprobe (Linux, Windows) | [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds), assets `ffmpeg-master-latest-linux64-gpl`, `ffmpeg-master-latest-win64-gpl` | **GPL-3.0-or-later** | See "Why GPL version 3" below. |
 | ffmpeg, ffprobe (macOS) | [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de), release builds for macOS arm64 and amd64 | **GPL-3.0-or-later** | Used because yt-dlp/FFmpeg-Builds publishes no macOS binaries. Signed builds of the current FFmpeg release that link against macOS system libraries only, published with SHA-256 checksums; the two architectures are joined with `lipo`. Same license: also configured `--enable-gpl --enable-version3`, with no `--enable-nonfree` — read from the binaries' embedded build configuration, and every pipeline re-checks it with `ffmpeg -L` (`scripts/ci-smoke.sh`). |
 | deno | [denoland/deno](https://github.com/denoland/deno) | **MIT** | JS runtime required by yt-dlp's YouTube challenge solver. © 2018-2026 the Deno authors; full text: [licenses/deno-MIT.txt](licenses/deno-MIT.txt). On macOS the `aarch64` and `x86_64` builds are joined with `lipo`. |
-| Microsoft Edge WebView2 bootstrapper (Windows only) | [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) | Microsoft proprietary, redistributable | Embedded in the Windows installer by Tauri's bundler (`webviewInstallMode: downloadBootstrapper`). At install time it downloads the WebView2 Runtime on the user's machine; yt-ui itself redistributes only the bootstrapper, not the runtime. |
+| Microsoft Edge WebView2 bootstrapper (Windows only) | [Microsoft](https://developer.microsoft.com/microsoft-edge/webview2/) | Microsoft proprietary, redistributable | Embedded in the Windows installer by Tauri's bundler (`webviewInstallMode: downloadBootstrapper`). At install time it downloads the WebView2 Runtime on the user's machine; Winch itself redistributes only the bootstrapper, not the runtime. |
 
 ### Why GPL version 3
 
@@ -49,7 +49,7 @@ Full text: [licenses/gpl-3.0.txt](licenses/gpl-3.0.txt).
 
 `ffplay` ships inside the same FFmpeg build archives and would carry the same
 GPL-3.0-or-later terms, but it is a media player that neither yt-dlp nor
-yt-ui ever invokes. `scripts/fetch-engine.sh` extracts only ffmpeg and
+Winch ever invokes. `scripts/fetch-engine.sh` extracts only ffmpeg and
 ffprobe and deletes a stale `ffplay`/`ffplay.exe` left behind by an older
 fetch, so it cannot end up in a bundle. The app's preflight never looks for
 it.
@@ -94,20 +94,20 @@ source:
   produced it: [yt-dlp/FFmpeg-Builds](https://github.com/yt-dlp/FFmpeg-Builds)
   for Linux and Windows, and [Martin Riedl's ffmpeg build script](https://git.martin-riedl.de/ffmpeg/build-script)
   for macOS — all public.
-- **Written offer:** for any yt-ui release, the maintainers will provide the
+- **Written offer:** for any Winch release, the maintainers will provide the
   complete corresponding source for the bundled ffmpeg/ffprobe binaries on
   request, at no more than the cost of physical distribution. This offer
   accompanies every distribution and remains valid for as long as the binaries
   are distributed, and for at least three years thereafter.
 
-yt-ui runs ffmpeg/ffprobe/yt-dlp/deno as **separate OS processes** (spawned
+Winch runs ffmpeg/ffprobe/yt-dlp/deno as **separate OS processes** (spawned
 with arguments, communicating over pipes). They are independent programs; the
-GPL terms of the FFmpeg binaries do not extend to yt-ui's own source code.
+GPL terms of the FFmpeg binaries do not extend to Winch's own source code.
 
 ## Installer scaffolding
 
 The installers are produced by standard packaging tools that add no copyleft
-obligation to yt-ui's own code:
+obligation to Winch's own code:
 
 | Component | License | Used for |
 | --- | --- | --- |
@@ -155,8 +155,8 @@ each package's own LICENSE file carries the verbatim text and copyright line):
 > OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 > SOFTWARE.
 
-## yt-ui itself
+## Winch itself
 
 MIT — see [LICENSE](LICENSE). Bundling the GPL-licensed FFmpeg binaries does
 not change this: they remain separate, GPL-licensed programs within the
-bundle, and yt-ui's own code stays under MIT.
+bundle, and Winch's own code stays under MIT.

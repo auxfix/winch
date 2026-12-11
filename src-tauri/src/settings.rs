@@ -56,7 +56,7 @@ mod tests {
 
     fn temp_dir(tag: &str) -> PathBuf {
         let base = std::env::temp_dir();
-        let dir = base.join(format!("ytui_settings_test_{}_{}", tag, std::process::id()));
+        let dir = base.join(format!("winch_settings_test_{}_{}", tag, std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("settings.json")
     }

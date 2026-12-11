@@ -22,6 +22,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 import App from "../src/App";
+import { migrationBanner } from "../src/strings";
 
 function emit(payload: unknown) {
   act(() => {
@@ -46,6 +47,8 @@ function makeBackend(initial: Record<string, unknown>) {
         return Promise.resolve(undefined);
       case "engine_version":
         return Promise.resolve({ version: "2026.10.10.233141", origin: "user" });
+      case "migration_status":
+        return Promise.resolve({ imported: false, downloads: 0 });
       case "health_check":
         return Promise.resolve({ ok: true, components: [] });
       case "update_engine":
@@ -62,7 +65,37 @@ async function renderApp() {
   return render(<App />);
 }
 
-describe("yt-ui tabs shell", () => {
+describe("Winch tabs shell", () => {
+  it("announces a one-time import from a 0.0.x install and dismisses it", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "migration_status")
+        return Promise.resolve({ imported: true, downloads: 12 });
+      if (cmd === "health_check")
+        return Promise.resolve({ ok: true, components: [] });
+      if (cmd === "get_history") return Promise.resolve([]);
+      return Promise.resolve(undefined);
+    });
+    await renderApp();
+    const banner = await screen.findByTestId("migration");
+    expect(banner).toHaveTextContent(migrationBanner(12));
+    fireEvent.click(screen.getByRole("button", { name: /dismiss/i }));
+    expect(screen.queryByTestId("migration")).not.toBeInTheDocument();
+  });
+
+  it("shows no import banner when nothing was imported", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "migration_status")
+        return Promise.resolve({ imported: false, downloads: 0 });
+      if (cmd === "health_check")
+        return Promise.resolve({ ok: true, components: [] });
+      if (cmd === "get_history") return Promise.resolve([]);
+      return Promise.resolve(undefined);
+    });
+    await renderApp();
+    await screen.findByLabelText("URL");
+    expect(screen.queryByTestId("migration")).not.toBeInTheDocument();
+  });
+
   beforeEach(() => {
     invokeMock.mockReset();
     openMock.mockReset();

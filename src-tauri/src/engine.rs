@@ -40,8 +40,8 @@ mod tests {
 
     #[test]
     fn user_engine_wins_when_it_exists() {
-        let user = mkfile(&std::env::temp_dir().join("ytui_res_user"), "yt-dlp");
-        let bundled = mkfile(&std::env::temp_dir().join("ytui_res_bundled"), "yt-dlp");
+        let user = mkfile(&std::env::temp_dir().join("winch_res_user"), "yt-dlp");
+        let bundled = mkfile(&std::env::temp_dir().join("winch_res_bundled"), "yt-dlp");
         let resolved = resolve_engine(EngineSources {
             user_engine: Some(user.clone()),
             bundled_engine: Some(bundled),
@@ -52,7 +52,7 @@ mod tests {
 
     #[test]
     fn bundled_used_when_no_user_engine() {
-        let bundled = mkfile(&std::env::temp_dir().join("ytui_res_bundled2"), "yt-dlp");
+        let bundled = mkfile(&std::env::temp_dir().join("winch_res_bundled2"), "yt-dlp");
         let resolved = resolve_engine(EngineSources {
             user_engine: None,
             bundled_engine: Some(bundled.clone()),
@@ -63,11 +63,11 @@ mod tests {
 
     #[test]
     fn missing_user_engine_falls_back_to_bundled() {
-        let bundled = mkfile(&std::env::temp_dir().join("ytui_res_bundled3"), "yt-dlp");
+        let bundled = mkfile(&std::env::temp_dir().join("winch_res_bundled3"), "yt-dlp");
         let resolved = resolve_engine(EngineSources {
             user_engine: Some(
                 std::env::temp_dir()
-                    .join("ytui_res_user_missing")
+                    .join("winch_res_user_missing")
                     .join("yt-dlp"),
             ),
             bundled_engine: Some(bundled.clone()),
@@ -127,7 +127,7 @@ mod layout_tests {
     use super::*;
 
     fn dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ytui_layout_{tag}_{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("winch_layout_{tag}_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

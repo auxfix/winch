@@ -25,7 +25,7 @@ env:
 
 jobs:
   frontend:
-    name: Frontend (vitest + typecheck + build)
+    name: Frontend (vitest + typecheck + build + brand)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +39,8 @@ jobs:
         run: bash scripts/ci-step.sh vitest npx vitest run
       - name: Typecheck + production build
         run: bash scripts/ci-step.sh build npm run build
+      - name: Brand gate (everything agrees with brand/brand.json)
+        run: bash scripts/ci-step.sh check-brand bash scripts/check-brand.sh
       - uses: ./.github/actions/ci-report
         if: always()
         with:

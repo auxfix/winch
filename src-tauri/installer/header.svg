@@ -11,9 +11,8 @@
   </defs>
   <rect width="150" height="57" fill="#ffffff"/>
   <rect x="36" y="9" width="39" height="39" rx="9" fill="url(#bg)"/>
-  <g>
-    <path d="M4.2 1.2 L19 11 L4.2 20.8 Z" fill="#ffffff" stroke="#ffffff" stroke-width="3.4" stroke-linejoin="round"/>
-  </g>
+  <path d="M45.5 23.2 L51.1 36.5 L55.5 23.2 L59.9 36.5 L65.5 23.2" fill="none" stroke="#ffffff"
+        stroke-width="4.9" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="84" y="35" font-family="DejaVu Sans, Liberation Sans, sans-serif" font-size="17"
-        font-weight="bold" fill="#1a1d29">yt-ui</text>
+        font-weight="bold" fill="#1a1d29">Winch</text>
 </svg>

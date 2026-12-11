@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import DownloadTab from "./components/DownloadTab";
 import HistoryTab from "./components/HistoryTab";
 import SettingsTab from "./components/SettingsTab";
+import { BRAND_NAME, FOOTER, TAGLINE, migrationBanner } from "./strings";
 
 type Tab = "download" | "history" | "settings";
 
@@ -17,6 +18,11 @@ interface HealthReport {
   components: ComponentHealth[];
 }
 
+interface MigrationStatus {
+  imported: boolean;
+  downloads: number;
+}
+
 const TABS: Array<{ id: Tab; icon: string; label: string }> = [
   { id: "download", icon: "⬇", label: "Download" },
   { id: "history", icon: "≡", label: "History" },
@@ -27,7 +33,7 @@ type Theme = "dark" | "light";
 
 function initialTheme(): Theme {
   if (typeof window === "undefined") return "dark";
-  return window.localStorage.getItem("yt-ui-theme") === "light"
+  return window.localStorage.getItem("winch-theme") === "light"
     ? "light"
     : "dark";
 }
@@ -36,6 +42,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("download");
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [health, setHealth] = useState<HealthReport | null>(null);
+  const [migration, setMigration] = useState<MigrationStatus | null>(null);
 
   const checkHealth = useCallback(() => {
     invoke<HealthReport>("health_check")
@@ -45,6 +52,13 @@ export default function App() {
 
   useEffect(() => {
     checkHealth();
+    // one-time notice about data imported from a 0.0.x install (backend runs
+    // the migration once at startup; this only asks whether it happened)
+    invoke<MigrationStatus>("migration_status")
+      .then((status) => {
+        if (status.imported) setMigration(status);
+      })
+      .catch(() => {}); // dev/no-backend: nothing to show
   }, [checkHealth]);
 
   const blocked = health !== null && !health.ok;
@@ -53,7 +67,7 @@ export default function App() {
   // persist & apply the color scheme on the <html> element
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    window.localStorage.setItem("yt-ui-theme", theme);
+    window.localStorage.setItem("winch-theme", theme);
   }, [theme]);
 
   return (
@@ -61,11 +75,11 @@ export default function App() {
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden>
-            ▶
+            w
           </span>
           <div className="brand-text">
-            <span className="brand-name">yt-ui</span>
-            <span className="brand-tagline">YouTube downloader</span>
+            <span className="brand-name">{BRAND_NAME}</span>
+            <span className="brand-tagline">{TAGLINE}</span>
           </div>
         </div>
 
@@ -92,6 +106,15 @@ export default function App() {
           </button>
         ))}
       </nav>
+
+      {migration && (
+        <section className="card preflight-card" role="status" data-testid="migration">
+          <p>{migrationBanner(migration.downloads)}</p>
+          <div className="settings-actions">
+            <button onClick={() => setMigration(null)}>Dismiss</button>
+          </div>
+        </section>
+      )}
 
       {blocked && (
         <section className="card preflight-card" role="alert" data-testid="preflight">
@@ -128,7 +151,7 @@ export default function App() {
       </main>
 
       <footer className="app-footer">
-        <span>yt-ui · yt-dlp frontend</span>
+        <span>{FOOTER}</span>
       </footer>
     </div>
   );

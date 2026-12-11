@@ -25,7 +25,6 @@ dist-ssr
 
 .superpowers/
 
-yt-dlp-ui/
 
 # bundled engine binaries — restore with scripts/fetch-engine.sh
 # README.txt stays tracked so the `engine/*` resource glob in tauri.conf.json

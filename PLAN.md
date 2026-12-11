@@ -1,6 +1,6 @@
-# PLAN.md — yt-ui v1
+# PLAN.md — Winch (product decisions)
 
-A Tauri desktop GUI wrapper around yt-dlp. Personal-use MVP, covering local download needs (mp3 / video) from YouTube.
+A Tauri desktop GUI around yt-dlp: one link in, a file on your disk — YouTube, Instagram, VK, Rutube and every other site yt-dlp supports.
 
 ## Status
 
@@ -110,12 +110,37 @@ Bundled yt-dlp goes stale in weeks (bot-detection moves weekly). Settings theref
 
 ### v0.0.2 pipeline verification (automated, every push)
 
-- [x] Linux: AppImage unpacks and installs as `.deb`; engine runs from `usr/lib/yt-ui/engine`.
+- [x] Linux: AppImage unpacks and installs as `.deb`; engine runs from `usr/lib/<product name>/engine`.
 - [x] Windows: NSIS installer installs silently per user; engine runs from `<install>\engine`.
 - [x] macOS: DMG passes `hdiutil verify`; app and engine binaries are universal; none needs a newer macOS than declared (12.0); `codesign --verify --deep --strict` passes; engine runs from `Contents/Resources/engine` (first green on `2856a13`, run 48838490791).
 - [ ] A real download started from the GUI on Windows and macOS (the pipelines verify the packaged engine, not the GUI session).
 
+## PLAN v2 — v0.1.0 scope (supersedes the v1 locks)
+
+Proposed by the owner's request of 2026-12-11 and accepted through issue #26
+("PLAN v2 — supersede the v1 locks for v0.1.0"); delivery plan and full
+contract: [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md). Where this section
+contradicts the v1 text above, **this section wins**.
+
+| v1 lock | v0.1.0 | Reason |
+| --- | --- | --- |
+| Linux and Windows only | Linux, Windows and macOS | already built and green |
+| One download at a time | A queue: 2 parallel, 1 per platform | many links, many platforms |
+| No cancel | Pause, resume, cancel, retry | a stuck download must not mean quitting |
+| Video capped at 1080p, no quality choice | Presets and resolution choice up to 4320p | "output format setup" |
+| mp3 or video toggle | Six output presets plus custom | same |
+| One global cookie source, Chrome first | A source per platform, same failure chain | Instagram and VK need their own login |
+| No playlists | Playlists as batches of jobs | requested |
+| History is a passive list of 200 | Searchable history of 1,000 with actions | requested |
+| Fixed `{title}` name | Configurable template and subfolders | requested |
+| YouTube only | Four first-class platforms plus everything else | requested |
+
+Unchanged: Tauri v2 with React; the bundled engine with the nightly override;
+updating the engine is a manual button; no phone-home; MIT for the app's code.
+
 ## Definition of done (v1)
+
+(Superseded for v0.1.0 by the assignment's definition of done, §13.)
 
 Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → press Download → reliably get the mp3 or video wanted, even while YouTube throws bot-checks. The only manual step ever is pointing at a cookies.txt when Chrome-reading breaks.
 
@@ -139,6 +164,12 @@ Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → pr
   when certificates are added as repository secrets.
 
 ## Decision log
+- **2026-12-11** — **PLAN v2 accepted (issue #26)**: the ten v1 locks above
+  are superseded for v0.1.0 by the table under "PLAN v2"; platform-neutral
+  rebrand to **Winch** (`com.auxfix.winch`, repo `auxfix/winch` after the
+  rename), with `brand/brand.json` as the single source of truth and
+  `scripts/check-brand.sh` enforcing it in CI.
+
 
 - **2026-10-19** — plan locked (grill-me interview).
 - **2026-12-09** — v0.0.1 released, Linux only ("start with Linux"; Windows

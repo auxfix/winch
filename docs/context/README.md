@@ -17,6 +17,7 @@ session can pick the work up without re-deriving it.
 | 03 | [macOS universal DMG pipeline](03_macos_universal_dmg_pipeline.context.md) | the ffmpeg source for macOS and why, the universal build, the smoke check, signing hooks, why macOS 12 — and every failed attempt |
 | 04 | [Licensing correction, docs, icon, release job, v0.0.2](04_licensing_docs_icon_release_v0.0.2.context.md) | GPL-2 → GPL-3 correction enforced by the pipelines, the `Release` job and its dry run, screenshots, branding, the three merged PRs |
 | 05 | [The v0.0.2 tag, the failed Release job, handoff to v0.1.0](05_release_v0.0.2_and_handoff.context.md) | the tag and its run, why `Release` failed (the Linux artifact is nested), why 0.0.2 stays unreleased, the token episode, how the pull requests really came about, this context folder || 06 | [CI hygiene](06_ci_hygiene.context.md) | one run per push (no `pull_request` trigger), a concurrency group per ref, the automatic macOS re-queue and its nine stub scenarios, the v0.1.0 pre-flight |
+| 07 | [Brand — Winch](07_brand.context.md) | the name and its evidence, `brand/brand.json` + `brand/logo.svg` + palette, the `check-brand.sh` gate and its allowlist, the 0.0.x data migration with ten temp-dir tests, PLAN v2 — and the four bundler-path assumptions only a real runner can confirm |
 
 ## How to add an iteration
 

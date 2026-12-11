@@ -15,6 +15,7 @@ mod downloader;
 mod engine;
 mod health;
 mod history;
+mod migrate;
 mod settings;
 mod updater;
 
@@ -22,6 +23,9 @@ struct AppState {
     store: Mutex<SettingsStore>,
     running: Arc<AtomicBool>,
     history: Arc<HistoryStore>,
+    /// Outcome of the one-time 0.0.x data import (ran during setup, before
+    /// anything read settings or history); surfaced via `migration_status`.
+    migration: migrate::MigrationReport,
     /// The live download child process, kept so app exit can kill it instead
     /// of orphaning yt-dlp/ffmpeg to keep writing after the window closes.
     child: Arc<Mutex<Option<std::process::Child>>>,
@@ -206,7 +210,7 @@ fn health_check(app: AppHandle, state: State<AppState>) -> health::HealthReport 
 fn update_engine(app: AppHandle) -> Result<String, String> {
     let os = if cfg!(windows) { "windows" } else { "linux" };
     let json = reqwest::blocking::Client::builder()
-        .user_agent("yt-ui")
+        .user_agent("winch")
         .build()
         .map_err(|e| e.to_string())?
         .get(updater::latest_url())
@@ -307,6 +311,13 @@ fn set_cookie_file(state: State<AppState>, path: String) -> Result<(), String> {
 #[tauri::command]
 fn get_history(state: State<AppState>) -> Vec<HistoryEntry> {
     state.history.load()
+}
+
+/// Whether the one-time 0.0.x import ran at startup and how much it carried;
+/// the frontend shows a dismissible banner once when `imported` is true.
+#[tauri::command]
+fn migration_status(state: State<AppState>) -> migrate::MigrationReport {
+    state.migration.clone()
 }
 
 #[tauri::command]
@@ -494,15 +505,37 @@ pub fn run() {
                 .path()
                 .app_config_dir()
                 .unwrap_or_else(|_| std::env::temp_dir());
-            let store = SettingsStore::new(&config_dir.join("settings.json"));
             let data_dir = app
                 .path()
                 .app_data_dir()
                 .unwrap_or_else(|_| std::env::temp_dir());
+            // one-time import of a 0.0.x install's settings/history/engine:
+            // the legacy directories are the new ones' siblings named with
+            // the old identifier. Must run before any store reads a file.
+            let legacy_config = config_dir
+                .parent()
+                .map(|p| p.join(migrate::LEGACY_IDENTIFIER))
+                .unwrap_or_else(|| config_dir.clone());
+            let legacy_data = data_dir
+                .parent()
+                .map(|p| p.join(migrate::LEGACY_IDENTIFIER))
+                .unwrap_or_else(|| data_dir.clone());
+            let marker = data_dir.join(migrate::MARKER_FILE);
+            let migration = migrate::run(
+                &migrate::MigrationDirs {
+                    legacy_config: &legacy_config,
+                    legacy_data: &legacy_data,
+                    new_config: &config_dir,
+                    new_data: &data_dir,
+                },
+                &marker,
+            );
+            let store = SettingsStore::new(&config_dir.join("settings.json"));
             app.manage(AppState {
                 store: Mutex::new(store),
                 running: Arc::new(AtomicBool::new(false)),
                 history: Arc::new(HistoryStore::new(&data_dir.join("history.json"))),
+                migration,
                 child: Arc::new(Mutex::new(None)),
             });
             Ok(())
@@ -512,6 +545,7 @@ pub fn run() {
             set_settings,
             set_cookie_file,
             get_history,
+            migration_status,
             start_download,
             engine_version,
             health_check,

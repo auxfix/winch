@@ -119,7 +119,7 @@ if [ "$target" != "windows" ]; then chmod +x "$dest/$ytdlp_name"; fi
 
 # ffmpeg + ffprobe (yt-dlp's own builds: configured --enable-gpl
 # --enable-version3, i.e. GPL-3.0-or-later). ffplay is intentionally NOT
-# bundled: it's a media player that neither yt-dlp nor yt-ui ever invokes.
+# bundled: it's a media player that neither yt-dlp nor this app ever invokes.
 echo "- ffmpeg + ffprobe"
 fetch "$FFMPEG/checksums.sha256" "$work/checksums.sha256"
 if [ "$target" = "windows" ]; then

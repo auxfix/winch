@@ -10,11 +10,10 @@
     </linearGradient>
   </defs>
   <rect width="164" height="314" fill="url(#bg)"/>
-  <g>
-    <path d="M14 6 L60 36 L14 66 Z" fill="#ffffff" stroke="#ffffff" stroke-width="10" stroke-linejoin="round"/>
-  </g>
+  <path d="M37 40 L62 99 L82 40 L102 99 L127 40" fill="none" stroke="#ffffff"
+        stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
   <text x="82" y="222" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif"
-        font-size="26" font-weight="bold" fill="#ffffff">yt-ui</text>
+        font-size="26" font-weight="bold" fill="#ffffff">Winch</text>
   <text x="82" y="246" text-anchor="middle" font-family="DejaVu Sans, Liberation Sans, sans-serif"
-        font-size="10" fill="#ffffff" fill-opacity="0.85">YouTube downloader</text>
+        font-size="10" fill="#ffffff" fill-opacity="0.85">Pull videos in. Keep them.</text>
 </svg>

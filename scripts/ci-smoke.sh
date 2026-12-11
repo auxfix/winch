@@ -14,6 +14,14 @@ target="$root/src-tauri/target"
 min_bytes=50000000
 notes=()
 
+# brand values come from the single source of truth (node is preinstalled on
+# all three runner images); nothing in here hard-codes the app name
+brand_field() {
+  node -p "require(process.argv[1])[process.argv[2]]" "$root/brand/brand.json" "$1"
+}
+product=$(brand_field productName)
+slug=$(brand_field slug)
+
 fail() {
   echo "SMOKE $os: FAIL — $*"
   exit 1
@@ -76,20 +84,31 @@ case "$os" in
     check "$appimage"
     check "$deb"
     # unpack the AppImage (no FUSE needed) and run the engine where the
-    # mounted app resolves it: <APPDIR>/usr/lib/yt-ui
+    # mounted app resolves it: an engine directory under usr/lib — the
+    # bundler's exact layout is discovered here, not guessed
     rm -rf "$target/smoke"
     mkdir -p "$target/smoke"
     (cd "$target/smoke" && "$appimage" --appimage-extract > extract.log 2>&1) \
       || fail "AppImage --appimage-extract failed: $(tail -n 5 "$target/smoke/extract.log")"
     notes+=("AppImage → squashfs-root")
-    run_engine "$target/smoke/squashfs-root/usr/lib/yt-ui/engine"
-    check_ffmpeg_license "$target/smoke/squashfs-root/usr/lib/yt-ui/engine"
-    # install the deb and run the engine from the installed location
+    engine_dir=$(find "$target/smoke/squashfs-root/usr/lib" -type d -name engine -print -quit)
+    [ -n "$engine_dir" ] || fail "no engine directory under usr/lib in the extracted AppImage"
+    run_engine "$engine_dir"
+    check_ffmpeg_license "$engine_dir"
+    notes+=("AppImage engine → ${engine_dir#"$target/smoke/squashfs-root/"}")
+    # install the deb and run the engine from the installed location; the
+    # package name and its files are read from the package itself
     sudo apt-get install -y "$deb" > "$target/smoke/apt.log" 2>&1 \
       || fail "deb install failed: $(tail -n 5 "$target/smoke/apt.log")"
-    [ -x /usr/bin/yt-ui ] || fail "/usr/bin/yt-ui not installed"
-    notes+=("deb → /usr/bin/yt-ui")
-    run_engine "/usr/lib/yt-ui/engine"
+    pkg=$(dpkg-deb -f "$deb" Package)
+    deb_bin=$(dpkg -L "$pkg" | grep '^/usr/bin/' | head -n 1 || true)
+    [ -n "$deb_bin" ] || fail "the $pkg package ships no /usr/bin binary"
+    [ -x "$deb_bin" ] || fail "$deb_bin not installed (or not executable)"
+    notes+=("deb → $deb_bin")
+    deb_engine=$(dpkg -L "$pkg" | grep '/engine/' | head -n 1 || true)
+    [ -n "$deb_engine" ] || fail "the $pkg package ships no engine directory"
+    run_engine "$(dirname "$deb_engine")"
+    check_ffmpeg_license "$(dirname "$deb_engine")"
     ;;
   windows)
     target_os=windows
@@ -99,9 +118,10 @@ case "$os" in
     powershell -NoProfile -Command \
       "\$p = Start-Process -FilePath '$(cygpath -w "$exe")' -ArgumentList '/S' -PassThru -Wait; exit \$p.ExitCode" \
       || fail "silent install failed"
-    installed="$LOCALAPPDATA/yt-ui"
-    [ -f "$installed/yt-ui.exe" ] || fail "$installed/yt-ui.exe missing after install"
-    notes+=("installed → ${installed//\\//}")
+    # per-user NSIS install: %LOCALAPPDATA%\<productName>\<slug>.exe
+    installed="$LOCALAPPDATA/$product"
+    [ -f "$installed/$slug.exe" ] || fail "$installed/$slug.exe missing after install"
+    notes+=("installed → ${installed//\\//}/$slug.exe")
     run_engine "$installed/engine"
     check_ffmpeg_license "$installed/engine"
     ;;
@@ -120,9 +140,9 @@ case "$os" in
     hdiutil attach -nobrowse -readonly -mountpoint "$mountpoint" "$dmg" \
       > "$target/smoke-hdiutil.log" 2>&1 \
       || fail "could not mount the DMG: $(tail -n 5 "$target/smoke-hdiutil.log")"
-    app="$mountpoint/yt-ui.app"
-    [ -d "$app" ] || fail "yt-ui.app is not on the DMG"
-    main="$app/Contents/MacOS/yt-ui"
+    app="$mountpoint/$product.app"
+    [ -d "$app" ] || fail "$product.app is not on the DMG"
+    main="$app/Contents/MacOS/$slug"
     engine="$app/Contents/Resources/engine"
     binaries=("$main" "$engine/yt-dlp" "$engine/ffmpeg" "$engine/ffprobe" "$engine/deno")
     # everything the app launches must carry both slices...

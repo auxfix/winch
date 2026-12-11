@@ -1,5 +1,7 @@
+@import "../brand/brand.css"; /* brand palette + type scale (B-10), see docs/brand.md */
+
 :root {
-  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
   font-size: 16px;
   line-height: 1.5;
   font-synthesis: none;
@@ -22,9 +24,9 @@
   --text: #eef1f8;
   --text-dim: #9aa3b8;
   --text-faint: #6b7280;
-  --accent: #ff3d6e;
-  --accent-2: #ff7a45;
-  --accent-3: #a855f7;
+  --accent: var(--brand-1);
+  --accent-2: var(--brand-2);
+  --accent-3: var(--brand-3);
   --accent-contrast: #ffffff;
   --accent-soft: rgba(255, 61, 110, 0.14);
   --accent-soft-2: rgba(168, 85, 247, 0.12);
@@ -57,9 +59,9 @@
   --text: #1a1d29;
   --text-dim: #5b6372;
   --text-faint: #8a91a0;
-  --accent: #e5185a;
-  --accent-2: #ff5f3c;
-  --accent-3: #8b49ff;
+  --accent: var(--brand-1-light);
+  --accent-2: var(--brand-2-light);
+  --accent-3: var(--brand-3-light);
   --accent-contrast: #ffffff;
   --accent-soft: rgba(229, 24, 90, 0.10);
   --accent-soft-2: rgba(139, 73, 255, 0.10);

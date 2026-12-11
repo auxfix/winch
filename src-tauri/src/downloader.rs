@@ -380,7 +380,7 @@ mod runner_tests {
         static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let dir = std::env::temp_dir();
         let script = dir.join(format!(
-            "ytui_engine_fixture_{}_{}_{}",
+            "winch_engine_fixture_{}_{}_{}",
             COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst),
             body.len(),
             std::process::id()

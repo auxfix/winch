@@ -1,4 +1,4 @@
-# yt-ui — Project Context & Handoff
+# Winch — Project Context & Handoff
 
 > **Purpose of this file:** everything another AI assistant (or human) needs to
 > continue work on this project without re-deriving it. Written 2026-12-09,
@@ -16,10 +16,11 @@
 | --- | --- |
 | Version | **0.0.2** in the manifests (`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, lockfiles — keep all equal). 0.0.2 is **tagged but not released**; the next release is **v0.1.0** under the new name — [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) is the brief |
 | Git HEAD | `main` = the v0.0.2 release commit `b8aa5f8` plus docs-only commits (#8 `ASSIGNMENT-v0.1.0.md`, then the `docs/context/` folder). Tag **`v0.0.2`** (annotated) sits on `b8aa5f8`, green on all five jobs ([run 48846587387](https://github.com/auxfix/yt-dlp-ui/actions/runs/48846587387), two macOS capacity retries). The PRs of this cycle (#4 Windows, #3 macOS, #7 licensing/docs/release) were fast-forward merged |
-| Remote | `git@github.com:auxfix/yt-dlp-ui.git` (**SSH**, switched from HTTPS so pushes are non-interactive) |
+| Remote | `git@github.com:auxfix/yt-dlp-ui.git` (**SSH**, switched from HTTPS so pushes are non-interactive). **Rename pending:** the repo becomes `auxfix/winch` (B-15) once the brand PR is green — the coordinator runs `gh repo rename`, then `git remote set-url origin git@github.com:auxfix/winch.git` |
 | Release | **v0.0.2 was never published.** Its tag run [48856471538](https://github.com/auxfix/yt-dlp-ui/actions/runs/48856471538) built and smoke-checked all four artifacts, then the `Release` job failed on a real bug (the Linux artifact is nested — §12, work log below). The owner's [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) makes **v0.1.0** the next release ("replaces the prepared but never released 0.0.2"); the tag stays because that assignment forbids deleting tags. Latest published release: [v0.0.1](https://github.com/auxfix/yt-dlp-ui/releases/tag/v0.0.1) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch |
-| Tests | cargo **77/77**, vitest **34/34**, `cargo clippy --all-targets` clean, `tsc` clean |
+| Tests | cargo **87/87**, vitest **36/36**, `cargo clippy --all-targets` clean, `tsc` clean, `bash scripts/check-brand.sh` OK |
+| Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
 | Iteration context | [`docs/context/`](docs/context/README.md) — one long-form file per work iteration (`NN_name_of_feature.context.md`), written when the task is done (AGENTS.md rule 14) |
 
@@ -27,10 +28,12 @@
 
 ## 2. What this project is
 
-**yt-ui** is a small desktop GUI wrapping [yt-dlp](https://github.com/yt-dlp/yt-dlp)
-for downloading YouTube videos and mp3s. Personal-use MVP that became a public
-repo: paste a URL → pick mp3/video → live progress → file lands in the save
-folder. The installer is **plug-and-play**: the whole engine set (yt-dlp
+**Winch** is a small desktop GUI around [yt-dlp](https://github.com/yt-dlp/yt-dlp):
+paste a URL from YouTube, Instagram, VK, Rutube or any other supported site →
+pick mp3/video → live progress → file lands in the save folder. Personal-use MVP
+that became a public repo; **v0.1.0** (in progress) broadens it to four
+first-class platforms, a queue and richer output control —
+[`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) is the brief. The installer is **plug-and-play**: the whole engine set (yt-dlp
 nightly, ffmpeg, ffprobe, deno) is bundled inside; nothing else to install.
 
 Core UX flows:
@@ -481,7 +484,7 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 | `update_engine` concurrency | frontend disables the button, but no backend guard against two concurrent invokes | low risk; could add an `AtomicBool` like `running` |
 | Cookie mode `file` with no file picked | `cookie_file` is empty, so the download silently falls back to Chrome cookies as if the mode were `chrome` | validate in Settings, or treat as `none` |
 | ~~`Release` failed on every tag~~ | `dist-linux` was nested (`appimage/`, `deb/`), so `ci-release.sh` found 0 AppImages (run 48856471538) | fixed in the v0.1.0 CI-hygiene PR: flat staging upload, nest-tolerant script, and a **Release rehearsal** job on every branch push |
-| Probe tests under load | `real_ytdlp_override_passes_verification` flaked once on the dev machine while it was saturated (8 s probe timeout); never in CI so far | re-run; raise the timeout if it ever flakes in CI |
+| Probe tests under load | `real_ytdlp_override_passes_verification` flakes ~2-3/10 on the dev machine **even unsaturated** (seen again 2026-12-11 during the brand PR: "engine did not answer --version" from a `#!/bin/sh; echo` stub despite the 8 s probe timeout; also fails on a bare `cargo test health::` loop); never in CI so far | diagnose the probe spawn/timeout path as its own RED→GREEN pass; re-run the gate when it hits |
 | Node 20 actions | `checkout@v4`, `setup-node@v4`, `upload-artifact@v4`, `download-artifact@v4` warn "Node.js 20 is deprecated … forced to run on Node.js 24" | move to the Node 24 majors before the forced mode ends (§13.5) |
 | `refs/original/` + 354 MB .git | pre-rewrite backup ref from the filter-branch incident still holds the 636 MB binary blobs | After confirming history is fine: `git update-ref -d refs/original/refs/heads/main && git reflog expire --expire=now --all && git gc --prune=now` |
 | `vite.config.ts` TS diagnostic | `watch` not in `UserConfigExport` (vitest v5 typing) — pre-existing, build passes anyway | fix typing if desired (e.g. `defineConfig` from `vitest/config`) |
@@ -919,12 +922,86 @@ Branch `ci/hygiene`, stacked on the context-folder commit (pull request #9).
   real artifacts exactly like `Release` and runs the script with
   `RELEASE_DRY_RUN=1` (verify, `SHA256SUMS`, notes; publishes nothing), so a
   broken release path shows up on a pull request, not at the tag.
-  RED → GREEN against the real layouts: the script as it was on `main`
+  RED → GREEN against the real layouts (`test-rehearsal.sh`, eight checks
+  since PR 2 sourced the release title from `brand/brand.json`): the script
+  as it was on `main`
   fails on the nested layout ("expected exactly one *.AppImage in dist/,
   found 0"); the new one passes on the nested and on the flat layout, still
   fails on a missing DMG, calls nothing but `gh run list` in a rehearsal,
   and without the flag refuses to publish from a branch ("missing
   hand-written release notes").
+- **CI:** the run on this head is linked in the pull request's description
+  and added here with the next PR's commit (a commit cannot contain the id
+  of the run it triggers).
+
+### PR 2 — brand (B-1…B-16, PLAN v2)
+
+Branch `chore/brand`, stacked on `ci/hygiene`.
+
+- **Named.** `Winch` / `winch` / `com.auxfix.winch`, chosen per §5.2 with the
+  evidence recorded in [`docs/brand.md`](docs/brand.md) (1 563 same-shape
+  GitHub repos, none a media downloader; no downloader/app collision on the
+  web). `brand/brand.json` is the single source of truth; the naming,
+  migration and four-roots decisions made on the owner's behalf are listed
+  there under "Decisions made on the owner's behalf".
+- **Rebranded everywhere the old brand lived (§5.5):** manifests (package
+  `winch`, lib `winch_lib`, `mainBinaryName "winch"`), `index.html` (title +
+  `winch-theme` pre-paint key), the shell (brand name/tagline/footer now come
+  from the new `src/strings.ts`, the start of S-5), README,
+  THIRD-PARTY-LICENSES, AGENTS, PLAN, the release script
+  (`--title` = `$(brand.json name) $tag`), the fetch-engine comment, test
+  fixture names, `.gitignore`. Unpublished v0.0.2 release notes and
+  screenshots **deleted** (C-8; v0.0.2 never shipped).
+- **Logo (B-8/B-9):** `brand/logo.svg` — gradient tile, white lowercase "w"
+  as one continuous four-diagonal zigzag stroke; `src-tauri/app-icon.svg` is
+  a byte-identical copy (gate-checked); full icon set regenerated
+  (`tauri icon`, android/ios/64x64 removed), favicon and the NSIS
+  header/sidebar artwork redrawn and rebuilt to BMP.
+- **Palette/type scale (B-10):** `brand/brand.css` (brand colors + system
+  font stack + type tokens), imported as the first line of `src/App.css`;
+  `App.css` maps its theme variables onto the tokens, so nothing shifts
+  visually.
+- **The gate (B-12/B-14):** `scripts/check-brand.sh` runs in the `frontend`
+  job. It fails when package/Cargo/tauri/HTML/shell/release-title/README
+  disagree with `brand.json`, when the app icon is not a byte-identical copy
+  of the master logo, or when old-brand strings appear outside the allowlist
+  (historical: CONTEXT.md, docs/context/, the assignment, the published
+  v0.0.1 notes; sanctioned: exactly one line each in `migrate.rs` and
+  `strings.ts`). RED → GREEN: with the window title deliberately broken it
+  prints `check-brand: FAIL — tauri.conf.json window title is 'Old Window
+  Title', brand.json name is 'Winch'`; on the real tree
+  `check-brand: OK — everything agrees with brand/brand.json (name: Winch,
+  slug: winch)`. The gate greps tracked files, so it needs `git add` first
+  when run locally.
+- **Data migration (B-16):** `src-tauri/src/migrate.rs` runs once in
+  `setup`, before any store reads: copies settings, history and the app-data
+  engine download from the legacy 0.0.x directories (the new dirs' siblings
+  named with the legacy identifier), never overwrites, leaves the legacy
+  side untouched, writes a marker (`imported-from-0.0.x`), does nothing when
+  the new dirs already have data or the legacy side is absent. The report
+  `{imported, downloads}` reaches the UI via the `migration_status` command
+  and shows as the one-time dismissible banner (exact string on the
+  sanctioned `strings.ts` line). Ten table-driven temp-dir tests: copies of
+  all three files, history-only, settings-only, N counted (3 and 7), second
+  run blocked by the marker, pre-existing marker, each of the three new-dir
+  files blocking, legacy absent, legacy without the expected files.
+  Decision recorded in `docs/brand.md`: migrated history entries get
+  `platform = youtube` when the field arrives with the history schema; this
+  PR copies history unchanged.
+- **PLAN v2 (§10):** `PLAN.md` now carries the v0.1.0 scope table (ten
+  superseded locks) with the unchanged list, plus a Decision log entry dated
+  2026-12-11 citing issue #26.
+- **`ci-smoke.sh` no longer guesses bundler paths:** it reads productName/
+  slug from `brand.json` with node and discovers layouts — the AppImage
+  engine dir is found under `usr/lib` in the extracted image, the `.deb`
+  package name comes from `dpkg-deb -f` and its files from `dpkg -L`,
+  Windows expects `%LOCALAPPDATA%/<productName>/<slug>.exe`, macOS
+  `<productName>.app/Contents/MacOS/<slug>`. Only a real runner can confirm
+  each bundler's exact output names (tracked in `docs/context/07`).
+- **Tests:** cargo 77 → **87** (10 migration tests, RED→GREEN by habit),
+  vitest 34 → **36** (banner shown with the exact string + dismissed; no
+  banner when nothing was imported). All four gates plus the brand gate
+  green locally.
 - **CI:** the run on this head is linked in the pull request's description
   and added here with the next PR's commit (a commit cannot contain the id
   of the run it triggers).

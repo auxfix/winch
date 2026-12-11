@@ -198,7 +198,7 @@ mod tests {
     use super::*;
 
     fn temp_dir(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("ytui_health_{}_{}", tag, std::process::id()));
+        let dir = std::env::temp_dir().join(format!("winch_health_{}_{}", tag, std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir
     }
@@ -250,7 +250,7 @@ mod tests {
         make_exec(&exe);
         // include a nonexistent dir first to prove scanning continues
         let path_var =
-            std::env::join_paths([PathBuf::from("/nonexistent/ytui"), dir.clone()]).unwrap();
+            std::env::join_paths([PathBuf::from("/nonexistent/winch"), dir.clone()]).unwrap();
         let found = find_on_path(&path_var, &[binary_name("ffmpeg").as_str()]).unwrap();
         assert_eq!(found, exe);
     }

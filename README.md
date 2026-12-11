@@ -1,6 +1,6 @@
-# yt-ui
+# Winch
 
-A small desktop GUI wrapper around [yt-dlp](https://github.com/yt-dlp/yt-dlp) for downloading YouTube videos and mp3s. Personal-use MVP, built with **Tauri v2 + React + TypeScript**, for **Linux, Windows and macOS**.
+A small desktop GUI around [yt-dlp](https://github.com/yt-dlp/yt-dlp) — pull videos in, keep them: paste a link from YouTube, Instagram, VK, Rutube or any other supported site, get the mp3 or video on your disk. Personal-use MVP, built with **Tauri v2 + React + TypeScript**, for **Linux, Windows and macOS**.
 
 Every release carries the whole engine set inside — yt-dlp (nightly), ffmpeg, ffprobe and deno — so the installer is plug and play: download, install, paste a link.
 
@@ -16,13 +16,13 @@ Features (v1 scope, see `PLAN.md` for the locked decisions):
 
 ## Install
 
-Grab the artifact for your system from the [latest release](https://github.com/auxfix/yt-dlp-ui/releases/latest):
+Grab the artifact for your system from the [latest release](https://github.com/auxfix/winch/releases/latest):
 
 | System | Artifact | Good to know |
 | --- | --- | --- |
-| Linux (x86_64) | `yt-ui_<version>_amd64.AppImage` or `.deb` | AppImage: `chmod +x` it and run; needs WebKitGTK 4.1, which current desktop distros ship. `.deb`: `sudo apt install ./yt-ui_<version>_amd64.deb`. |
-| Windows 10/11 (x64) | `yt-ui_<version>_x64-setup.exe` | Installs per user, no admin rights needed. Needs the Microsoft Edge WebView2 Runtime, which the installer downloads if the machine lacks it. |
-| macOS 12+ | `yt-ui_<version>_universal.dmg` | One DMG for Apple Silicon **and** Intel: open it and drag **yt-ui** to **Applications**. |
+| Linux (x86_64) | `Winch_<version>_amd64.AppImage` or `.deb` | AppImage: `chmod +x` it and run; needs WebKitGTK 4.1, which current desktop distros ship. `.deb`: `sudo apt install ./Winch_<version>_amd64.deb`. |
+| Windows 10/11 (x64) | `Winch_<version>_x64-setup.exe` | Installs per user, no admin rights needed. Needs the Microsoft Edge WebView2 Runtime, which the installer downloads if the machine lacks it. |
+| macOS 12+ | `Winch_<version>_universal.dmg` | One DMG for Apple Silicon **and** Intel: open it and drag **Winch** to **Applications**. |
 
 Every release also carries a `SHA256SUMS` file (`sha256sum -c SHA256SUMS` on
 Linux, `shasum -a 256 -c SHA256SUMS` on macOS).
@@ -32,10 +32,10 @@ own one-time warning for an unknown publisher:
 
 - **Windows** — SmartScreen: "Windows protected your PC" → **More info** →
   **Run anyway**.
-- **macOS** — Gatekeeper: "Apple could not verify yt-ui is free of malware" →
+- **macOS** — Gatekeeper: "Apple could not verify Winch is free of malware" →
   open **System Settings → Privacy & Security**, scroll to the security
   section, click **Open anyway** and confirm once. (Or strip the quarantine
-  flag in Terminal: `xattr -cr /Applications/yt-ui.app`.)
+  flag in Terminal: `xattr -cr /Applications/Winch.app`.)
 - **Linux** — no warning.
 
 Signing is wired up in CI and switches on automatically once signing
@@ -113,9 +113,9 @@ The app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` at startup unless you already se
 
 | Bundle | Engine directory |
 | --- | --- |
-| AppImage | `<APPDIR>/usr/lib/yt-ui/engine/` |
-| `.deb` | `/usr/lib/yt-ui/engine/` |
-| Windows installer | `<install dir>\engine\` |
+| AppImage | `<APPDIR>/usr/lib/<product name>/engine/` — discovered by the smoke check |
+| `.deb` | `/usr/lib/<product name>/engine/` — read from the installed package |
+| Windows installer | `<install dir>\engine\` (per-user install dir: `%LOCALAPPDATA%\Winch`) |
 | macOS `.app` | `Contents/Resources/engine/` |
 
 ## Testing
@@ -123,10 +123,11 @@ The app sets `WEBKIT_DISABLE_DMABUF_RENDERER=1` at startup unless you already se
 All gates must be green at all times; fixes land as a RED→GREEN pass per unit:
 
 ```bash
-cd src-tauri && cargo test            # Rust: 77 tests
-npx vitest run                        # front-end: 34 tests
+cd src-tauri && cargo test            # Rust: 87 tests
+npx vitest run                        # front-end: 36 tests
 cd src-tauri && cargo clippy --all-targets   # no warnings
 npx tsc --noEmit                      # types clean
+bash scripts/check-brand.sh           # names/strings agree with brand/brand.json
 ```
 
 CI runs these gates plus the three bundle pipelines — Linux, Windows and
@@ -173,7 +174,7 @@ them the builds are unsigned:
 
 ## Licensing
 
-- **yt-ui's own code: MIT** — see [`LICENSE`](LICENSE).
+- **Winch's own code: MIT** — see [`LICENSE`](LICENSE).
 - The bundles ship third-party binaries: yt-dlp (Unlicense), ffmpeg/ffprobe
   (**GPL-3.0-or-later** — every bundled build is configured
   `--enable-gpl --enable-version3`), deno (MIT). Attribution, the GPL text
@@ -215,7 +216,9 @@ src-tauri/engine/        fetched binaries (build-day inputs, gitignored)
 src-tauri/icons/         app icons, generated from src-tauri/app-icon.svg
 src-tauri/installer/     Windows installer artwork (source + BMP)
 scripts/fetch-engine.sh  engine set fetcher (run per build OS, checksum-verified)
-scripts/ci-*.sh          CI helpers: step logging, bundle smoke checks, release
+scripts/ci-*.sh          CI helpers: step logging, bundle smoke checks, release,
+                         brand gate, engine fetch
+brand/                   brand.json (single source of truth), master logo, palette
 tests/                   vitest suites
 docs/context/            one long-form context file per work iteration
 .github/workflows/       CI: gates + Linux/Windows/macOS pipelines + release

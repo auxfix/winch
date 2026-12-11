@@ -106,7 +106,8 @@ calling `generate-notes` for a tag that does not exist.
 `gh`, all passing; the stub's call log shows reads only, then exactly one
 `run rerun <id> --failed` for the cases that should re-run. Both workflow
 files parse (`yaml.safe_load`). `bash -n` clean. The release script: RED →
-GREEN on the real layouts (`test-rehearsal.sh`, seven checks) — the script
+GREEN on the real layouts (`test-rehearsal.sh`, eight checks; the eighth —
+the release title sourced from `brand/brand.json` — added by PR 2) — the script
 as it was on `main` fails on the nested layout; the new one passes nested
 and flat, still fails on a missing DMG, calls nothing but `gh run list` in
 a rehearsal, and without the flag refuses to publish from a branch.
