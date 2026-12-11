@@ -101,7 +101,7 @@ case "$os" in
       || fail "silent install failed"
     installed="$LOCALAPPDATA/yt-ui"
     [ -f "$installed/yt-ui.exe" ] || fail "$installed/yt-ui.exe missing after install"
-    notes+=("installed → $installed")
+    notes+=("installed → ${installed//\\//}")
     run_engine "$installed/engine"
     check_ffmpeg_license "$installed/engine"
     ;;

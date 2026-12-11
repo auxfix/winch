@@ -34,5 +34,7 @@ runs:
       with:
         name: ci-report-${{ inputs.name }}
         path: ${{ env.CI_REPORT_DIR }}
+        # the job status is kept in `.status`; dotfiles are skipped by default
+        include-hidden-files: true
         if-no-files-found: ignore
         retention-days: 2
