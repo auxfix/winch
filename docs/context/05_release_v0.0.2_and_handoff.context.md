@@ -132,6 +132,10 @@ test the script in CI against fixture artifacts — including a nested one.
 Until then **every tag run fails the same way**; push no tag before that
 lands (`CONTEXT.md` §12).
 
+> Fixed one iteration later, ahead of plan — [06](06_ci_hygiene.context.md):
+> flat staging upload, a nest-tolerant script, and the Release rehearsal
+> job that proves the release path on every branch push.
+
 ### Why the tag sits on `b8aa5f8` (and docs commits land after it)
 
 The assignment says "tag on the final merged commit"; the context bake is a
@@ -249,8 +253,8 @@ Worth recording because it changed the working rules:
 
 ## Left open
 
-- **The `Release` job fails on every tag** until the nested-artifact fix lands
-  (§2). First item of the v0.1.0 release work; no tag before it.
+- ~~The `Release` job fails on every tag~~ — fixed in iteration 06 (flat
+  staging upload, nest-tolerant script, Release rehearsal job).
 - `v0.0.2` stays on the remote as a tagged-but-unreleased commit; the v0.1.0
   release notes must compare against v0.0.1, not against it.
 - The artifacts are verified by CI (installed, mounted, engine run, license

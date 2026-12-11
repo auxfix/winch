@@ -2,14 +2,23 @@ name: CI
 
 on:
   push:
-    # every branch: a PR head gets its own green run before it is merged
+    # every branch: a PR head gets its own green run before it is merged.
+    # There is deliberately no pull_request trigger: it ran the whole
+    # workflow a second time for the same commit, macOS runner included,
+    # and the push run's checks already show up on the pull request.
     branches: ["**"]
     # a v* tag runs the same pipelines and publishes the release from them
     tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 permissions: {}
+
+# one run per ref. A superseded push on a branch frees its runners; a tag
+# run and a push to main are never cancelled.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: >-
+    ${{ github.event_name == 'push' && github.ref_type == 'branch' && github.ref != 'refs/heads/main' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -96,13 +105,20 @@ jobs:
         run: bash scripts/ci-step.sh tauri-build npm run tauri build -- --bundles appimage,deb
       - name: Smoke-check the bundles
         run: bash scripts/ci-step.sh smoke bash scripts/ci-smoke.sh linux
+      # one flat staging directory: an upload with several paths makes their
+      # least common ancestor the artifact root (dist-linux then held
+      # appimage/… and deb/…, and the first real tag run found no AppImage)
+      - name: Stage the bundles flat
+        run: |
+          mkdir -p src-tauri/target/release/dist
+          cp src-tauri/target/release/bundle/appimage/*.AppImage \
+            src-tauri/target/release/bundle/deb/*.deb \
+            src-tauri/target/release/dist/
       - name: Upload bundles
         uses: actions/upload-artifact@v4
         with:
           name: dist-linux
-          path: |
-            src-tauri/target/release/bundle/appimage/*.AppImage
-            src-tauri/target/release/bundle/deb/*.deb
+          path: src-tauri/target/release/dist/*
           if-no-files-found: error
           retention-days: 14
       - uses: ./.github/actions/ci-report
@@ -280,11 +296,41 @@ jobs:
           name: release
           status: ${{ job.status }}
 
+  rehearsal:
+    name: Release rehearsal (dry run)
+    # every branch push: download the real artifacts exactly like Release
+    # and run the release script up to the point where it would publish
+    if: github.ref_type != 'tag'
+    needs: [frontend, rust, linux, windows, macos]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RELEASE_DRY_RUN: 1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Rehearse the release
+        run: bash scripts/ci-step.sh release bash scripts/ci-release.sh
+      - uses: ./.github/actions/ci-report
+        if: always()
+        with:
+          name: rehearsal
+          status: ${{ job.status }}
+
   report:
     name: CI report
     # always: a failed run is exactly what needs a readable report
     if: always()
-    needs: [frontend, rust, linux, windows, macos, release]
+    needs: [frontend, rust, linux, windows, macos, release, rehearsal]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -302,6 +348,7 @@ jobs:
             windows=${{ needs.windows.result }}
             macos=${{ needs.macos.result }}
             release=${{ needs.release.result }}
+            rehearsal=${{ needs.rehearsal.result }}
         run: |
           {
             echo "# CI report"

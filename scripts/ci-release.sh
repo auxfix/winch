@@ -7,7 +7,8 @@
 # Re-running for an existing tag refreshes the notes and assets in place.
 #
 # Needs: GH_TOKEN, GITHUB_REF_NAME (the tag), GITHUB_SHA, GITHUB_REPOSITORY,
-# GITHUB_RUN_ID, GITHUB_SERVER_URL.
+# GITHUB_RUN_ID, GITHUB_SERVER_URL. With RELEASE_DRY_RUN=1 it verifies and
+# assembles everything and publishes nothing (the "Release rehearsal" job).
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,6 +22,15 @@ run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
 min_bytes=50000000 # an installer with the full engine set inside is far larger
 
 fail() { echo "RELEASE FAIL — $*"; exit 1; }
+
+# download-artifact keeps each artifact's own layout. The Linux job uploads
+# one flat staging directory, but an artifact that is nested for any other
+# reason (several upload paths make their least common ancestor the root)
+# is flattened here rather than failing the release.
+find "$dist" -mindepth 2 -type f \
+  \( -name '*.AppImage' -o -name '*.deb' -o -name '*-setup.exe' -o -name '*.dmg' \) \
+  -exec mv -n {} "$dist/" \;
+find "$dist" -mindepth 1 -type d -empty -delete
 
 # 1. verify the artifacts the pipelines uploaded -----------------------------
 for pattern in "*.AppImage" "*.deb" "*-setup.exe" "*.dmg"; do
@@ -37,11 +47,18 @@ echo "RELEASE verify: OK — $(ls "$dist" | tr '\n' ' ')"
 
 # 2. assemble the release notes ---------------------------------------------
 template="$notes_dir/$tag.md"
+# a rehearsal runs on a branch: rehearse with the newest real notes
+if [ ! -f "$template" ] && [ "${RELEASE_DRY_RUN:-0}" = "1" ]; then
+  template=$(ls -1 "$notes_dir"/v*.md 2> /dev/null | sort -V | tail -n 1 || true)
+fi
 [ -f "$template" ] || fail "missing hand-written release notes: $template"
 
 # the auto-generated commit log, since the previous tag
 previous=$(git tag --sort=-v:refname | grep -Fxv "$tag" | head -n 1 || true)
-if [ -n "$previous" ]; then
+# a rehearsal runs on a branch, where "the tag" does not exist as one
+if [ "${RELEASE_DRY_RUN:-0}" = "1" ] && ! git rev-parse -q --verify "refs/tags/$tag" > /dev/null; then
+  echo "_Rehearsal — the commit log is generated when the tag exists._" > "$work/auto-notes.md"
+elif [ -n "$previous" ]; then
   gh api -X POST "repos/$GITHUB_REPOSITORY/releases/generate-notes" \
     -f tag_name="$tag" -f previous_tag_name="$previous" -q .body > "$work/auto-notes.md"
 else
@@ -74,6 +91,15 @@ awk -v pipelines="$work/pipelines.md" '
   echo
   cat "$work/auto-notes.md"
 } > "$work/release-notes.md"
+
+# a rehearsal stops here: everything a tag run would publish has been
+# verified and assembled from the real artifacts of this very run
+if [ "${RELEASE_DRY_RUN:-0}" = "1" ]; then
+  echo "RELEASE dry-run: OK — nothing published; would attach:"
+  ls -1 "$dist" | sed 's/^/  /'
+  echo "RELEASE dry-run: notes assembled from $template ($(wc -l < "$work/release-notes.md" | tr -d ' ') lines)"
+  exit 0
+fi
 
 # 3. publish (idempotent) ----------------------------------------------------
 assets=("$dist"/*.AppImage "$dist"/*.deb "$dist"/*-setup.exe "$dist"/*.dmg "$dist/SHA256SUMS")

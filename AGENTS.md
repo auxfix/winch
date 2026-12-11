@@ -32,6 +32,7 @@ CI helpers (plain bash, run by the workflows):
 bash scripts/ci-step.sh <name> <cmd>…   # run a step with a saved log + summary line
 bash scripts/ci-smoke.sh linux|windows|macos   # verify a freshly built bundle
 bash scripts/ci-release.sh              # publish the release for a v* tag
+RELEASE_DRY_RUN=1 bash scripts/ci-release.sh   # rehearse: verify + assemble, publish nothing
 ```
 
 ZCode's shell on the dev machine exports `ARGV0`, which breaks the Volta and
@@ -149,6 +150,11 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
 
 - One workflow, `.github/workflows/ci.yml`: gates (frontend, rust) + three
   bundle pipelines + `Release` (tag pushes only) + `CI report`.
+- **One run per push.** There is no `pull_request` trigger on purpose — it
+  ran everything twice for the same commit; a pull request shows the checks
+  of its head's push run. `concurrency` is `ci-<event>-<ref>` with
+  cancel-in-progress for branch pushes other than `main`: a superseded push
+  frees its runners, tag runs and `main` are never cancelled.
 - **Reading a run.** `gh` is installed and logged in on the dev machine:
   `gh run list`, `gh run view <id> --log-failed`, and `gh run rerun <id>
   --failed` for a job that runner capacity cancelled (macOS does that a lot
@@ -184,8 +190,12 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   Bump the version in `package.json`, `src-tauri/tauri.conf.json`,
   `src-tauri/Cargo.toml` (+ both lockfiles), then push the tag once main is
   green. Re-pushing a tag is safe (release is edited in place).
-  **Known bug: `Release` fails on every tag until the nested-artifact fix
-  lands (gotchas below) — `v0.0.2` is tagged and unreleased for that reason.**
+  **The `Release rehearsal` job runs the same download and
+  `scripts/ci-release.sh` with `RELEASE_DRY_RUN=1` on every branch push**
+  (verify, `SHA256SUMS`, notes — publishes nothing), so a broken release
+  path shows up on a pull request, not at the tag. Push a tag only with a
+  green rehearsal on that exact commit. (`v0.0.2` is tagged and unreleased:
+  its tag run, 48856471538, predates the fix.)
 - Code signing is opt-in by secrets: `APPLE_CERTIFICATE`/`APPLE_CERTIFICATE_PASSWORD`/
   `APPLE_SIGNING_IDENTITY` (+ `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID` to
   notarize) and `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD`. Without
@@ -226,9 +236,10 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
 - **`actions/upload-artifact` with several paths nests them** under their
   least common ancestor: the Linux job's two bundle paths made `dist-linux`
   hold `appimage/…` and `deb/…`, and the first real tag run (48856471538)
-  found no `*.AppImage` at the top of `dist/`. Not fixed yet — **push no tag**
-  before the release job stages the Linux bundles flat and `ci-release.sh`
-  is nest-tolerant (`CONTEXT.md` §12).
+  found no `*.AppImage` at the top of `dist/`. The Linux job now uploads one
+  flat staging directory, `ci-release.sh` flattens whatever it finds, and
+  the **Release rehearsal** job exercises the real download → script path
+  on every branch push (`RELEASE_DRY_RUN=1`).
 - **`vtool -show-build` prints a `version` line in every load-command block**
   — inside `LC_BUILD_VERSION` it is the *linker's* version ("LD 1267.x"),
   not the deployment target. Only `minos` and the `version` of
@@ -243,7 +254,12 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
 - **macOS arm64 runners are scarce.** Around 17:00 UTC only one of three
   attempts got a runner; the rest were cancelled after eight minutes of
   queueing ("not acquired by Runner of type hosted"). A cancelled attempt is
-  not a code failure — re-run it in place with `gh run rerun <id> --failed`.
+  not a code failure. `macos-requeue.yml` re-runs it by itself after every
+  CI run (`scripts/macos-requeue.sh`: only when the macOS job is the sole
+  non-green job, the run is for the branch tip or a tag, and fewer than
+  three attempts were made). If it did not, re-run in place with
+  `gh run rerun <id> --failed`. Never cancel a queued run whose commit is
+  still the branch tip — the re-queue would start it again.
   Do not push throwaway branches at the commit: every pushed branch runs
   the whole workflow again, twice if a pull request is open for it (`push`
   and `pull_request`), which competes for the same scarce runners. A macOS

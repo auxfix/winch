@@ -480,7 +480,7 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 | `update_engine` has no timeout and no checksum | the updater downloads the nightly from a moving `latest` URL and only verifies that the file runs as yt-dlp | verify against the nightly `SHA2-256SUMS` (the fetch script already does) and add a timeout |
 | `update_engine` concurrency | frontend disables the button, but no backend guard against two concurrent invokes | low risk; could add an `AtomicBool` like `running` |
 | Cookie mode `file` with no file picked | `cookie_file` is empty, so the download silently falls back to Chrome cookies as if the mode were `chrome` | validate in Settings, or treat as `none` |
-| **`Release` fails on every tag** | `dist-linux` is nested (`appimage/`, `deb/`), so `ci-release.sh` finds 0 AppImages at depth 1 (run 48856471538) | flatten the Linux upload, make the script nest-tolerant, add a fixture test in CI — v0.1.0 release PR; **push no tag before that** |
+| ~~`Release` failed on every tag~~ | `dist-linux` was nested (`appimage/`, `deb/`), so `ci-release.sh` found 0 AppImages (run 48856471538) | fixed in the v0.1.0 CI-hygiene PR: flat staging upload, nest-tolerant script, and a **Release rehearsal** job on every branch push |
 | Probe tests under load | `real_ytdlp_override_passes_verification` flaked once on the dev machine while it was saturated (8 s probe timeout); never in CI so far | re-run; raise the timeout if it ever flakes in CI |
 | Node 20 actions | `checkout@v4`, `setup-node@v4`, `upload-artifact@v4`, `download-artifact@v4` warn "Node.js 20 is deprecated … forced to run on Node.js 24" | move to the Node 24 majors before the forced mode ends (§13.5) |
 | `refs/original/` + 354 MB .git | pre-rewrite backup ref from the filter-branch incident still holds the 636 MB binary blobs | After confirming history is fine: `git update-ref -d refs/original/refs/heads/main && git reflog expire --expire=now --all && git gc --prune=now` |
@@ -497,7 +497,7 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 
 ## 13. Backlog / next steps (suggested order)
 
-**Before anything is tagged:** fix the `Release` job (§12, nested `dist-linux`) — part of the v0.1.0 release work (`ASSIGNMENT-v0.1.0.md`, PR 11).
+**Before anything is tagged:** a green **Release rehearsal** on that exact commit. It has run on every branch push since the v0.1.0 CI-hygiene PR — it downloads the real artifacts and runs `ci-release.sh` with `RELEASE_DRY_RUN=1`.
 
 1. **Hand-test the released artifacts**: Windows 10/11 (SmartScreen → run →
    real mp3 + video download), macOS Apple Silicon (Gatekeeper → "Open
@@ -600,6 +600,38 @@ How the checks were run:
   never merges); it is deleted once its findings are recorded.
 - The `ARGV0` shim is only needed in the ZCode shell on this machine; GitHub
   runners do not export it, so the workflows do not unset it.
+
+---
+
+## Pre-flight — v0.1.0
+
+Pre-flight for [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) (rename to
+**Winch**, v0.1.0, a landing repository). Run **2026-12-11 20:09:24 UTC**
+(23:09 MSK) on `docs/context-folder` @ `de2351c` (pull request #9, a
+fast-forward of `main`), before any v0.1.0 work.
+
+| # | Check | Result | Evidence |
+| --- | --- | --- | --- |
+| 1 | `gh` logged in | PASS | account `auxfix` (keyring); scopes `gist`, `read:org`, `repo`, `workflow` |
+| 2 | SSH push without a prompt | PASS | `Hi auxfix! You've successfully authenticated`; 3 identities in the agent |
+| 3 | Repo syncs cleanly | PASS | fetch ok; `merge --ff-only origin/main` "Already up to date"; HEAD `de2351c`, a descendant of `b8aa5f8`; 0 dirty files |
+| 4 | Baseline gates | PASS | `npm ci` ok · vitest **34/34** (4 files) · `npm run build` ok · cargo **77/77** · clippy `--all-targets -- -D warnings`, 0 warnings |
+| 5 | Bundled engine runs | PASS | `fetch-engine.sh linux` ok (checksum-verified): yt-dlp `2026.12.10.232943`, ffmpeg/ffprobe `N-129784-gdbae3e20a8-20261210`, deno `2.9.9` |
+| 6 | Landing name free | PASS | `gh repo view auxfix/winch-site` → "Could not resolve to a Repository" |
+| 7 | A name passes §5.2 | PASS — **Winch** | GitHub `Winch in:name`: 1 563 repositories, none a downloader (`winchecksec` ★621, `winchrome` ★511, `WinchRack_Type2` ★132, `winchan` ★53, `WinchRack` ★43); `winch downloader`, `winch youtube`, `winch audio in:name`: 0; web ("Winch" app / downloader / video): only unrelated winch-gadget apps, an ASO tool, a WSL distro |
+| 8 | Screenshot tooling | PASS | `spectacle`, `convert`, `rsvg-convert` |
+| 9 | App builds and launches | PASS | `yt-ui_0.0.2_amd64.AppImage`, 322 320 888 bytes; still running after 12 s on Xvfb `:99` with an isolated config |
+| 10 | Platform reachability | recorded | **direct:** vk.com 302, rutube.ru 403, YouTube no answer within 15 s, Instagram no answer. **through the local proxy `socks5h://127.0.0.1:10808`, which was already running:** YouTube 200, Instagram 302, vk.com 302, rutube.ru 200. YouTube and Instagram are reachable for verification only through that proxy (never installed or reconfigured) |
+| 11 | Mirror secrets | none, as expected | `gh secret list` → empty |
+
+How the checks were run:
+
+- **Check 3 ran on the docs branch**, not on `main`: its commit is pull
+  request #9 (the context folder), still waiting for its pipelines; it is a
+  fast-forward of `main`. Repeated on `main` right after that merge.
+- **Check 7** ran the GitHub search with `-X GET` (`gh api -f` alone would
+  POST). The evidence is repeated in `docs/brand.md` (PR 2).
+- **Token pool:** the run started at 20:09 UTC; the owner started it knowingly.
 
 ---
 
@@ -802,7 +834,8 @@ Pull request [#7](https://github.com/auxfix/yt-dlp-ui/pull/7) (head `pr/4-licens
   before the upload, make `ci-release.sh` nest-tolerant, and test the script in
   CI against fixture artifacts including a nested one. It lands with the
   v0.1.0 release work (`ASSIGNMENT-v0.1.0.md`, PR 11 / C-5); until then every
-  tag run fails the same way.
+  tag run fails the same way. **→ fixed in the v0.1.0 CI-hygiene PR (PR 1),
+  ahead of plan — see the v0.1.0 work log.**
 - **Superseded:** the owner's `ASSIGNMENT-v0.1.0.md` (written 18:45 UTC, merged
   19:10 UTC as #8) makes **v0.1.0** the next release and drops 0.0.2. The tag
   stays as it is (that assignment forbids deleting a tag); the v0.1.0 notes
@@ -846,3 +879,52 @@ Pull request [#7](https://github.com/auxfix/yt-dlp-ui/pull/7) (head `pr/4-licens
   `secrets` is not available in `if:` conditions. The Windows step returns
   early in pwsh when `WINDOWS_CERTIFICATE` is empty; the macOS step exports
   only the `APPLE_*` variables that are set.
+
+---
+
+## Work log — v0.1.0
+
+One entry per pull request of [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md):
+branch, what, why, evidence, CI link. Rule IDs are the assignment's.
+
+### PR 1 — CI hygiene (C-1, C-2, C-3)
+
+Branch `ci/hygiene`, stacked on the context-folder commit (pull request #9).
+
+- **C-2, one run per push.** The `pull_request` trigger is gone. It ran the
+  whole workflow a second time for the same commit — three Linux-class
+  runners and one scarce macOS runner per open pull request; every amended
+  commit left two full runs behind. A pull request now shows the checks of
+  its head's push run.
+- **C-1, concurrency.** Group `ci-<event>-<ref>`; `cancel-in-progress` is
+  true only for pushes to branches other than `main`, so a superseded push
+  frees its runners and neither a tag run nor `main` is ever cancelled.
+- **C-3, the macOS capacity policy.** A cancelled macOS job is never "fixed"
+  in code. `macos-requeue.yml` (a `workflow_run` workflow on `CI`) runs
+  `scripts/macos-requeue.sh` after every CI run. It re-runs the failed jobs
+  in place only when all of this holds: the macOS job is the sole non-green
+  job and its conclusion is `cancelled`; the run is for the branch tip or a
+  tag (never a superseded commit); fewer than three attempts were made;
+  nobody is re-running it yet. Verified against a stub `gh` in nine
+  scenarios (tip, superseded, tag, last attempt, a real macOS failure,
+  another job failed, all green, already re-running, no branch given). The
+  real capacity case can only be observed once the workflow is on `main`.
+- **Backlog issues.** The fifteen items of §11, the macOS FFmpeg Intel
+  source and the "PLAN v2" proposal are issues #10–#26.
+- **The broken `Release` job, fixed here — ahead of plan.** The first real
+  tag run (48856471538) failed because `dist-linux` was nested. Three
+  changes: the Linux job stages both bundles in one flat directory and
+  uploads that; `ci-release.sh` flattens whatever it is given; and a new
+  **Release rehearsal** job runs on every branch push — it downloads the
+  real artifacts exactly like `Release` and runs the script with
+  `RELEASE_DRY_RUN=1` (verify, `SHA256SUMS`, notes; publishes nothing), so a
+  broken release path shows up on a pull request, not at the tag.
+  RED → GREEN against the real layouts: the script as it was on `main`
+  fails on the nested layout ("expected exactly one *.AppImage in dist/,
+  found 0"); the new one passes on the nested and on the flat layout, still
+  fails on a missing DMG, calls nothing but `gh run list` in a rehearsal,
+  and without the flag refuses to publish from a branch ("missing
+  hand-written release notes").
+- **CI:** the run on this head is linked in the pull request's description
+  and added here with the next PR's commit (a commit cannot contain the id
+  of the run it triggers).

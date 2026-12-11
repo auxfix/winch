@@ -1,0 +1,34 @@
+name: macOS re-queue
+
+# CI's macOS job is cancelled when GitHub finds no arm64 runner. That is not
+# a code failure: this workflow re-runs it inside the same run, at most twice.
+# It lives on the default branch and reacts to every completed CI run;
+# scripts/macos-requeue.sh decides whether there is anything to do.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: macos-requeue
+  cancel-in-progress: false
+
+jobs:
+  requeue:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Re-queue a capacity-cancelled macOS job
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          REF: ${{ github.event.workflow_run.head_branch }}
+        run: bash scripts/macos-requeue.sh
