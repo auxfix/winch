@@ -2,7 +2,8 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    # every branch: a PR head gets its own green run before it is merged
+    branches: ["**"]
   pull_request:
 
 env:

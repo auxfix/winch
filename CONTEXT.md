@@ -360,3 +360,88 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 - deno → **MIT** (© 2018-2026 the Deno authors).
 - Tauri → MIT OR Apache-2.0. React → MIT. Rust tree → all permissive, no copyleft.
 - yt-ui itself → **MIT**.
+
+---
+
+## Pre-flight
+
+Pre-flight for the **v0.0.2 assignment** (Windows + macOS pipelines, Update-engine
+fix, GPL-3.0 correction, release). Run **2026-12-11 15:14:34 UTC** (18:14 MSK)
+on `main` @ `6845eda`, before any code was touched.
+
+| # | Check | Result | Evidence |
+| --- | --- | --- | --- |
+| 1 | SSH greeting, no prompt | PASS | `Hi auxfix! You've successfully authenticated` (BatchMode) |
+| 2 | ssh-agent key loaded | PASS | 3 identities, incl. `SHA256:ffp5LkKK… auxfix@auxfix` (ED25519) |
+| 3 | Repo at starting state | PASS | HEAD `6845eda` on `main`, 0 dirty files, tag `v0.0.1` → `c9d3028` |
+| 4 | Origin is SSH | PASS | `git@github.com:auxfix/yt-dlp-ui.git` |
+| 5 | Baseline gates green | PASS | `npm ci` ok · vitest 34/34 · `npm run build` ok · cargo 71/71 · clippy `--all-targets -- -D warnings`, 0 warnings |
+| 6 | Bundled engine present | PASS | yt-dlp `2026.10.10.233141` · ffmpeg/ffprobe `N-127654-g7045cc9b80-20261018` · deno `2.9.7` |
+| 7 | Giveaway window active | PASS, by the clock | 18:14 MSK Fri 2026-12-11 is inside the stated usage window (18:00 MSK Dec 11 → 04:00 MSK Dec 14); account is `zai-start-plan` (Start Plan) |
+| 8 | Screenshot tooling | PASS | `spectacle`, `convert`, `rsvg-convert` on PATH |
+| 9 | ARGV0 shim | PASS | `unset ARGV0; node --version` → v22.21.1, `cargo --version` → 1.93.1 |
+| 10 | CONTEXT.md / AGENTS.md | PASS | both exist and are writable |
+
+How the checks were run:
+
+- **Check 5 — the literal command does not fit this repo.** The repo is
+  npm-based (`package-lock.json`, no `test` script): there is no
+  `pnpm-lock.yaml`, and `pnpm` is only an uninstalled Volta shim. The four
+  gates were run with the commands from `AGENTS.md` (`npm ci` is the
+  frozen-lockfile install, `npx vitest run` the test command), which is what
+  the pass condition ("matches the baseline") refers to.
+- **Check 7 — the Settings card itself could not be viewed.** The agent has
+  no way to see the ZCode UI; the result rests on the stated usage window and
+  the account label. Watch-out: the session's model label flipped from
+  `GLM-5.4` to `GLM-5.3-Flash` at the moment the assignment was pasted
+  (18:04 MSK) — if the pack is GLM-5.4-only, tokens after that point may not
+  draw from it.
+- **No pull-request objects are possible.** There is no `gh`/token on this
+  machine and the Actions token is not allowed to open PRs either (probe on
+  2026-12-11: zero PRs exist). Per the assignment, each PR is a branch that
+  is CI-verified green on its head and then fast-forward merged over SSH;
+  the PR description lives in the commit message and in the work log below.
+- **Step summaries are not readable without a token.** The public check-runs
+  API returns `output.summary: null` for Actions jobs and the job page says
+  "Sign in to view logs"; only conclusions and annotations are public. The
+  pipelines therefore also publish a report to the `ci-report` branch (see
+  work log).
+- **Stray state from before the assignment:** branch `wip/pipelines-probe`
+  (`aa70d00`) was pushed at 17:06 MSK, about an hour before the assignment
+  arrived. It holds a temporary probe workflow (triggers only on `wip/**`,
+  never merges); it is deleted once its findings are recorded.
+- The `ARGV0` shim is only needed in the ZCode shell on this machine; GitHub
+  runners do not export it, so the workflows do not unset it.
+
+---
+
+## Work log — v0.0.2
+
+Progress of the 2026-12-11/12 assignment. One entry per PR; the entry is
+written when the PR is prepared and completed with its CI link after the
+run on the PR head has finished.
+
+### PR 1 — an updated or overridden yt-dlp keeps using the bundled tools
+
+- **Branch:** `pr/1-update-engine-siblings` · **Fixes:** US-1.4 (an
+  "Update engine" must not break downloads).
+- **Bug:** `resolved_engine` treated the engine's parent directory as the
+  home of ffmpeg/ffprobe/deno for every origin. "Update engine" writes only
+  `yt-dlp` into app-data, so the next health check looked for the tools
+  there: a false "Missing components" block on every launch after an update,
+  and downloads started with `--ffmpeg-location <app-data>` and no deno on
+  PATH (yt-dlp reports `exe versions: none` / `JS runtimes: none`).
+- **Fix:** `engine::sibling_dir` resolves the tools' directory separately
+  (`src-tauri/src/engine.rs`): a real bundle always wins; the engine's own
+  directory is used only when it carries the tools itself (dev checkout,
+  self-contained override); a broken bundle is still named, so the health
+  check points at the missing file. The PATH fallback (dev without
+  resources) is unchanged.
+- **RED → GREEN:** `cargo test layout_tests` against the old behaviour failed
+  3 of 6 — `updated_engine_keeps_the_bundled_siblings`,
+  `lone_override_falls_back_to_the_bundle`,
+  `broken_bundle_is_named_as_the_missing_location` — each with
+  `left: Some(<engine dir>) right: Some(<bundle>)`; after the fix 6 of 6.
+- **Gates:** cargo 77/77 (71 + 6) · clippy clean · vitest 34/34 · build ok.
+- **Also:** `ci.yml` runs on every branch now, so each PR head gets a run
+  before its fast-forward merge.

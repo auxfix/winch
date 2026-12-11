@@ -118,13 +118,17 @@ fn current_engine(app: &AppHandle) -> engine::EngineOrigin {
         .unwrap_or_else(|_| std::env::temp_dir());
     engine::resolve_engine(engine::EngineSources {
         user_engine: Some(data_dir.join(engine_file_name())),
-        bundled_engine: app
-            .path()
-            .resource_dir()
-            .ok()
-            .map(|r| r.join("engine").join(engine_file_name())),
+        bundled_engine: bundled_engine_path(app),
         fallback: "yt-dlp".to_string(),
     })
+}
+
+/// The yt-dlp shipped inside the app bundle (`<resources>/engine/yt-dlp`).
+fn bundled_engine_path(app: &AppHandle) -> Option<std::path::PathBuf> {
+    app.path()
+        .resource_dir()
+        .ok()
+        .map(|r| r.join("engine").join(engine_file_name()))
 }
 
 #[derive(Serialize)]
@@ -135,8 +139,10 @@ struct EngineInfo {
 }
 
 /// Resolve the engine actually used for downloads: settings override first,
-/// then the auto chain. Returns the binary and its directory (siblings live
-/// there when the engine is bundled/overridden to a real file).
+/// then the auto chain. Returns the engine binary and the directory holding
+/// its sibling tools — which is *not* necessarily the engine's own directory
+/// (an updated or overridden yt-dlp keeps using the bundled ffmpeg/ffprobe/
+/// deno; see `engine::sibling_dir`).
 fn resolved_engine(
     app: &AppHandle,
     settings: &Settings,
@@ -146,17 +152,15 @@ fn resolved_engine(
         .clone()
         .filter(|p| !p.trim().is_empty())
         .map(std::path::PathBuf::from);
-    let resolved = override_path.or_else(|| match current_engine(app) {
+    let engine = override_path.or_else(|| match current_engine(app) {
         engine::EngineOrigin::User(p) => Some(p),
         engine::EngineOrigin::Bundled(p) => Some(p),
         engine::EngineOrigin::Path(_) => None,
     });
-    match resolved {
-        Some(p) => {
-            let dir = p.parent().map(|d| d.to_path_buf());
-            (p, dir)
-        }
-        None => (std::path::PathBuf::from("yt-dlp"), None),
+    let siblings = engine::sibling_dir(bundled_engine_path(app).as_deref(), engine.as_deref());
+    match engine {
+        Some(path) => (path, siblings),
+        None => (std::path::PathBuf::from("yt-dlp"), siblings),
     }
 }
 
