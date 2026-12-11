@@ -6,11 +6,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Winch — Pull videos in. Keep them.</title>
     <script>
-      // apply the saved theme before first paint to avoid a flash
+      // apply the saved theme before first paint to avoid a flash; "system"
+      // (or no saved choice) follows the OS. Settings are the source of
+      // truth — this is the new app's own display cache only; a 0.0.x
+      // install's choice lived in the old app's webview storage and is not
+      // readable here.
       try {
-        if (localStorage.getItem("winch-theme") === "light") {
-          document.documentElement.dataset.theme = "light";
-        }
+        var saved = localStorage.getItem("winch-theme");
+        var scheme =
+          saved === "light" || (saved !== "dark" &&
+            window.matchMedia("(prefers-color-scheme: light)").matches)
+            ? "light"
+            : "dark";
+        document.documentElement.dataset.theme = scheme;
       } catch (e) {}
     </script>
   </head>

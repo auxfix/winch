@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
+import { NOT_A_LINK_HINT, URL_PLACEHOLDER } from "../strings";
 
 type Mode = "audio" | "video";
 
@@ -50,6 +51,9 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
   const [progress, setProgress] = useState<Progress | null>(null);
   const [error, setError] = useState<{ message: string; stderrTail: string } | null>(null);
   const [cookieBanner, setCookieBanner] = useState(false);
+  // platform badge / invalid-link hint from the offline classifier (P-3…P-5)
+  const [platform, setPlatform] = useState<string | null>(null);
+  const [linkHint, setLinkHint] = useState<string | null>(null);
 
   const lastProgressAt = useRef(0);
   const pendingProgress = useRef<Progress | null>(null);
@@ -128,6 +132,27 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
     };
   }, []);
 
+  // offline classify per keystroke — a pure command, no network, and the
+  // dev/no-backend double may resolve to nothing (guard against that)
+  const classify = (value: string) => {
+    if (!value.trim()) {
+      setPlatform(null);
+      setLinkHint(null);
+      return;
+    }
+    invoke<{ normalized: string | null; displayName: string }>("classify_link", {
+      input: value,
+    })
+      .then((outcome) => {
+        if (!outcome) {
+          return; // no backend in this environment
+        }
+        setPlatform(outcome.normalized ? outcome.displayName : null);
+        setLinkHint(outcome.normalized ? null : NOT_A_LINK_HINT);
+      })
+      .catch(() => {}); // classifier unavailable: the badge is optional
+  };
+
   const start = () => {
     if (!url.trim() || status === "running" || blocked) {
       return;
@@ -170,10 +195,28 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
           className="url-input"
           aria-label="URL"
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
-          placeholder="Paste a YouTube link…"
+          onChange={(e) => {
+            setUrl(e.target.value);
+            classify(e.target.value);
+          }}
+          placeholder={URL_PLACEHOLDER}
           spellCheck={false}
         />
+
+        {(platform || linkHint) && (
+          <div className="url-meta" aria-live="polite">
+            {platform && (
+              <span className="platform-badge" data-testid="platform-badge">
+                {platform}
+              </span>
+            )}
+            {linkHint && (
+              <span className="hint" data-testid="link-hint">
+                {linkHint}
+              </span>
+            )}
+          </div>
+        )}
 
         <div className="mode-toggle" role="radiogroup" aria-label="Mode">
           <button

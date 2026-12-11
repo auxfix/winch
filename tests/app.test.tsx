@@ -22,7 +22,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 import App from "../src/App";
-import { migrationBanner } from "../src/strings";
+import { migrationBanner, SETTINGS_NOTICE } from "../src/strings";
 
 function emit(payload: unknown) {
   act(() => {
@@ -30,13 +30,31 @@ function emit(payload: unknown) {
   });
 }
 
+// offline classifier double mirroring platform::classify (host shapes only)
+function classify(input: string) {
+  if (!/\./.test(input.trim())) {
+    return { normalized: null, platform: "other", displayName: "Other site" };
+  }
+  const lower = input.toLowerCase();
+  const displayName = lower.includes("youtu")
+    ? "YouTube"
+    : lower.includes("instagram")
+      ? "Instagram"
+      : lower.includes("vk.") || lower.includes("vkvideo")
+        ? "VK"
+        : lower.includes("rutube")
+          ? "Rutube"
+          : "Other site";
+  return { normalized: input, displayName };
+}
+
 // stateful backend double: set_cookie_file / set_settings mutate the store
 function makeBackend(initial: Record<string, unknown>) {
-  const store: Record<string, unknown> = { ...initial };
+  const store: Record<string, unknown> = { theme: "system", ...initial };
   invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
     switch (cmd) {
       case "get_settings":
-        return Promise.resolve({ ...store });
+        return Promise.resolve({ settings: { ...store }, notice: null });
       case "get_history":
         return Promise.resolve([]);
       case "set_settings":
@@ -45,6 +63,8 @@ function makeBackend(initial: Record<string, unknown>) {
       case "set_cookie_file":
         store.cookie_file = (args as { path: string }).path;
         return Promise.resolve(undefined);
+      case "classify_link":
+        return Promise.resolve(classify((args as { input: string }).input));
       case "engine_version":
         return Promise.resolve({ version: "2026.10.10.233141", origin: "user" });
       case "migration_status":
@@ -101,6 +121,8 @@ describe("Winch tabs shell", () => {
     openMock.mockReset();
     openMock.mockResolvedValue(null);
     handlers.length = 0;
+    window.localStorage.clear();
+    window.confirm = vi.fn(() => false);
     makeBackend({ save_path: null, cookie_file: null, engine_path: null });
   });
 
@@ -122,12 +144,24 @@ describe("Winch tabs shell", () => {
     expect(screen.getByLabelText("URL")).toHaveValue("https://youtu.be/keep");
   });
 
-  it("settings tab lists save path, cookies and engine override", async () => {
+  it("settings tab lists the sections of S-3 with save path, cookies and engine override", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
     expect(await screen.findByLabelText("Save path")).toBeInTheDocument();
     expect(screen.getByLabelText("Cookie source")).toBeInTheDocument();
     expect(screen.getByLabelText("Engine")).toBeInTheDocument();
+    expect(screen.getByLabelText("Theme")).toBeInTheDocument();
+    for (const section of [
+      "Downloads",
+      "Output",
+      "Authorization",
+      "Network",
+      "Interface",
+      "Engine",
+      "Advanced",
+    ]) {
+      expect(screen.getByRole("heading", { name: section })).toBeInTheDocument();
+    }
     expect(screen.getByTestId("engine-info")).toHaveTextContent(
       "2026.10.10.233141"
     );
@@ -185,22 +219,24 @@ describe("Winch tabs shell", () => {
     });
   });
 
-  it("cookie source none is persisted and clears the cookie file", async () => {
+  it("cookie source none applies immediately and clears the cookie file", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
     const select = await screen.findByLabelText("Cookie source");
     fireEvent.change(select, { target: { value: "none" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(invokeMock).toHaveBeenCalledWith("set_settings", {
-        settings: {
-          save_path: null,
-          cookie_file: null,
-          cookie_mode: "none",
-          engine_path: null,
-        },
-      });
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            cookie_mode: "none",
+            cookie_file: null,
+          }),
+        })
+      );
     });
+    // no separate Save step exists any more
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   });
 
   it("settings are refetched when the tab opens, not stale from mount", async () => {
@@ -230,25 +266,26 @@ describe("Winch tabs shell", () => {
     });
   });
 
-  it("settings save persists the full current state", async () => {
+  it("a save-path edit persists the full current state immediately", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
     const input = await screen.findByLabelText("Save path");
     fireEvent.change(input, { target: { value: "/home/me/Videos" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(invokeMock).toHaveBeenCalledWith("set_settings", {
-        settings: {
-          save_path: "/home/me/Videos",
-          cookie_file: null,
-          cookie_mode: "chrome",
-          engine_path: null,
-        },
-      });
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            save_path: "/home/me/Videos",
+            cookie_mode: "chrome",
+            theme: "system",
+          }),
+        })
+      );
     });
   });
 
-  it("engine override picker persists engine_path", async () => {
+  it("engine override picker persists engine_path immediately", async () => {
     openMock.mockResolvedValue("/opt/newengine/yt-dlp");
     await renderApp();
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
@@ -256,16 +293,15 @@ describe("Winch tabs shell", () => {
     await waitFor(() => {
       expect(openMock).toHaveBeenCalled();
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(invokeMock).toHaveBeenCalledWith("set_settings", {
-        settings: {
-          save_path: null,
-          cookie_file: null,
-          cookie_mode: "chrome",
-          engine_path: "/opt/newengine/yt-dlp",
-        },
-      });
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            engine_path: "/opt/newengine/yt-dlp",
+          }),
+        })
+      );
     });
   });
 
@@ -277,20 +313,17 @@ describe("Winch tabs shell", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("Engine")).toHaveValue("");
     });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(invokeMock).toHaveBeenCalledWith("set_settings", {
-        settings: {
-          save_path: null,
-          cookie_file: null,
-          cookie_mode: "chrome",
-          engine_path: null,
-        },
-      });
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({ engine_path: null }),
+        })
+      );
     });
   });
 
-  it("save path browse stages a folder choice and Save persists it", async () => {
+  it("save path browse applies the folder choice immediately", async () => {
     openMock.mockResolvedValue("/home/me/picked_music");
     await renderApp();
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
@@ -298,16 +331,13 @@ describe("Winch tabs shell", () => {
     expect(await screen.findByLabelText("Save path")).toHaveValue(
       "/home/me/picked_music"
     );
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => {
-      expect(invokeMock).toHaveBeenCalledWith("set_settings", {
-        settings: {
-          save_path: "/home/me/picked_music",
-          cookie_file: null,
-          cookie_mode: "chrome",
-          engine_path: null,
-        },
-      });
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({ save_path: "/home/me/picked_music" }),
+        })
+      );
     });
   });
 
@@ -341,7 +371,9 @@ describe("Winch tabs shell", () => {
       if (cmd === "get_history") return Promise.resolve([]);
       if (cmd === "health_check")
         return Promise.resolve({ ok: true, components: [] });
-      return Promise.resolve({ ...store });
+      if (cmd === "get_settings")
+        return Promise.resolve({ settings: { ...store }, notice: null });
+      return Promise.resolve(undefined);
     });
     fireEvent.click(screen.getByRole("button", { name: /update engine/i }));
     await waitFor(async () => {
@@ -387,7 +419,112 @@ describe("Winch tabs shell", () => {
         ? Promise.reject("disk full")
         : Promise.resolve(undefined)
     );
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent.change(screen.getByLabelText("Save path"), {
+      target: { value: "/elsewhere" },
+    });
     expect(await screen.findByRole("alert")).toHaveTextContent(/save failed/i);
+  });
+
+  // --- PR 3: theme in settings (S-3) --------------------------------------
+
+  it("theme toggle cycles system → light → dark → system and persists", async () => {
+    await renderApp();
+    const toggle = screen.getByRole("button", { name: /color theme/i });
+    expect(toggle).toHaveAttribute("aria-label", "Color theme: system");
+    expect(document.documentElement.dataset.theme).toBe("dark"); // jsdom: no light OS preference
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-label", "Color theme: light");
+    expect(document.documentElement.dataset.theme).toBe("light");
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({ theme: "light" }),
+        })
+      );
+    });
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-label", "Color theme: dark");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-label", "Color theme: system");
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({ theme: "system" }),
+        })
+      );
+    });
+  });
+
+  it("theme stored in settings wins over the localStorage mirror", async () => {
+    window.localStorage.setItem("winch-theme", "light");
+    await renderApp();
+    // the mirror applies first, then settings (system) override it — there
+    // is no carry-over from a 0.0.x install and the mirror is not a source
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /color theme: system/i })).toBeInTheDocument();
+    });
+    expect(document.documentElement.dataset.theme).toBe("dark"); // jsdom: no light OS preference
+  });
+
+  it("a settings file without a theme stays on the system default and persists nothing", async () => {
+    makeBackend({ theme: null, save_path: null, cookie_file: null, engine_path: null });
+    await renderApp();
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /color theme: system/i })).toBeInTheDocument();
+    });
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "set_settings",
+      expect.objectContaining({ settings: expect.objectContaining({ theme: "light" }) })
+    );
+  });
+
+  it("shows the settings notice once and dismisses it", async () => {
+    makeBackend({ notice: undefined });
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_settings")
+        return Promise.resolve({
+          settings: { save_path: null, cookie_file: null, engine_path: null, theme: "system" },
+          notice: SETTINGS_NOTICE,
+        });
+      if (cmd === "health_check")
+        return Promise.resolve({ ok: true, components: [] });
+      if (cmd === "migration_status")
+        return Promise.resolve({ imported: false, downloads: 0 });
+      if (cmd === "get_history") return Promise.resolve([]);
+      return Promise.resolve(undefined);
+    });
+    await renderApp();
+    const notice = await screen.findByTestId("settings-notice");
+    expect(notice).toHaveTextContent(SETTINGS_NOTICE);
+    fireEvent.click(screen.getByRole("button", { name: /dismiss/i }));
+    expect(screen.queryByTestId("settings-notice")).not.toBeInTheDocument();
+  });
+
+  // --- PR 3: platform badge and invalid-link hint (P-4) --------------------
+
+  it("shows a platform badge for a recognized link", async () => {
+    await renderApp();
+    fireEvent.change(screen.getByLabelText("URL"), {
+      target: { value: "https://youtu.be/abc" },
+    });
+    expect(await screen.findByTestId("platform-badge")).toHaveTextContent("YouTube");
+    expect(screen.queryByTestId("link-hint")).not.toBeInTheDocument();
+  });
+
+  it("shows the not-a-link hint for invalid input and clears both on empty", async () => {
+    await renderApp();
+    const input = screen.getByLabelText("URL");
+    fireEvent.change(input, { target: { value: "not a link" } });
+    expect(await screen.findByTestId("link-hint")).toHaveTextContent(
+      "That doesn't look like a link"
+    );
+    expect(screen.queryByTestId("platform-badge")).not.toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "" } });
+    expect(screen.queryByTestId("link-hint")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("platform-badge")).not.toBeInTheDocument();
   });
 });

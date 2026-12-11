@@ -827,3 +827,27 @@ pre::-webkit-scrollbar {
     padding: 16px 16px 10px;
   }
 }
+
+/* PR 3: platform badge under the URL input and settings section heads */
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.section-head h2 {
+  margin: 0;
+}
+.platform-badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.4));
+  font-size: 0.85em;
+}
+.url-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 1.4em;
+}

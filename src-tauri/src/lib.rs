@@ -16,6 +16,7 @@ mod engine;
 mod health;
 mod history;
 mod migrate;
+mod platform;
 mod settings;
 mod updater;
 
@@ -289,9 +290,33 @@ fn record_history(history: &HistoryStore, app: &AppHandle, entry: &HistoryEntry)
     }
 }
 
+/// Settings plus the at-most-one migration notice; the UI shows the notice
+/// once and the theme lives in the settings now.
 #[tauri::command]
-fn get_settings(state: State<AppState>) -> Settings {
-    lock(&state.store).load()
+fn get_settings(state: State<AppState>) -> settings::LoadedSettings {
+    lock(&state.store).load_with_notice()
+}
+
+/// Pure, offline link classification for the Download tab badge (P-3…P-5):
+/// never blocks the UI, makes no network call, and the prose for invalid
+/// input stays in the frontend strings module.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ClassifyOutcome {
+    normalized: Option<String>,
+    platform: platform::Platform,
+    display_name: String,
+}
+
+#[tauri::command(async)]
+fn classify_link(input: String) -> ClassifyOutcome {
+    let normalized = platform::normalize(&input).ok();
+    let platform = platform::classify(&input).unwrap_or(platform::Platform::Other);
+    ClassifyOutcome {
+        normalized,
+        platform,
+        display_name: platform::profile(platform).display_name.into(),
+    }
 }
 
 #[tauri::command]
@@ -549,7 +574,8 @@ pub fn run() {
             start_download,
             engine_version,
             health_check,
-            update_engine
+            update_engine,
+            classify_link
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

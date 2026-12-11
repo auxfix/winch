@@ -1002,6 +1002,89 @@ Branch `chore/brand`, stacked on `ci/hygiene`.
   vitest 34 → **36** (banner shown with the exact string + dismissed; no
   banner when nothing was imported). All four gates plus the brand gate
   green locally.
-- **CI:** the run on this head is linked in the pull request's description
-  and added here with the next PR's commit (a commit cannot contain the id
-  of the run it triggers).
+- **CI:** green on the head `91f37a2` —
+  [run 48872974559](https://github.com/auxfix/yt-dlp-ui/actions/runs/48872974559).
+
+### PR 3 — platforms (P-1…P-7, S-1…S-5)
+
+Branch `feat/platforms`, stacked on `chore/brand` (`91f37a2`). CI: the run on
+this head is linked in the pull request.
+
+- **Platform profiles (`src-tauri/src/platform.rs`, new).** One row per
+  platform in `PROFILES` (id, display name, badge, hosts, cookie domains,
+  `login_expected`, `impersonate`, known-limitations text, guide anchor) —
+  adding a platform is a row plus its tests. `Platform` = youtube,
+  instagram, vk, rutube, other; an unknown site is never blocked (P-1).
+- **Pure link pipeline (P-3…P-5):** `normalize` trims, takes the first
+  http(s) link out of surrounding words, adds `https://` when the scheme is
+  missing, and errors with "not a link" (surfaced as "That doesn't look
+  like a link") when the host has no dot — no network call anywhere.
+  `classify` matches hosts case-insensitively, with or without `www.`/`m.`,
+  suffix-anchored (`youtube.com.evil.example` and `notvk.com` stay Other).
+  The classifier decides only the platform; single vs playlist comes from
+  metadata in a later PR.
+- **Engine shapes confirmed** with the bundled yt-dlp via
+  `--list-extractors` (read-only): `youtube`/`YoutubeYtBe`/`youtube:playlist`/
+  `youtube:tab`/`YoutubeLivestreamEmbed`/`youtube:user`/`youtube:music:search_url`,
+  `Instagram`/`instagram:story`/`instagram:tag`/`instagram:user` (CURRENTLY
+  BROKEN upstream — in the limitations text), `vk`/`vk:wallpost`/`vk:uservideos`,
+  `rutube`/`rutube:channel`/`rutube:playlist`/`rutube:embed`. Not visible in
+  extractor names and kept from the assignment's P-3 table without
+  confirmation: youtube-nocookie.com, YouTube /shorts/, vk.ru, vkvideo.ru,
+  VK clips and /video?z=, Rutube /shorts/ — named in the module docs.
+  Classification is host-only, so unconfirmed paths don't affect it.
+- **P-6:** `unsupported_message(Platform)` maps "engine could not handle
+  platform X" to "not supported for {Platform} yet" (None for Other); PR 4's
+  error classifier will call it — unit-tested now, `#[allow(dead_code)]`
+  until then.
+- **P-7:** `--impersonate chrome` stays hardcoded in the argv builder
+  (behavior unchanged) and `impersonate: true` sits on every profile row as
+  the per-profile field a later PR wires through.
+- **Settings schema v2 (S-1…S-5).** `settings.rs` rewritten: `schemaVersion`
+  in the file; every load passes through the one `migrate` function (the
+  version-less 0.0.x format migrates forward with its four legacy keys;
+  unknown keys are preserved via a `#[serde(flatten)]` catch-all and
+  rewritten on save; an invalid value is dropped to its default and yields
+  exactly one non-blocking notice). The full v2 key set is defined NOW from
+  the S-3 table (downloads, output preset/resolution, queue, post-processing,
+  proxy, theme, engine, cookies unchanged) with all defaults in
+  `Settings::default()` asserted row by row by `s3_defaults_table` (S-4).
+  Values render in later PRs.
+- **Theme moved into settings** (`system | light | dark`, replacing the
+  localStorage-only toggle): settings are the only theme source and a file
+  without one gets the `system` default. The pre-paint script in
+  `index.html` resolves system via `prefers-color-scheme` and reads only
+  `winch-theme` — the new app's own display cache (written by the shell on
+  every change), not a settings source. Decision recorded here: an existing
+  user's theme choice **cannot be carried over** — it lived in the old
+  app's webview storage (keyed under the old identifier), which the new
+  identifier never reads, and `winch-theme` never shipped in a release. The
+  toggle cycles the three values and persists via `set_settings`.
+- **Settings UI:** the seven S-3 sections (Downloads, Output, Authorization,
+  Network, Interface, Engine, Advanced), each with "Reset to defaults"
+  behind a confirmation; changes apply immediately — the Save button is
+  gone. Only what works today renders (folder, cookie source + file, engine
+  override + Update engine, theme); Output/Network/Advanced carry a
+  placeholder hint until their PRs. All new prose lives in `src/strings.ts`.
+- **Download tab, minimal:** a platform badge and the not-a-link hint via
+  the new `#[tauri::command(async)] classify_link` (pure, offline); a
+  platform chip style and the settings section head landed as a few lines in
+  `App.css` (PR 10 owns the redesign).
+- **What went wrong:** the first `host_of` stripped userinfo at the first
+  `@` anywhere, so `youtube.com/@handle` was "not a link" — userinfo is now
+  stripped inside the authority only; the v2 sanitizer flagged *absent*
+  number keys as invalid (`None && is_some()` evaluates false), producing a
+  spurious notice on every valid file — absent is now explicitly ok; and
+  the legacy theme-key fold first needed `yt-ui-theme` literals in three
+  tracked files, which tripped the B-14 brand gate — the fold was then
+  dropped entirely (see the theme decision above; string-splitting to dodge
+  the gate is not acceptable) and the literals removed.
+- **Tests:** cargo 87 → **110** (13 platform tests incl. every P-3 shape and
+  look-alike negatives; settings 7 → 17: legacy migration, unknown-key
+  roundtrip, invalid-value notices, schema+theme-only file fully defaulted
+  without a notice, S-4 table), vitest 36 → **47** (theme cycle + persist,
+  settings-wins-over-localStorage, a no-theme file stays on system and
+  persists nothing, notice shown once, badge, hint, S-3 sections, immediate
+  apply, reset with confirmation). All four gates plus check-brand green
+  locally.
+- **CI:** the run on this head is linked in the pull request.

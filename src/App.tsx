@@ -3,7 +3,15 @@ import { invoke } from "@tauri-apps/api/core";
 import DownloadTab from "./components/DownloadTab";
 import HistoryTab from "./components/HistoryTab";
 import SettingsTab from "./components/SettingsTab";
-import { BRAND_NAME, FOOTER, TAGLINE, migrationBanner } from "./strings";
+import {
+  BRAND_NAME,
+  FOOTER,
+  TAGLINE,
+  THEME_ORDER,
+  migrationBanner,
+  SETTINGS_NOTICE,
+  type Theme,
+} from "./strings";
 
 type Tab = "download" | "history" | "settings";
 
@@ -23,26 +31,52 @@ interface MigrationStatus {
   downloads: number;
 }
 
+// v2 settings carry the theme (S-3); `null` means "unset" and behaves as
+// system. There is no carry-over from a 0.0.x install: its choice lived in
+// the old app's webview storage (under the old identifier), which this app
+// never reads.
+interface SettingsShape {
+  theme: Theme | null;
+  [key: string]: unknown;
+}
+
 const TABS: Array<{ id: Tab; icon: string; label: string }> = [
   { id: "download", icon: "⬇", label: "Download" },
   { id: "history", icon: "≡", label: "History" },
   { id: "settings", icon: "⚙", label: "Settings" },
 ];
 
-type Theme = "dark" | "light";
+// The pre-paint display cache (index.html cannot read the settings file).
+// Not a settings source and not a carry-over: the last theme this app
+// itself persisted, read only until settings load.
+function cachedTheme(): Theme | null {
+  if (typeof window === "undefined") return null;
+  const value = window.localStorage.getItem("winch-theme");
+  return value === "light" || value === "dark" || value === "system"
+    ? value
+    : null;
+}
 
-function initialTheme(): Theme {
-  if (typeof window === "undefined") return "dark";
-  return window.localStorage.getItem("winch-theme") === "light"
-    ? "light"
-    : "dark";
+function prefersLight(): boolean {
+  return (
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(prefers-color-scheme: light)").matches
+  );
+}
+
+function resolveTheme(theme: Theme): "light" | "dark" {
+  if (theme === "system") return prefersLight() ? "light" : "dark";
+  return theme;
 }
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("download");
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  // settings are the only theme source; start from the pre-paint cache
+  // until they load, "system" follows the OS
+  const [theme, setTheme] = useState<Theme>(() => cachedTheme() ?? "system");
   const [health, setHealth] = useState<HealthReport | null>(null);
   const [migration, setMigration] = useState<MigrationStatus | null>(null);
+  const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
 
   const checkHealth = useCallback(() => {
     invoke<HealthReport>("health_check")
@@ -59,16 +93,49 @@ export default function App() {
         if (status.imported) setMigration(status);
       })
       .catch(() => {}); // dev/no-backend: nothing to show
+    // theme comes from settings only; a file without one stays on the
+    // pre-paint cache (or system) — nothing is carried over
+    invoke<{ settings: SettingsShape; notice: string | null }>("get_settings")
+      .then(({ settings, notice }) => {
+        if (notice) setSettingsNotice(SETTINGS_NOTICE);
+        if (settings.theme !== null) setTheme(settings.theme);
+      })
+      .catch(() => {}); // dev/no-backend: stay on the cache/system theme
   }, [checkHealth]);
 
   const blocked = health !== null && !health.ok;
   const missing = health?.components.filter((c) => !c.ok) ?? [];
 
-  // persist & apply the color scheme on the <html> element
+  // apply the resolved color scheme on the <html> element; follow the OS
+  // while "system" is selected; mirror to localStorage for the pre-paint
+  // script (it cannot read the settings file)
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const apply = () => {
+      document.documentElement.dataset.theme = resolveTheme(theme);
+    };
+    apply();
     window.localStorage.setItem("winch-theme", theme);
+    if (
+      theme === "system" &&
+      typeof window.matchMedia === "function"
+    ) {
+      const media = window.matchMedia("(prefers-color-scheme: light)");
+      media.addEventListener?.("change", apply);
+      return () => media.removeEventListener?.("change", apply);
+    }
   }, [theme]);
+
+  // system → light → dark → system
+  const cycleTheme = () => {
+    const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
+    setTheme(next);
+    // the toggle must persist too; PR 6's settings screen uses set_settings
+    invoke<{ settings: SettingsShape }>("get_settings")
+      .then((s) =>
+        invoke("set_settings", { settings: { ...s.settings, theme: next } })
+      )
+      .catch(() => {}); // dev/no-backend: keep the visual change anyway
+  };
 
   return (
     <div className="app-shell">
@@ -85,11 +152,11 @@ export default function App() {
 
         <button
           className="theme-toggle"
-          aria-label="Toggle color theme"
-          title="Toggle color theme"
-          onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          aria-label={`Color theme: ${theme}`}
+          title={`Color theme: ${theme}`}
+          onClick={cycleTheme}
         >
-          {theme === "dark" ? "☀️" : "🌙"}
+          {theme === "system" ? "🌗" : theme === "dark" ? "☀️" : "🌙"}
         </button>
       </header>
 
@@ -112,6 +179,15 @@ export default function App() {
           <p>{migrationBanner(migration.downloads)}</p>
           <div className="settings-actions">
             <button onClick={() => setMigration(null)}>Dismiss</button>
+          </div>
+        </section>
+      )}
+
+      {settingsNotice && (
+        <section className="card preflight-card" role="status" data-testid="settings-notice">
+          <p>{settingsNotice}</p>
+          <div className="settings-actions">
+            <button onClick={() => setSettingsNotice(null)}>Dismiss</button>
           </div>
         </section>
       )}
@@ -146,7 +222,7 @@ export default function App() {
           <HistoryTab active={tab === "history"} />
         </section>
         <section className="panel" hidden={tab !== "settings"} role="tabpanel">
-          <SettingsTab active={tab === "settings"} />
+          <SettingsTab active={tab === "settings"} onThemeChanged={setTheme} />
         </section>
       </main>
 

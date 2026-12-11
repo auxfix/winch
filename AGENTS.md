@@ -142,6 +142,14 @@ fix.
   (a file that exists but isn't yt-dlp must fail).
 - `src-tauri/src/{settings,history,updater}.rs` — atomic JSON stores and the
   nightly updater (`.part` → verify → rename).
+- `src-tauri/src/platform.rs` — the platform profile table and the pure,
+  offline link normalizer/classifier (`normalize` → `classify` → badge).
+  **Adding a platform is one profile row plus its tests, nothing else.**
+- Every settings read goes through the ONE migration function
+  (`settings::migrate`) — schema version in the file, 0.0.x format migrates
+  forward, unknown keys preserved, invalid value → default + one notice.
+  The defaults live in exactly one place (`Settings::default()`, asserted
+  row by row by `s3_defaults_table`); don't grow defaults anywhere else.
 - Frontend throttles progress (Rust ≥100 ms/≥1 % delta, JS coalesces bursts);
   don't remove those throttles — they exist because yt-dlp emits many lines/s.
 
