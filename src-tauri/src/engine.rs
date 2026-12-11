@@ -133,8 +133,10 @@ mod layout_tests {
         dir
     }
 
+    /// A stub tool as the bundle names it on this OS (`.exe` on Windows) —
+    /// `sibling_dir` looks the tools up under exactly that name.
     fn tool(dir: &Path, name: &str) -> PathBuf {
-        let path = dir.join(name);
+        let path = dir.join(crate::health::binary_name(name));
         std::fs::write(&path, b"stub").unwrap();
         #[cfg(unix)]
         {
@@ -151,7 +153,7 @@ mod layout_tests {
         for name in ["yt-dlp", "ffmpeg", "ffprobe", "deno"] {
             tool(dir, name);
         }
-        dir.join("yt-dlp")
+        dir.join(crate::health::binary_name("yt-dlp"))
     }
 
     #[test]
