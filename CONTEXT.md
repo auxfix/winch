@@ -4,7 +4,9 @@
 > continue work on this project without re-deriving it. Written 2026-12-09,
 > immediately after the first successful release (v0.0.1).
 > For agent operating rules see [`AGENTS.md`](AGENTS.md); for locked product
-> decisions see [`PLAN.md`](PLAN.md); for setup see [`README.md`](README.md).
+> decisions see [`PLAN.md`](PLAN.md); for setup see [`README.md`](README.md);
+> for one long-form file per work iteration see
+> [`docs/context/`](docs/context/README.md).
 
 ---
 
@@ -12,13 +14,14 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.0.2** (in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, lockfiles — keep all equal) |
-| Git HEAD | the v0.0.2 release commit on `main`, tagged **`v0.0.2`** (annotated). The three PRs of this cycle (#4 Windows, #3 macOS, #7 licensing/docs/release) were fast-forward merged from the dev machine over SSH — see "No token" in §11 |
+| Version | **0.0.2** in the manifests (`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, lockfiles — keep all equal). 0.0.2 is **tagged but not released**; the next release is **v0.1.0** under the new name — [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) is the brief |
+| Git HEAD | `main` = the v0.0.2 release commit `b8aa5f8` plus docs-only commits (#8 `ASSIGNMENT-v0.1.0.md`, then the `docs/context/` folder). Tag **`v0.0.2`** (annotated) sits on `b8aa5f8`, green on all five jobs ([run 48846587387](https://github.com/auxfix/yt-dlp-ui/actions/runs/48846587387), two macOS capacity retries). The PRs of this cycle (#4 Windows, #3 macOS, #7 licensing/docs/release) were fast-forward merged |
 | Remote | `git@github.com:auxfix/yt-dlp-ui.git` (**SSH**, switched from HTTPS so pushes are non-interactive) |
-| Release | https://github.com/auxfix/yt-dlp-ui/releases/tag/v0.0.2 — Linux `yt-ui_0.0.2_amd64.AppImage` + `yt-ui_0.0.2_amd64.deb`, Windows `yt-ui_0.0.2_x64-setup.exe`, macOS `yt-ui_0.0.2_universal.dmg` (Apple Silicon + Intel), plus `SHA256SUMS` and three screenshots; notes from `.github/release-notes/v0.0.2.md` |
+| Release | **v0.0.2 was never published.** Its tag run [48856471538](https://github.com/auxfix/yt-dlp-ui/actions/runs/48856471538) built and smoke-checked all four artifacts, then the `Release` job failed on a real bug (the Linux artifact is nested — §12, work log below). The owner's [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) makes **v0.1.0** the next release ("replaces the prepared but never released 0.0.2"); the tag stays because that assignment forbids deleting tags. Latest published release: [v0.0.1](https://github.com/auxfix/yt-dlp-ui/releases/tag/v0.0.1) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch |
 | Tests | cargo **77/77**, vitest **34/34**, `cargo clippy --all-targets` clean, `tsc` clean |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
+| Iteration context | [`docs/context/`](docs/context/README.md) — one long-form file per work iteration (`NN_name_of_feature.context.md`), written when the task is done (AGENTS.md rule 14) |
 
 ---
 
@@ -103,9 +106,11 @@ scripts/
 licenses/                   gpl-3.0.txt, deno-MIT.txt
 LICENSE                     MIT (yt-ui's own code)
 THIRD-PARTY-LICENSES.md     full attribution + GPL source-availability offer
+ASSIGNMENT-v0.1.0.md        the owner's brief for the next cycle: new name, v0.1.0, a separate landing repository
 PLAN.md                     locked product decisions (v1 scope) + decision log
 AGENTS.md                   operating rules for coding agents
 CONTEXT.md                  ← this file
+docs/context/               one long-form file per work iteration (README.md = index)
 ```
 
 ---
@@ -439,13 +444,16 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 14. **macOS arm64 runners are scarce.** Around 17:00 UTC only one of three
     attempts got a runner; the others were cancelled after eight minutes of
     queueing ("The job was not acquired by Runner of type hosted even after
-    multiple attempts"). A cancelled attempt is not a code failure. With
-    `gh`: `gh run rerun <id> --failed` re-runs just the cancelled job in the
-    same run. Without it, start a new run for the same commit by pushing a
-    throwaway branch at it (`git push origin <sha>:refs/heads/ci/retry-N`)
-    and delete the branch afterwards — and expect it to show up as a pull
-    request: on 2026-12-11 the owner opened one by hand for every branch on
-    the remote, throwaway ones included (deleting the head branch closes it).
+    multiple attempts"). A cancelled attempt is not a code failure: re-run
+    just that job inside the same run with `gh run rerun <id> --failed`, and
+    keep doing so until a runner is acquired (do not change code). Before
+    `gh` was available the same commit was re-run by pushing throwaway
+    branches at it — do not go back to that: every pushed branch is a full
+    extra run, and two full runs while a pull request is open for it (`push`
+    and `pull_request` both trigger), which competes for the same scarce
+    runners. Those throwaway branches also showed up as pull requests: on
+    2026-12-11 the owner opened one by hand for every branch on the remote
+    (deleting the head branch closes it).
     A macOS iteration is 25–30 minutes wall clock; validate everything that
     can be validated on Linux first (`llvm-lipo`, `llvm-objdump --macho`).
 15. **Tests that name engine binaries must go through `health::binary_name`**:
@@ -472,6 +480,7 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 | `update_engine` has no timeout and no checksum | the updater downloads the nightly from a moving `latest` URL and only verifies that the file runs as yt-dlp | verify against the nightly `SHA2-256SUMS` (the fetch script already does) and add a timeout |
 | `update_engine` concurrency | frontend disables the button, but no backend guard against two concurrent invokes | low risk; could add an `AtomicBool` like `running` |
 | Cookie mode `file` with no file picked | `cookie_file` is empty, so the download silently falls back to Chrome cookies as if the mode were `chrome` | validate in Settings, or treat as `none` |
+| **`Release` fails on every tag** | `dist-linux` is nested (`appimage/`, `deb/`), so `ci-release.sh` finds 0 AppImages at depth 1 (run 48856471538) | flatten the Linux upload, make the script nest-tolerant, add a fixture test in CI — v0.1.0 release PR; **push no tag before that** |
 | Probe tests under load | `real_ytdlp_override_passes_verification` flaked once on the dev machine while it was saturated (8 s probe timeout); never in CI so far | re-run; raise the timeout if it ever flakes in CI |
 | Node 20 actions | `checkout@v4`, `setup-node@v4`, `upload-artifact@v4`, `download-artifact@v4` warn "Node.js 20 is deprecated … forced to run on Node.js 24" | move to the Node 24 majors before the forced mode ends (§13.5) |
 | `refs/original/` + 354 MB .git | pre-rewrite backup ref from the filter-branch incident still holds the 636 MB binary blobs | After confirming history is fine: `git update-ref -d refs/original/refs/heads/main && git reflog expire --expire=now --all && git gc --prune=now` |
@@ -488,6 +497,8 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 
 ## 13. Backlog / next steps (suggested order)
 
+**Before anything is tagged:** fix the `Release` job (§12, nested `dist-linux`) — part of the v0.1.0 release work (`ASSIGNMENT-v0.1.0.md`, PR 11).
+
 1. **Hand-test the released artifacts**: Windows 10/11 (SmartScreen → run →
    real mp3 + video download), macOS Apple Silicon (Gatekeeper → "Open
    anyway"), and an Intel Mac if one is available. CI proves the packaged
@@ -500,10 +511,15 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
    with checksums, or build from source in the macOS job.
 5. **Bump the actions to their Node 24 majors** (one PR, all three pipelines
    green on its head).
-6. **v0.0.3 candidates** (deferred by PLAN, not forgotten): cancel button
+6. **Stop running every push twice while a pull request is open** (`push` and
+   `pull_request` both trigger the whole workflow, macOS included), and add a
+   `concurrency` group per ref that cancels a superseded run — amended
+   commits left several full runs queued for the scarce macOS runners. One
+   workflow PR, three green pipelines on its head.
+7. **v0.0.3 candidates** (deferred by PLAN, not forgotten): cancel button
    (child handle already tracked — kill is half the work), quality/bitrate
    picker, playlists/queue, Firefox cookies.
-7. Housekeeping from §12 (`refs/original` cleanup, `vite.config` typing).
+8. Housekeeping from §12 (`refs/original` cleanup, `vite.config` typing).
 
 ---
 
@@ -751,22 +767,67 @@ Pull request [#7](https://github.com/auxfix/yt-dlp-ui/pull/7) (head `pr/4-licens
 - **Version:** 0.0.2 in `package.json`, `package-lock.json`,
   `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`.
 - **Gates:** cargo 77/77 · clippy clean · vitest 34/34 · build ok.
-- **CI:** green on the PR head — every gate and all three bundle pipelines;
-  the run is listed under the checks of pull request #7 (its id does not
-  exist yet while this file is being committed). Fast-forward merged.
+- **CI:** green on the PR head `b8aa5f8` — push run
+  [48842775341](https://github.com/auxfix/yt-dlp-ui/actions/runs/48842775341)
+  and pull-request run
+  [48842786536](https://github.com/auxfix/yt-dlp-ui/actions/runs/48842786536):
+  Frontend, Rust, Linux (`yt-ui_0.0.2_amd64.AppImage` 294 MB,
+  `yt-ui_0.0.2_amd64.deb` 235 MB, engine run from the extracted AppImage and
+  the installed `.deb`), Windows (`yt-ui_0.0.2_x64-setup.exe` 156 MB,
+  installed per user, engine run from `<install>\engine`), macOS
+  (`yt-ui_0.0.2_universal.dmg` 253 MB, universal, macOS 12.0+, codesign
+  strict: passed); each pipeline's `ffmpeg license: GPL-3.0-or-later`.
+  Fast-forward merged.
+
+### Release v0.0.2 — tagged; the `Release` job failed; superseded by v0.1.0
+
+- **`main` green at `b8aa5f8`:** [run 48846587387](https://github.com/auxfix/yt-dlp-ui/actions/runs/48846587387) — Frontend,
+  Rust, Linux and Windows in ~7 minutes; the macOS job was cancelled twice by
+  runner capacity (18:37 and 18:53 UTC, never got a runner) and went green on
+  attempt 3 (runner acquired 19:00:26 UTC, green 19:16:27 UTC). The status
+  page showed no incident.
+- **Tag:** `v0.0.2` (annotated) pushed 19:16:46 UTC → run
+  [48856471538](https://github.com/auxfix/yt-dlp-ui/actions/runs/48856471538): all five jobs green, then **`Release` failed**:
+  `RELEASE FAIL — expected exactly one *.AppImage in dist/, found 0`. Nothing
+  was published.
+- **Root cause, read from the upload log:** the Linux job uploads two paths
+  (`bundle/appimage/*.AppImage`, `bundle/deb/*.deb`); `actions/upload-artifact`
+  makes their least common ancestor (`…/release/bundle`) the artifact root, so
+  `dist-linux` holds `appimage/…` and `deb/…`. `download-artifact` with
+  `merge-multiple: true` keeps that layout, and `ci-release.sh` counts
+  artifacts at depth 1 of `dist/`. The Windows and macOS artifacts have one
+  path each and are flat — which is why the stubbed dry run (flat dummy files)
+  could not see it.
+- **Fix, not on `main` yet:** stage the Linux bundles into one flat directory
+  before the upload, make `ci-release.sh` nest-tolerant, and test the script in
+  CI against fixture artifacts including a nested one. It lands with the
+  v0.1.0 release work (`ASSIGNMENT-v0.1.0.md`, PR 11 / C-5); until then every
+  tag run fails the same way.
+- **Superseded:** the owner's `ASSIGNMENT-v0.1.0.md` (written 18:45 UTC, merged
+  19:10 UTC as #8) makes **v0.1.0** the next release and drops 0.0.2. The tag
+  stays as it is (that assignment forbids deleting a tag); the v0.1.0 notes
+  must compare against v0.0.1, not against this childless tag.
 
 ### Deviations from the assignment (stated, not hidden)
 
-- **No pull request was opened by the agent, and no PR description was
-  written by it.** The dev machine has no `gh`/token (see §11.7) and the
-  Actions token is not allowed to open pull requests, so every PR here was
-  opened by hand by the repository owner (2026-12-11, 17:44 UTC) from the
-  pushed branches: #4 = `pr/2-windows-pipeline`, #3 = `pr/3-macos-pipeline`,
-  #7 = `pr/4-licensing-docs-release` — plus #1, #2, #5, #6 from the
-  throwaway `ci/macos-retry-*` branches, which never had anything to merge.
-  The PR description is the branch's commit message plus this work log.
-  Each PR was merged by pushing a fast-forward of `main` over SSH; GitHub
-  marks a PR as merged once its head commit is on `main`.
+- **Pull requests: opened by hand, described by the agent.** The dev machine
+  had no `gh`/token when the branches were pushed (see §11.7) and the Actions
+  token is not allowed to open pull requests, so the repository owner opened
+  all seven pull requests by hand (2026-12-11, 17:44–17:45 UTC) from every
+  branch that was on the remote: #4 = `pr/2-windows-pipeline`, #3 =
+  `pr/3-macos-pipeline`, #7 = `pr/4-licensing-docs-release` — plus #1, #2,
+  #5, #6 from the throwaway `ci/macos-retry-*` branches, which never had
+  anything to merge. Once `gh` was logged in, the agent wrote the titles and
+  the descriptions of #3, #4 and #7 (the branch's commit message plus the CI
+  evidence), closed the four throwaway ones with a comment, and retitled #1
+  and #2. Each real PR was merged by pushing a fast-forward of `main` over
+  SSH; GitHub marks a PR as merged once its head commit is on `main`. From
+  now on the agent opens PRs itself (`AGENTS.md`, "Pull requests").
+- **A personal access token was pasted into the chat** while the missing
+  credential was being discussed. It was used for one test call and is not
+  what the agent works with (that is the keyring login of `gh`); no copy was
+  kept on disk or in the repository. It was broader than this repository
+  needs — it should be revoked on GitHub.
 - **`ubuntu-22.04`, not `ubuntu-latest`, for the Linux jobs** — deliberate,
   pre-existing: the oldest supported image keeps the widest glibc reach for
   the AppImage/`.deb`. (`windows-latest` and `macos-latest` as specified.)
@@ -776,6 +837,11 @@ Pull request [#7](https://github.com/auxfix/yt-dlp-ui/pull/7) (head `pr/4-licens
 - **macOS 12+**, not 11+ — see PR 3.
 - **Unsigned** by decision; the signing hooks are wired but untested (no
   certificates).
+- **v0.0.2 is tagged but not released** — its `Release` job failed on a real
+  bug (work log above) and the owner's next assignment
+  ([`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md)) replaces 0.0.2 with 0.1.0.
+  Section 3.2 of the v0.0.2 assignment ("release published") is therefore not
+  met for 0.0.2.
 - **Signing hooks check the secret in the shell, not with a step `if:`** —
   `secrets` is not available in `if:` conditions. The Windows step returns
   early in pwsh when `WINDOWS_CERTIFICATE` is empty; the macOS step exports

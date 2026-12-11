@@ -2,7 +2,9 @@
 
 **yt-ui**: Tauri v2 + React 19 + TypeScript desktop GUI around yt-dlp (mp3/video
 downloader). Linux, Windows and macOS, all first-class. Full history & handoff:
-[`CONTEXT.md`](CONTEXT.md). Locked product decisions: [`PLAN.md`](PLAN.md).
+[`CONTEXT.md`](CONTEXT.md); one long-form file per work iteration:
+[`docs/context/`](docs/context/README.md) (rule 14). Locked product decisions:
+[`PLAN.md`](PLAN.md).
 
 ## Commands — run the gates before claiming done
 
@@ -90,6 +92,19 @@ start such commands with `unset ARGV0;`.
     runs in all three pipelines.
 13. **Line endings are LF everywhere** (`.gitattributes`); keep it that way or
     the Windows checkout breaks the shell scripts.
+14. **A task is not done until its context is written.** After *every* task,
+    in the same change or as the very next one:
+    - update `CONTEXT.md` (snapshot, work log, quirks, known issues —
+      whatever the task made true or false);
+    - update this file when a rule, command or gotcha changed;
+    - add `docs/context/NN_name_of_feature.context.md` — `NN` is the next free
+      two-digit number — and list it in `docs/context/README.md`.
+    The file is the explicit, self-contained account of the iteration for a
+    reader who has no memory of the session: the request, what was built, why
+    it is built that way, everything that went wrong and how it was found,
+    the evidence (commit, PR and run links, test counts), how to work with
+    the result, what is left open. Write down only what you verified, and
+    name what you could not. `docs/context/02_…` is the example to follow.
 
 ## Commit style
 
@@ -169,6 +184,8 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   Bump the version in `package.json`, `src-tauri/tauri.conf.json`,
   `src-tauri/Cargo.toml` (+ both lockfiles), then push the tag once main is
   green. Re-pushing a tag is safe (release is edited in place).
+  **Known bug: `Release` fails on every tag until the nested-artifact fix
+  lands (gotchas below) — `v0.0.2` is tagged and unreleased for that reason.**
 - Code signing is opt-in by secrets: `APPLE_CERTIFICATE`/`APPLE_CERTIFICATE_PASSWORD`/
   `APPLE_SIGNING_IDENTITY` (+ `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID` to
   notarize) and `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD`. Without
@@ -206,6 +223,12 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   step logs adds nothing. The CI report publish uses `git add -f`.
 - **`actions/upload-artifact` skips dotfiles by default**: the job status
   lives in `.status`, so that upload needs `include-hidden-files: true`.
+- **`actions/upload-artifact` with several paths nests them** under their
+  least common ancestor: the Linux job's two bundle paths made `dist-linux`
+  hold `appimage/…` and `deb/…`, and the first real tag run (48856471538)
+  found no `*.AppImage` at the top of `dist/`. Not fixed yet — **push no tag**
+  before the release job stages the Linux bundles flat and `ci-release.sh`
+  is nest-tolerant (`CONTEXT.md` §12).
 - **`vtool -show-build` prints a `version` line in every load-command block**
   — inside `LC_BUILD_VERSION` it is the *linker's* version ("LD 1267.x"),
   not the deployment target. Only `minos` and the `version` of
@@ -220,8 +243,10 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
 - **macOS arm64 runners are scarce.** Around 17:00 UTC only one of three
   attempts got a runner; the rest were cancelled after eight minutes of
   queueing ("not acquired by Runner of type hosted"). A cancelled attempt is
-  not a code failure — start another run for the same commit by pushing a
-  throwaway branch at it (`git push origin <sha>:refs/heads/ci/retry-N`) and
-  delete the branch afterwards. A macOS iteration is 25–30 minutes wall
-  clock; validate on Linux first (`llvm-lipo`, `llvm-objdump --macho`, a
-  stubbed `gh` for the release script).
+  not a code failure — re-run it in place with `gh run rerun <id> --failed`.
+  Do not push throwaway branches at the commit: every pushed branch runs
+  the whole workflow again, twice if a pull request is open for it (`push`
+  and `pull_request`), which competes for the same scarce runners. A macOS
+  iteration is 25–30 minutes wall clock; validate on Linux first
+  (`llvm-lipo`, `llvm-objdump --macho`, a stubbed `gh` for the release
+  script).

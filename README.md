@@ -193,7 +193,7 @@ Contributions welcome — the app is small and opinionated on purpose, so a few 
 5. **Commit style:** one-line summary, blank line, bullet body. Example: `fix(engine): --progress, ffmpeg-location, PATH for deno`.
 6. **Cross-platform honesty:** changes to engine resolution, path handling, or arg building must be Windows-safe and macOS-safe (`cfg!(windows)` gates, `PathBuf` joins, no Unix-only shell assumptions). CI builds all three OSes; still call out what you couldn't test.
 7. **Where the bugs live** ("my app doesn't do X" fixes): `src-tauri/src/downloader.rs` (arg builder/parser/runner), `src-tauri/src/lib.rs` (commands, events, engine resolution), `src/components/*.tsx` (the three tabs). The shell conventions (all tabs stay mounted; Settings refetches on open) are deliberate — see `src/App.tsx`.
-8. **Agent instructions live in `AGENTS.md`**, with the full history and handoff in `CONTEXT.md`.
+8. **Agent instructions live in `AGENTS.md`**, with the full history and handoff in `CONTEXT.md` and one long-form file per work iteration in `docs/context/`.
 
 ## Filing issues
 
@@ -217,6 +217,7 @@ src-tauri/installer/     Windows installer artwork (source + BMP)
 scripts/fetch-engine.sh  engine set fetcher (run per build OS, checksum-verified)
 scripts/ci-*.sh          CI helpers: step logging, bundle smoke checks, release
 tests/                   vitest suites
+docs/context/            one long-form context file per work iteration
 .github/workflows/       CI: gates + Linux/Windows/macOS pipelines + release
 .github/release-notes/   per-tag hand-crafted release notes and screenshots
 licenses/                bundled-license texts (GPL-3.0, deno MIT)

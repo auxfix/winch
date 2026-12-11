@@ -1,0 +1,46 @@
+# Context — one file per work iteration
+
+Every finished task leaves one file here: `NN_name_of_feature.context.md`,
+numbered in the order the work happened. Together with
+[`AGENTS.md`](../../AGENTS.md) (operating rules) and
+[`CONTEXT.md`](../../CONTEXT.md) (project handoff) this folder is the project's
+memory: it is written so that a person or an agent with no memory of the
+session can pick the work up without re-deriving it.
+
+## Index
+
+| # | File | What it covers |
+| --- | --- | --- |
+| 00 | [v0.0.1 baseline](00_v0.0.1_baseline.context.md) | what existed before the v0.0.2 cycle: the Linux-only release, the stack, the locked decisions, the five debts the cycle paid |
+| 01 | [“Update engine” keeps the bundled tools](01_update_engine_keeps_bundled_tools.context.md) | a real bug fixed first, RED→GREEN: after an engine update the app looked for ffmpeg/ffprobe/deno next to the new yt-dlp (`engine::sibling_dir`) |
+| 02 | [Windows pipeline and a readable CI report](02_windows_pipeline_and_ci_report.context.md) | the NSIS pipeline, smoke checks that run the packaged engine, checksum-verified fetch for all three OSes, the `ci-report` branch — and eight failed runs in order |
+| 03 | [macOS universal DMG pipeline](03_macos_universal_dmg_pipeline.context.md) | the ffmpeg source for macOS and why, the universal build, the smoke check, signing hooks, why macOS 12 — and every failed attempt |
+| 04 | [Licensing correction, docs, icon, release job, v0.0.2](04_licensing_docs_icon_release_v0.0.2.context.md) | GPL-2 → GPL-3 correction enforced by the pipelines, the `Release` job and its dry run, screenshots, branding, the three merged PRs |
+| 05 | [The v0.0.2 tag, the failed Release job, handoff to v0.1.0](05_release_v0.0.2_and_handoff.context.md) | the tag and its run, why `Release` failed (the Linux artifact is nested), why 0.0.2 stays unreleased, the token episode, how the pull requests really came about, this context folder |
+
+## How to add an iteration
+
+1. Finish the task (gates green, CI read, merged or shipped — whatever "done"
+   means for it).
+2. Copy the structure of an existing file (02 is the fullest example) into
+   `docs/context/NN_name_of_feature.context.md`, where `NN` is the next free
+   two-digit number and the name is in `snake_case`.
+3. Add the row to the index above.
+4. Update `CONTEXT.md` (snapshot, work log, quirks, known issues) and
+   `AGENTS.md` when a rule, a command or a gotcha changed.
+
+## What a file contains
+
+- a header table: iteration, branch, pull request, commit, merged, CI evidence,
+  test counts;
+- **the request** — what was asked, in the requester's words where it matters;
+- **what was built** — files, commands, behaviour, with the exact names;
+- **why it is built that way** — the alternatives and the reason they lost;
+- **what went wrong** — every failed attempt, in order, with symptom, cause and
+  fix; the failures are the expensive part of the knowledge;
+- **evidence** — commit, pull-request and run links, test counts, log lines;
+- **how to work with it** — the commands and the traps;
+- **left open** — what was not done or not verified, stated as such.
+
+Only verified statements belong here. Where something could not be verified,
+the file says so instead of guessing.
