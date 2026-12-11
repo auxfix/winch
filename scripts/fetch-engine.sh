@@ -35,8 +35,10 @@ mkdir -p "$dest"
 
 echo "Fetching engine set for: $target"
 
-# -f: a moved or missing asset must fail instead of saving an HTML error page
-fetch() { curl -fsSL --retry 3 --retry-delay 2 -o "$2" "$1"; }
+# -f: a moved or missing asset must fail instead of saving an HTML error page.
+# --retry-all-errors: upstreams answer 404/429/5xx for a few seconds while a
+# release is being published or when they rate-limit; that must not fail a build.
+fetch() { curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors -o "$2" "$1"; }
 
 sha256() {
   if command -v sha256sum > /dev/null 2>&1; then
@@ -57,7 +59,13 @@ verify() {
       sub(/^\*/, "", name)
       if (name == asset) { print tolower($1); exit }
     }' "$sums")
-  [ -n "$want" ] || want=$(grep -oE '[0-9a-fA-F]{64}' "$sums" | head -n 1 | tr 'A-F' 'a-f')
+  if [ -z "$want" ]; then
+    # a file with a single digest carries no asset name to match against. Read
+    # it whole (`| head -1` would be SIGPIPE under pipefail) and only accept it
+    # when it really holds just that one digest — never a stray first line.
+    want=$(grep -oE '[0-9a-fA-F]{64}' "$sums" | tr 'A-F' 'a-f' || true)
+    [ "$(printf '%s\n' "$want" | wc -l)" -eq 1 ] || want=""
+  fi
   [ -n "$want" ] || { echo "no checksum for $asset in $(basename "$sums")" >&2; exit 1; }
   got=$(sha256 "$file")
   if [ "$want" != "$got" ]; then
@@ -67,14 +75,18 @@ verify() {
   echo "  verified $asset (sha256 ${want:0:16}…)"
 }
 
-# extract_zip <zip> <directory>: unzip, else 7-Zip, else the tar.exe Windows ships
+# extract_zip <zip> <directory>: unzip, else 7-Zip, else the tar.exe Windows
+# ships (Git-Bash has no unzip)
 extract_zip() {
-  local zip="$1" dir="$2"
+  local zip="$1" dir="$2" out="$2"
   mkdir -p "$dir"
   if command -v unzip > /dev/null 2>&1; then
     (cd "$dir" && unzip -oq "$zip")
   elif command -v 7z > /dev/null 2>&1; then
-    7z x -y -bso0 -bsp0 "$zip" "-o$dir"
+    # 7z is a native Windows program there: hand it a Windows path instead of
+    # relying on MSYS to translate "-o<posix path>"
+    [ "$target" = "windows" ] && out=$(cygpath -m "$dir")
+    7z x -y -bso0 -bsp0 "$zip" "-o$out"
   elif [ -x /c/Windows/System32/tar.exe ]; then
     (cd "$dir" && /c/Windows/System32/tar.exe -xf "$(cygpath -w "$zip")")
   else

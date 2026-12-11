@@ -11,9 +11,6 @@ permissions: {}
 
 env:
   CARGO_TERM_COLOR: always
-  # every job saves its step logs here (scripts/ci-step.sh); the "CI report"
-  # job publishes them to the `ci-report` branch, readable without a token
-  CI_REPORT_DIR: ${{ runner.temp }}/ci-report
 
 jobs:
   frontend:
@@ -237,10 +234,10 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           # build the commit straight from a throwaway index: the working tree
-          # of this job is never touched
+          # of this job is never touched. -f: the repo's .gitignore has *.log
           export GIT_INDEX_FILE="$RUNNER_TEMP/ci-report.index"
           git read-tree --empty
-          git add ci-report
+          git add -f ci-report
           commit=$(git commit-tree "$(git write-tree)" \
             -m "CI report for run $GITHUB_RUN_ID ($GITHUB_SHA)")
           git push --force origin "$commit:refs/heads/ci-report"

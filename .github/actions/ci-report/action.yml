@@ -9,7 +9,9 @@ inputs:
     description: Job key; the artifact is uploaded as `ci-report-<name>`.
     required: true
   status:
-    description: The job's final status (`${{ job.status }}`).
+    # no expression here: descriptions only know the github/inputs/vars
+    # contexts, and an unknown one invalidates the whole action manifest
+    description: The job's final status, passed as "job.status" from the workflow.
     required: true
 runs:
   using: composite
@@ -18,8 +20,15 @@ runs:
       env:
         STATUS: ${{ inputs.status }}
       run: |
-        mkdir -p "$CI_REPORT_DIR"
-        echo "$STATUS" > "$CI_REPORT_DIR/.status"
+        # The report directory cannot come from the workflow's `env:` — the
+        # `runner` context is not allowed there. Same default as
+        # scripts/ci-step.sh; `RUNNER_TEMP` is "D:\a\_temp" on Windows and
+        # bash wants forward slashes.
+        dir="${CI_REPORT_DIR:-${RUNNER_TEMP:-/tmp}/ci-report}"
+        dir="${dir//\\//}"
+        mkdir -p "$dir"
+        echo "$STATUS" > "$dir/.status"
+        echo "CI_REPORT_DIR=$dir" >> "$GITHUB_ENV"
         echo "- job status: **$STATUS**" >> "$GITHUB_STEP_SUMMARY"
     - uses: actions/upload-artifact@v4
       with:

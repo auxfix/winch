@@ -27,16 +27,45 @@ check() {
   notes+=("$(basename "$file") ($((size / 1000000)) MB)")
 }
 
-# run every engine binary from <dir> and keep its version line
+# capture a command's whole output: `cmd | head -1` kills ffmpeg/ffprobe with
+# SIGPIPE under pipefail (they write their banner line by line)
+capture() {
+  local out
+  out=$("$@" 2>&1) || { printf '%s\n' "$out"; return 1; }
+  printf '%s' "${out//$'\r'/}" # native Windows programs end lines with CRLF
+}
+
+# run every engine binary from <dir> and keep its version line. yt-dlp and deno
+# take GNU-style `--version`; ffmpeg and ffprobe only accept `-version`
 run_engine() {
-  local dir="$1" name exe out
+  local dir="$1" name flag exe out
   for name in yt-dlp ffmpeg ffprobe deno; do
     exe="$dir/$name"
     [ "$target_os" = "windows" ] && exe="$dir/$name.exe"
-    out=$("$exe" --version 2>&1 | head -1) || fail "$exe failed: $out"
+    case "$name" in ffmpeg|ffprobe) flag=-version ;; *) flag=--version ;; esac
+    out=$(capture "$exe" "$flag") || fail "$exe failed: $(printf '%s' "$out" | tail -n 3)"
     [ -n "$out" ] || fail "$exe printed no version"
-    notes+=("$name: $out")
+    notes+=("$name: ${out%%$'\n'*}")
   done
+}
+
+# the bundled FFmpeg must be the GPL-3.0-or-later build THIRD-PARTY-LICENSES.md
+# promises (--enable-gpl --enable-version3) and never a --enable-nonfree one.
+# `ffmpeg -L` prints the license text and, above it, the build configuration.
+check_ffmpeg_license() {
+  local exe="$1/ffmpeg" text flag
+  [ "$target_os" = "windows" ] && exe="$1/ffmpeg.exe"
+  text=$(capture "$exe" -L) || fail "ffmpeg -L failed: $(printf '%s' "$text" | tail -n 3)"
+  if printf '%s' "$text" | grep -qi nonfree; then
+    fail "the bundled ffmpeg contains nonfree parts"
+  fi
+  printf '%s' "$text" | grep -q "either version 3 of the License" \
+    || fail "the bundled ffmpeg is not a GPL-3.0-or-later build (ffmpeg -L does not say 'version 3')"
+  for flag in --enable-gpl --enable-version3; do
+    printf '%s' "$text" | grep -qE -- "(^|[[:space:]])$flag([[:space:]]|$)" \
+      || fail "the bundled ffmpeg was not configured with $flag"
+  done
+  notes+=("ffmpeg license: GPL-3.0-or-later (--enable-gpl --enable-version3, no nonfree)")
 }
 
 case "$os" in
@@ -54,6 +83,7 @@ case "$os" in
       || fail "AppImage --appimage-extract failed: $(tail -n 5 "$target/smoke/extract.log")"
     notes+=("AppImage → squashfs-root")
     run_engine "$target/smoke/squashfs-root/usr/lib/yt-ui/engine"
+    check_ffmpeg_license "$target/smoke/squashfs-root/usr/lib/yt-ui/engine"
     # install the deb and run the engine from the installed location
     sudo apt-get install -y "$deb" > "$target/smoke/apt.log" 2>&1 \
       || fail "deb install failed: $(tail -n 5 "$target/smoke/apt.log")"
@@ -73,6 +103,7 @@ case "$os" in
     [ -f "$installed/yt-ui.exe" ] || fail "$installed/yt-ui.exe missing after install"
     notes+=("installed → $installed")
     run_engine "$installed/engine"
+    check_ffmpeg_license "$installed/engine"
     ;;
   macos)
     target_os=macos

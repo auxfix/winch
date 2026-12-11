@@ -7,7 +7,10 @@ set -uo pipefail
 
 name="$1"
 shift
+# every job saves its step logs here; the "CI report" job publishes the
+# directory to the `ci-report` branch, readable without a token
 dir="${CI_REPORT_DIR:-${RUNNER_TEMP:-/tmp}/ci-report}"
+dir="${dir//\\//}" # RUNNER_TEMP is "D:\a\_temp" on Windows; bash wants slashes
 mkdir -p "$dir"
 log="$dir/$name.log"
 
