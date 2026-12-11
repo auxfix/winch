@@ -177,11 +177,82 @@ jobs:
           name: windows
           status: ${{ job.status }}
 
+  macos:
+    name: "macOS bundle (universal DMG)"
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # a universal app needs both Apple targets
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      # aws-lc-sys (rustls TLS backend) needs nasm for the x86_64 slice
+      - name: nasm (for the x86_64 slice)
+        run: command -v nasm > /dev/null || brew install nasm
+      - name: Install dependencies
+        run: bash scripts/ci-step.sh npm-ci npm ci
+      - name: Frontend tests
+        run: bash scripts/ci-step.sh vitest npx vitest run
+      - name: Rust tests
+        run: bash scripts/ci-step.sh cargo-test cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Fetch engine binaries (checksum-verified)
+        run: bash scripts/ci-step.sh fetch-engine bash scripts/fetch-engine.sh macos
+      # With a Developer ID certificate and Apple ID credentials in the
+      # repository secrets Tauri signs and notarizes the app; without them the
+      # bundle is ad-hoc signed (tauri.macos.conf.json) and users approve it
+      # once in System Settings > Privacy & Security.
+      - name: Configure Apple signing (only when the secrets exist)
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            if [ -n "${!name}" ]; then echo "$name=${!name}" >> "$GITHUB_ENV"; fi
+          done
+          if [ -n "$APPLE_CERTIFICATE" ]; then
+            echo "- signing: certificate provided — Tauri signs and notarizes" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- signing: no APPLE_CERTIFICATE secret — ad-hoc signed" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Build universal DMG
+        run: bash scripts/ci-step.sh tauri-build npm run tauri build -- --target universal-apple-darwin --bundles dmg
+      - name: Ad-hoc sign the DMG (unsigned builds)
+        run: |
+          if [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            codesign --force --sign - src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            echo "- DMG: ad-hoc signed" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Smoke-check the DMG
+        run: bash scripts/ci-step.sh smoke bash scripts/ci-smoke.sh macos
+      - name: Upload DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-macos
+          path: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+      - uses: ./.github/actions/ci-report
+        if: always()
+        with:
+          name: macos
+          status: ${{ job.status }}
+
   report:
     name: CI report
     # always: a failed run is exactly what needs a readable report
     if: always()
-    needs: [frontend, rust, linux, windows]
+    needs: [frontend, rust, linux, windows, macos]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -197,6 +268,7 @@ jobs:
             rust=${{ needs.rust.result }}
             linux=${{ needs.linux.result }}
             windows=${{ needs.windows.result }}
+            macos=${{ needs.macos.result }}
         run: |
           {
             echo "# CI report"

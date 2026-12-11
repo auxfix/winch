@@ -5,6 +5,7 @@
 #
 #   bash scripts/fetch-engine.sh linux
 #   bash scripts/fetch-engine.sh windows     (Git-Bash on Windows)
+#   bash scripts/fetch-engine.sh macos       (universal: arm64 + x86_64)
 #
 # Every download is verified against the SHA-256 its upstream publishes next
 # to it, and a stale ffplay left by an older fetch is deleted: it is
@@ -14,17 +15,17 @@
 # is dash, which rejects it with exit code 2). The script stays compatible
 # with bash 3.2 (macOS /bin/bash): no associative arrays, no mapfile, no ${x,,}.
 #
-# Usage: scripts/fetch-engine.sh [linux|windows]
+# Usage: scripts/fetch-engine.sh [linux|windows|macos]
 set -euo pipefail
 
 target="${1:-$(uname -s | tr '[:upper:]' '[:lower:]')}"
 case "$target" in
-  linux|*mingw*|*msys*|"windows") ;;
+  linux|*mingw*|*msys*|"windows"|macos|darwin) ;;
   *) echo "unsupported target: $target" >&2; exit 1 ;;
 esac
 case "$target" in
   *mingw*|*msys*) target="windows" ;;
-  darwin*) echo "no macOS target yet" >&2; exit 1 ;;
+  darwin) target="macos" ;;
 esac
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -102,8 +103,14 @@ DENO=https://github.com/denoland/deno/releases/latest/download
 # yt-dlp — nightly channel (see PLAN.md: stable is stale-by-design).
 # Stored as plain `yt-dlp`/`yt-dlp.exe`: that is the name engine resolution
 # and the updater both expect in app-data and in the bundled resources.
-if [ "$target" = "windows" ]; then ytdlp_asset="yt-dlp.exe"; else ytdlp_asset="yt-dlp_linux"; fi
+# yt-dlp_macos is already a universal binary (x86_64 + arm64)
+case "$target" in
+  windows) ytdlp_asset="yt-dlp.exe" ;;
+  macos) ytdlp_asset="yt-dlp_macos" ;;
+  *) ytdlp_asset="yt-dlp_linux" ;;
+esac
 ytdlp_name="${ytdlp_asset%_linux}"  # yt-dlp_linux -> yt-dlp
+ytdlp_name="${ytdlp_name%_macos}"   # yt-dlp_macos -> yt-dlp
 echo "- yt-dlp ($ytdlp_asset, nightly)"
 fetch "$YTDLP/$ytdlp_asset" "$dest/$ytdlp_name"
 fetch "$YTDLP/SHA2-256SUMS" "$work/SHA2-256SUMS"
@@ -122,7 +129,7 @@ if [ "$target" = "windows" ]; then
   extract_zip "$work/$ffmpeg_archive" "$work/ffmpeg"
   mv "$work/ffmpeg/ffmpeg-master-latest-win64-gpl/bin/ffmpeg.exe" \
      "$work/ffmpeg/ffmpeg-master-latest-win64-gpl/bin/ffprobe.exe" "$dest/"
-else
+elif [ "$target" = "linux" ]; then
   ffmpeg_archive="ffmpeg-master-latest-linux64-gpl.tar.xz"
   fetch "$FFMPEG/$ffmpeg_archive" "$work/$ffmpeg_archive"
   verify "$work/$ffmpeg_archive" "$work/checksums.sha256" "$ffmpeg_archive"
@@ -130,15 +137,56 @@ else
     'ffmpeg-master-latest-linux64-gpl/bin/ffmpeg' 'ffmpeg-master-latest-linux64-gpl/bin/ffprobe'
   mv "$work/ffmpeg" "$work/ffprobe" "$dest/"
   chmod +x "$dest/ffmpeg" "$dest/ffprobe"
+else
+  # macOS: yt-dlp's FFmpeg-Builds publishes no macOS binaries. The release
+  # channel of ffmpeg.martin-riedl.de ships builds of the current FFmpeg for
+  # both architectures that depend on nothing but the macOS system libraries
+  # (configured --enable-gpl --enable-version3, which the pipeline verifies
+  # with `ffmpeg -L`). The checksum sits next to the final file, not next to
+  # the redirect, so resolve the redirect first; lipo then joins the two
+  # slices into one universal binary. The host also answers 404 for a few
+  # seconds when it is queried in quick succession, hence the retries.
+  riedl=https://ffmpeg.martin-riedl.de/redirect/latest/macos
+  for slice in arm64 amd64; do
+    for tool in ffmpeg ffprobe; do
+      # a GET that does not follow the redirect, so the zip is only downloaded
+      # once (by fetch). The host answers HEAD requests 404 about half the time.
+      url=$(curl -fsS --retry 5 --retry-delay 2 --retry-all-errors \
+        -o /dev/null -w '%{redirect_url}' "$riedl/$slice/release/$tool.zip")
+      [ -n "$url" ] || { echo "no redirect target for $riedl/$slice/release/$tool.zip" >&2; exit 1; }
+      fetch "$url" "$work/$tool-$slice.zip"
+      fetch "$url.sha256" "$work/$tool-$slice.zip.sha256"
+      verify "$work/$tool-$slice.zip" "$work/$tool-$slice.zip.sha256" "$tool.zip"
+      extract_zip "$work/$tool-$slice.zip" "$work/$slice-$tool"
+      sleep 1
+    done
+  done
+  for tool in ffmpeg ffprobe; do
+    lipo -create "$work/arm64-$tool/$tool" "$work/amd64-$tool/$tool" -output "$dest/$tool"
+    chmod +x "$dest/$tool"
+  done
 fi
 
 # deno — JS runtime required by yt-dlp-ejs for YouTube
-if [ "$target" = "windows" ]; then deno_asset="deno-x86_64-pc-windows-msvc.zip"; else deno_asset="deno-x86_64-unknown-linux-gnu.zip"; fi
-echo "- deno ($deno_asset)"
-fetch "$DENO/$deno_asset" "$work/$deno_asset"
-fetch "$DENO/$deno_asset.sha256sum" "$work/$deno_asset.sha256sum"
-verify "$work/$deno_asset" "$work/$deno_asset.sha256sum" "$deno_asset"
-extract_zip "$work/$deno_asset" "$dest"
+case "$target" in
+  windows) deno_assets="deno-x86_64-pc-windows-msvc.zip" ;;
+  macos) deno_assets="deno-aarch64-apple-darwin.zip deno-x86_64-apple-darwin.zip" ;;
+  *) deno_assets="deno-x86_64-unknown-linux-gnu.zip" ;;
+esac
+for deno_asset in $deno_assets; do
+  echo "- deno ($deno_asset)"
+  fetch "$DENO/$deno_asset" "$work/$deno_asset"
+  fetch "$DENO/$deno_asset.sha256sum" "$work/$deno_asset.sha256sum"
+  verify "$work/$deno_asset" "$work/$deno_asset.sha256sum" "$deno_asset"
+  extract_zip "$work/$deno_asset" "$work/deno-${deno_asset%.zip}"
+done
+if [ "$target" = "macos" ]; then
+  # deno ships no universal build: join both slices
+  lipo -create "$work/deno-deno-aarch64-apple-darwin/deno" \
+    "$work/deno-deno-x86_64-apple-darwin/deno" -output "$dest/deno"
+else
+  mv "$work/deno-${deno_assets%.zip}/deno" "$dest/deno"
+fi
 if [ "$target" != "windows" ]; then chmod +x "$dest/deno"; fi
 
 # never ship a stale player from an older fetch (see THIRD-PARTY-LICENSES.md)
