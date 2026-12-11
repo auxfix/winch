@@ -233,11 +233,30 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # build the commit straight from a throwaway index: the working tree
-          # of this job is never touched. -f: the repo's .gitignore has *.log
+          # The commit is built straight from a throwaway index, so the
+          # working tree of this job is never touched. The branch root holds
+          # the newest report (the path AGENTS.md documents); history/<run>/
+          # keeps the previous 30, so runs in flight cannot overwrite each
+          # other. -f: the repo's .gitignore has *.log.
+          prev=""
+          git fetch -q --depth 1 origin ci-report && prev=$(git rev-parse FETCH_HEAD) || prev=""
           export GIT_INDEX_FILE="$RUNNER_TEMP/ci-report.index"
           git read-tree --empty
           git add -f ci-report
+          this=$(git write-tree)
+          if [ -n "$prev" ] && git rev-parse -q --verify "$prev:ci-report/history" > /dev/null; then
+            git read-tree --prefix=ci-report/history/ "$prev:ci-report/history"
+            # re-running a run replaces its own earlier report
+            git ls-tree -r --name-only "$prev:ci-report/history" -- "$GITHUB_RUN_ID" \
+              | sed 's|^|ci-report/history/|' | xargs -r git update-index --force-remove
+          fi
+          git read-tree --prefix="ci-report/history/$GITHUB_RUN_ID/" "$this:ci-report"
+          tree=$(git write-tree)
+          git ls-tree -d --name-only "$tree:ci-report/history" | sort -n | head -n -30 \
+            | while read -r old; do
+                git ls-tree -r --name-only "$tree" -- "ci-report/history/$old" \
+                  | xargs -r git update-index --force-remove
+              done
           commit=$(git commit-tree "$(git write-tree)" \
             -m "CI report for run $GITHUB_RUN_ID ($GITHUB_SHA)")
           git push --force origin "$commit:refs/heads/ci-report"
