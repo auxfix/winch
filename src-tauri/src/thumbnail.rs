@@ -19,8 +19,10 @@ const ALLOWED_HOST_SUFFIXES: &[&str] = &[
     "fbcdn.net",
     // VK media (sun9-*.userapi.com and friends)
     "userapi.com",
-    // Rutube preview images (pic.rutubelist.ru)
+    // Rutube preview images (pic.rutubelist.ru; pic.rtbcdn.ru is the CDN
+    // host rutube pages actually embed)
     "rutubelist.ru",
+    "pic.rtbcdn.ru",
 ];
 
 /// Refuse oversized payloads before they reach the webview. Also the cap
@@ -161,6 +163,7 @@ mod tests {
             "sun9-12.userapi.com",
             "sun1-99.userapi.com",
             "pic.rutubelist.ru",
+            "pic.rtbcdn.ru",
         ] {
             assert!(host_allowed(host), "{host} must be allowed");
         }
@@ -174,6 +177,8 @@ mod tests {
             "userapi.com.evil.test",
             "example.com",
             "i.imgyield.com",
+            "rtbcdn.ru",                // only the pic. subdomain is allowed
+            "pic.rtbcdn.ru.evil.example", // suffix inside a longer name
         ] {
             assert!(!host_allowed(host), "{host} must be refused");
         }

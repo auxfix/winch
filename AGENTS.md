@@ -151,7 +151,11 @@ fix.
   `src/components/{DownloadTab,HistoryTab,SettingsTab}.tsx` — the three
   panels; `src/components/queue/` — the queue list: memoized `JobRow`
   (one event snapshot re-renders one row, Q-13), `QueueList` (batch
-  headers, recovery/folder banners), `useQueue` (events + commands);
+  headers, recovery/folder banners), `useQueue` (events + commands; Rule A:
+  a command response replays the events logged while it was in flight, so a
+  stale snapshot never hides an instant hold, failure, pause or removal;
+  Rule B: the queue-wide folder hold can arrive by event, and only a
+  snapshot requested after that event may clear it);
   `src/components/preview/` — the link preview (M-1…M-9): exactly one
   `fetch_metadata` request in flight (a newer link cancels the older via
   `cancel_metadata` and stale answers are dropped by requestId), the last

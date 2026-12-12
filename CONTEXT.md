@@ -1773,3 +1773,62 @@ Branch `fix/cookie-store`, stacked on `feat/history` @ `98d24e4`.
   first: 6 unresolved-symbol errors from the new tests, then the
   placement bug above, then all green. `downloader::should_retry_without_cookies`
   untouched — its legacy unit tests stay green.
+
+### fix — stale queue snapshot, folder hold by event
+
+Same branch (`fix/live-run`), found by the same live end-to-end run on
+2026-12-12.
+
+- **Found by the live run.** A job whose download folder does not exist was
+  held correctly by the backend (`queued` + `held: true` + `holdReason:
+  "folder_not_writable"` + `block.kind: "folder_not_writable"`, and
+  `queue.json` proves it was saved), but the window kept showing the row as
+  "Starting" with an indeterminate bar for minutes — no hold prose, no
+  folder banner.
+- **Cause.** In `useQueue`, `add_to_queue` answers with a snapshot taken in
+  the backend's `tick()` right after dispatch (state `preparing`); the
+  worker's held event is emitted microseconds later and reaches JS BEFORE
+  the command's response, and `applySnapshot` merged the stale snapshot
+  over the newer event unconditionally. The same masking hit every instant
+  verdict after a command (an instant failure, an instant hold). And the
+  queue-level `hold` was only ever taken from snapshots — a hold that
+  arrived by event was invisible until some later snapshot. Tauri delivers
+  events and command responses on different channels, so the fix cannot
+  depend on arrival order.
+- **Rule A — a response is never newer than the events logged while its
+  command was in flight.** Every queue command (and the initial and the
+  refreshed `get_queue`) records an `InFlightRequest { seq, log }` at
+  dispatch; every `queueJob`/`queueRemoved` event that arrives while it is
+  in flight is appended to that log (events still apply immediately, the
+  Q-13 progress throttle is untouched). When the request's snapshot is
+  applied, its logged events are applied AGAIN in arrival order on top of
+  it (`replayEvent`, forced past the progress throttle so a replayed state
+  change lands at once). The old merge rule survives: a slow `get_queue`
+  never wipes a row an event just added.
+- **Rule B — the folder hold can arrive by event.** A `queueJob` event with
+  `held && holdReason === "folder_not_writable"` sets the queue-level hold
+  at once (the banner appears without waiting for a snapshot) and stamps
+  `folderHoldSeq` with the post-increment event counter. A snapshot whose
+  request predates that stamp cannot clear the hold; a snapshot requested
+  after the event applies its own `hold` as today — that is how the banner
+  disappears once the folder works again
+  (`DownloadTab.pickDownloadFolder` calls `actions.refresh()`).
+- **Rutube thumbnails (same run).** `pic.rtbcdn.ru` — the CDN host Rutube
+  pages actually embed — was missing from `thumbnail.rs`'s allowlist, so
+  the preview and the history showed an empty placeholder. Added as the
+  exact allowlist entry (never the CSP, rule 17); `rtbcdn.ru` itself and
+  `pic.rtbcdn.ru.evil.example` stay refused.
+- **Tests.** New `tests/queue-order.test.tsx` (vitest + jsdom, deferred
+  invokes, events driven by hand, harness = `useQueue` + the real
+  `QueueList`): 145 → **150** (+5: the hold event cannot be hidden by the
+  stale add response, an instant failure cannot be un-failed, pause_job and
+  dismiss_job replay the events that beat them, a later `get_queue`
+  requested after the hold event lifts the banner, and a control: a
+  genuinely newer snapshot is not clobbered by an older event). RED first:
+  `Unable to find an element by: [data-testid="queue-folder-hold"]` — the
+  event hold never reached the banner. cargo stays **266** (the new host's
+  positive and negative assertions live in the two existing allowlist
+  tests). One subtlety the first GREEN run caught: `folderHoldSeq` must
+  record the counter AFTER the increment — the held event and the in-flight
+  request can carry the same counter value, and `>` on equal values would
+  have let the stale snapshot clear the hold anyway.

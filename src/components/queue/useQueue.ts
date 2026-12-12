@@ -43,6 +43,24 @@ function optionsFor(mode: "audio" | "video"): Record<string, unknown> {
   return mode === "audio" ? { preset: "audio-mp3" } : {};
 }
 
+// Rule A: Tauri delivers events and command responses on different channels,
+// so arrival order is not guaranteed — a command's snapshot (taken in the
+// backend's tick() right after dispatch) can resolve AFTER an instant hold,
+// failure or pause that raced past it, and must never overwrite those events.
+// Every request therefore records the events that arrived while it was in
+// flight; when its snapshot is applied, those events are applied AGAIN in
+// arrival order on top of it.
+interface InFlightRequest {
+  seq: number; // event counter when the request was issued
+  log: Payload[]; // queueJob/queueRemoved events since then
+}
+
+// Rule B: the queue-wide folder hold can arrive by event. `folderHoldSeq`
+// remembers the event counter at which the last folder-hold event was seen,
+// so a snapshot requested BEFORE that event cannot clear the hold; a
+// snapshot requested after it applies its own hold as usual (how the banner
+// lifts once the folder works again).
+
 export function useQueue() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [recoveredPaused, setRecoveredPaused] = useState(0);
@@ -54,20 +72,9 @@ export function useQueue() {
   const pending = useRef<Map<string, Job>>(new Map());
   const lastApplied = useRef<Map<string, number>>(new Map());
   const flushTimer = useRef<number | null>(null);
-
-  // the dev/no-backend double resolves commands to nothing — guard; jobs
-  // already applied by events (not in the snapshot) survive the merge, so a
-  // slow get_queue can never wipe a row an event just added
-  const applySnapshot = useCallback((s?: QueueSnapshot | null) => {
-    if (!s) return;
-    setRecoveredPaused(s.recoveredPaused);
-    setHold(s.hold);
-    setJobs((prev) => {
-      const byId = new Map(prev.map((j) => [j.id, j]));
-      for (const j of s.jobs) byId.set(j.id, j);
-      return Array.from(byId.values());
-    });
-  }, []);
+  const eventSeq = useRef(0);
+  const inflight = useRef<InFlightRequest[]>([]);
+  const folderHoldSeq = useRef<number | null>(null);
 
   const upsert = useCallback((job: Job) => {
     setJobs((prev) => {
@@ -101,9 +108,10 @@ export function useQueue() {
   }, [upsert]);
 
   const onJob = useCallback(
-    (job: Job) => {
+    (job: Job, force = false) => {
       const cur = jobsRef.current.find((j) => j.id === job.id);
       const structural =
+        force ||
         !cur ||
         cur.state !== job.state ||
         cur.held !== job.held ||
@@ -128,13 +136,72 @@ export function useQueue() {
     [upsert, flushJob, flushAll],
   );
 
-  useEffect(() => {
-    let unlisten: (() => void) | undefined;
-    invoke<QueueSnapshot>("get_queue")
-      .then(applySnapshot)
-      .catch(() => {}); // dev/no-backend: the list stays empty
-    listen<Payload>("download-event", (e) => {
-      const p = e.payload;
+  // Rule A replay: re-apply one logged event on top of a snapshot. `force`
+  // bypasses the progress throttle — a replayed state change must land
+  // immediately, progress still rides the normal Q-13 path.
+  const replayEvent = useCallback(
+    (p: Payload) => {
+      if (p.type === "queueJob") {
+        onJob(p.job, true);
+      } else if (p.type === "queueRemoved") {
+        pending.current.delete(p.id);
+        setJobs((prev) => prev.filter((j) => j.id !== p.id));
+      }
+    },
+    [onJob],
+  );
+
+  // the dev/no-backend double resolves commands to nothing — guard; jobs
+  // already applied by events (not in the snapshot) survive the merge, so a
+  // slow get_queue can never wipe a row an event just added
+  const applySnapshot = useCallback(
+    (s?: QueueSnapshot | null, req?: InFlightRequest | null) => {
+      if (!s) return;
+      const reqSeq = req ? req.seq : eventSeq.current;
+      if (s.hold !== null) {
+        setHold(s.hold);
+      } else if (folderHoldSeq.current !== null && folderHoldSeq.current > reqSeq) {
+        // Rule B: the folder hold arrived by event after this request was
+        // issued — the stale snapshot must not clear it.
+      } else {
+        folderHoldSeq.current = null;
+        setHold(null);
+      }
+      setRecoveredPaused(s.recoveredPaused);
+      setJobs((prev) => {
+        const byId = new Map(prev.map((j) => [j.id, j]));
+        for (const j of s.jobs) byId.set(j.id, j);
+        return Array.from(byId.values());
+      });
+      // Rule A: the response is never newer than the events logged while its
+      // command was in flight — apply them again, in arrival order, on top.
+      if (req) for (const p of req.log) replayEvent(p);
+    },
+    [replayEvent],
+  );
+
+  const beginRequest = useCallback((): InFlightRequest => {
+    const r: InFlightRequest = { seq: eventSeq.current, log: [] };
+    inflight.current.push(r);
+    return r;
+  }, []);
+
+  const settleRequest = useCallback(
+    (r: InFlightRequest, s: QueueSnapshot | null | undefined) => {
+      inflight.current = inflight.current.filter((x) => x !== r);
+      applySnapshot(s, r);
+    },
+    [applySnapshot],
+  );
+
+  const dropRequest = useCallback((r: InFlightRequest) => {
+    inflight.current = inflight.current.filter((x) => x !== r);
+  }, []);
+
+  // live events apply exactly as before (Q-13 untouched) and are appended to
+  // the log of every request still in flight
+  const handleEvent = useCallback(
+    (p: Payload) => {
       switch (p.type) {
         case "queueJob":
           onJob(p.job);
@@ -156,7 +223,32 @@ export function useQueue() {
           });
           break;
       }
-    }).then((fn) => {
+      if (p.type === "queueJob" || p.type === "queueRemoved") {
+        eventSeq.current += 1;
+        for (const r of inflight.current) r.log.push(p);
+        // Rule B: a job held for its folder makes the queue-level hold
+        // visible immediately — no snapshot needed to show the banner.
+        // folderHoldSeq records the counter AFTER the increment: a request
+        // issued at the same count predates the event, one issued later
+        // (seq === folderHoldSeq) may clear it.
+        if (p.type === "queueJob" && p.job.held && p.job.holdReason === "folder_not_writable") {
+          folderHoldSeq.current = eventSeq.current;
+          setHold("folder_not_writable");
+        }
+      }
+    },
+    [onJob],
+  );
+
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    const initial = beginRequest();
+    invoke<QueueSnapshot>("get_queue")
+      .then((s) => settleRequest(initial, s))
+      .catch(() => {
+        dropRequest(initial);
+      }); // dev/no-backend: the list stays empty
+    listen<Payload>("download-event", (e) => handleEvent(e.payload)).then((fn) => {
       unlisten = fn;
     });
     return () => {
@@ -166,45 +258,42 @@ export function useQueue() {
       }
       unlisten?.();
     };
-  }, [applySnapshot, onJob]);
+  }, [beginRequest, settleRequest, dropRequest, handleEvent]);
 
-  // every mutating command answers with the fresh snapshot — apply it
-  const command = useCallback(
-    (cmd: string, args: Record<string, unknown> = {}) =>
+  const runCommand = useCallback(
+    (cmd: string, args: Record<string, unknown> = {}) => {
+      const r = beginRequest();
       invoke<QueueSnapshot>(cmd, Object.keys(args).length ? args : undefined)
-        .then(applySnapshot)
-        .catch(() => {}), // the events keep the row truthful; no dead ends
-    [applySnapshot],
+        .then((s) => settleRequest(r, s))
+        .catch(() => {
+          // the events keep the row truthful; no dead ends
+          dropRequest(r);
+        });
+    },
+    [beginRequest, settleRequest, dropRequest],
   );
 
   const actions: QueueActions = {
-    add: (url, mode, extra) => {
-      invoke<QueueSnapshot>("add_to_queue", {
+    add: (url, mode, extra) =>
+      runCommand("add_to_queue", {
         url,
         options: { ...optionsFor(mode), ...(extra ?? {}) },
-      })
-        .then(applySnapshot)
-        .catch(() => {});
-    },
-    addPlaylist: (url, entryIds, mode) => {
-      invoke<QueueSnapshot>("add_playlist", {
+      }),
+    addPlaylist: (url, entryIds, mode) =>
+      runCommand("add_playlist", {
         url,
         entryIds,
         options: optionsFor(mode),
-      })
-        .then(applySnapshot)
-        .catch(() => {});
-    },
-    pause: (id) => command("pause_job", { id }),
-    resume: (id, force) => command("resume_job", force ? { id, force } : { id }),
-    cancel: (id) => command("cancel_job", { id }),
-    retry: (id) => command("retry_job", { id }),
-    restart: (id) => command("restart_job", { id }),
-    pauseAll: () => command("pause_all"),
-    resumeAll: () => command("resume_all"),
-    dismiss: (id) => command("dismiss_job", { id }),
-    refresh: () =>
-      invoke<QueueSnapshot>("get_queue").then(applySnapshot).catch(() => {}),
+      }),
+    pause: (id) => runCommand("pause_job", { id }),
+    resume: (id, force) => runCommand("resume_job", force ? { id, force } : { id }),
+    cancel: (id) => runCommand("cancel_job", { id }),
+    retry: (id) => runCommand("retry_job", { id }),
+    restart: (id) => runCommand("restart_job", { id }),
+    pauseAll: () => runCommand("pause_all"),
+    resumeAll: () => runCommand("resume_all"),
+    dismiss: (id) => runCommand("dismiss_job", { id }),
+    refresh: () => runCommand("get_queue"),
   };
 
   return { jobs, recoveredPaused, hold, logs, actions };
