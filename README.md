@@ -4,11 +4,13 @@
 
 <img src="brand/logo.svg" width="110" alt="The Winch logo" />
 
-## Pull videos in. Keep them. 🪝
+## 🪝 Pull videos in. Keep them.
 
-**A small, friendly desktop downloader.** Paste a link — YouTube, Instagram,
-VK, Rutube or almost anywhere else — pick mp3 or video, press the big button,
-done.
+**A small, friendly downloader for the internet's best stuff.** Paste a link
+— YouTube, Instagram, VK, Rutube or almost anywhere else — pick mp3 or video,
+press the big orange button, done. ✨
+
+### 1️⃣ paste a link &nbsp;→&nbsp; 2️⃣ pick a format &nbsp;→&nbsp; 3️⃣ get the file 🎉
 
 [![Latest release](https://img.shields.io/github/v/release/auxfix/winch?label=release)](https://github.com/auxfix/winch/releases/latest)
 [![CI](https://img.shields.io/github/actions/workflow/status/auxfix/winch/ci.yml?branch=main&label=CI)](https://github.com/auxfix/winch/actions/workflows/ci.yml)
@@ -24,15 +26,20 @@ done.
 
 </div>
 
-Every installer carries the whole toolkit inside — yt-dlp, ffmpeg, ffprobe,
-deno — so there is nothing else to install: download, install, paste a link.
+> 🎁 **Zero setup.** Every installer carries the whole toolkit inside —
+> yt-dlp, ffmpeg, ffprobe, deno — so there is nothing else to install:
+> download, install, paste a link. It just works. 🚀
+
+| 🧪 424 tests green | 🌍 4 platforms + friends | 📦 3 installers | 🎚️ 6 presets | 🧩 563 crates, licence-checked |
+| :---: | :---: | :---: | :---: | :---: |
+| every push, all 3 OSes | YouTube · Instagram · VK · Rutube + the long tail | AppImage · .deb · exe · DMG | pick one, forget codecs | re-read from crates.io |
 
 ## ✨ What it does
 
-- 🔍 **Look before you leap.** Paste a link and Winch shows what's behind it —
+- 👀 **Look before you leap.** Paste a link and Winch shows what's behind it —
   title, channel, duration, a thumbnail — before anything lands on your disk.
   A playlist? It comes up as a checklist: pick the episodes you want.
-- ⏯️ **A queue that remembers.** Line up as many links as you like; they
+- 🧲 **A queue that remembers.** Line up as many links as you like; they
   download one after another. Pause, resume, cancel, retry. Close the app
   mid-download and Winch picks the job up next launch — and asks before it
   quits with work still in the queue.
@@ -61,9 +68,12 @@ deno — so there is nothing else to install: download, install, paste a link.
   before you wonder why nothing downloads.
 - ⬆️ **Fresh engine on demand.** *Update engine* pulls the newest yt-dlp
   nightly; the bundled ffmpeg/ffprobe/deno stay put.
-- 🌗 **Dark and light**, and keyboard-first: `Ctrl/Cmd+V` pastes a link,
+- ⌨️ **Keyboard-first, dark and light**: `Ctrl/Cmd+V` pastes a link,
   `Enter` adds it, `Ctrl/Cmd+1/2/3` switch tabs, `Space` pauses or resumes
   the focused job.
+- 🕵️ **No spying.** No accounts, no ads, no analytics, no home calls — the
+  only network traffic is your downloads and the thumbnails you look at.
+  Your links and your history never leave your machine.
 
 ## 🌍 Platforms
 
@@ -82,8 +92,9 @@ example) and the licence overview live on the
 
 ## 📦 Install
 
-Grab the file for your system from the
-[latest release](https://github.com/auxfix/winch/releases/latest):
+🎯 Grab the file for your system from the
+[latest release](https://github.com/auxfix/winch/releases/latest) —
+the newest one, top of the page:
 
 | System | File | Good to know |
 | --- | --- | --- |

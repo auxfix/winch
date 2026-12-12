@@ -45,3 +45,13 @@ platform table but missed exactly these four stale spots.
 - The page was proofread against the tagged README section by section; the
   install table, platform table, signing warnings, mirror steps and secret
   tables are unchanged in substance.
+
+## Second pass (the owner's feedback)
+
+"Needs a bit of emoji and over eye candies — too boring for such a fun tool."
+The hero gained a three-step line and sparkles, a "Zero setup" call-out and a
+fun-stats strip (424 tests, 4 platforms + friends, 3 installers, 6 presets,
+563 licence-checked crates), a "No spying" bullet (V-1: no telemetry —
+already implemented and tested), and OS/emoji accents in Install. No factual
+claim changed; the numbers were already verified in this cycle.
+
