@@ -1,0 +1,85 @@
+{
+  "schema": 1,
+  "repository": "auxfix/winch",
+  "generatedAt": "2026-12-12T16:20:23.272Z",
+  "latest": "v0.1.0",
+  "releases": [
+    {
+      "version": "0.1.0",
+      "tag": "v0.1.0",
+      "title": "Winch v0.1.0 — first stable release",
+      "publishedAt": "2026-12-12T16:20:20Z",
+      "prerelease": false,
+      "notesUrl": "https://github.com/auxfix/winch/releases/tag/v0.1.0",
+      "highlights": [
+        "A persistent download queue: add many links, pause, resume, retry — it survives a restart",
+        "Link preview with title, channel and thumbnail before anything is downloaded",
+        "YouTube, Instagram, VK and Rutube recognised from the link, with plain-language errors and a fix hint",
+        "A searchable history: open the file, show it in its folder, re-download, send it to the trash",
+        "Six output presets, filename templates, proxy support — Linux, Windows and macOS in one release"
+      ],
+      "requirements": {
+        "windows": "Windows 10 or newer on x64; the Microsoft Edge WebView2 Runtime is fetched by the installer when missing",
+        "macos": "macOS 12 or newer; one universal build for Apple Silicon and Intel",
+        "linux": "x86_64 with WebKitGTK 4.1, which current desktop distributions ship"
+      },
+      "screenshots": [
+        {
+          "url": "https://github.com/auxfix/winch/releases/download/v0.1.0/download.png",
+          "alt": "The Download tab: a link preview above the format presets and the queue"
+        },
+        {
+          "url": "https://github.com/auxfix/winch/releases/download/v0.1.0/history.png",
+          "alt": "The History tab with search, filters and per-row file actions"
+        },
+        {
+          "url": "https://github.com/auxfix/winch/releases/download/v0.1.0/settings.png",
+          "alt": "The Settings tab"
+        }
+      ],
+      "assets": [
+        {
+          "os": "linux",
+          "arch": "x86_64",
+          "kind": "appimage",
+          "name": "Winch_0.1.0_amd64.AppImage",
+          "bytes": 296237560,
+          "sha256": "be1922a0e30dbe575aca257a33151046fc03f4821e391fbaee5f676a563716de",
+          "url": "https://github.com/auxfix/winch/releases/download/v0.1.0/Winch_0.1.0_amd64.AppImage",
+          "mirrors": []
+        },
+        {
+          "os": "linux",
+          "arch": "x86_64",
+          "kind": "deb",
+          "name": "Winch_0.1.0_amd64.deb",
+          "bytes": 237212574,
+          "sha256": "0076091564123f7907be8341c9c2952054a3e476b08c6b277536b6addc48a12d",
+          "url": "https://github.com/auxfix/winch/releases/download/v0.1.0/Winch_0.1.0_amd64.deb",
+          "mirrors": []
+        },
+        {
+          "os": "macos",
+          "arch": "x86_64",
+          "kind": "dmg",
+          "name": "Winch_0.1.0_universal.dmg",
+          "bytes": 254912598,
+          "sha256": "d51ed47e4ea6486bba236747ef5d1c30f8ad42b20caee1f7713855d918eae6ae",
+          "url": "https://github.com/auxfix/winch/releases/download/v0.1.0/Winch_0.1.0_universal.dmg",
+          "mirrors": [],
+          "archNote": "universal binary: x86_64 + arm64"
+        },
+        {
+          "os": "windows",
+          "arch": "x86_64",
+          "kind": "nsis",
+          "name": "Winch_0.1.0_x64-setup.exe",
+          "bytes": 156846663,
+          "sha256": "6776414750d381ea8f62d22c4a8393ca003100672854ba362169a29846a64780",
+          "url": "https://github.com/auxfix/winch/releases/download/v0.1.0/Winch_0.1.0_x64-setup.exe",
+          "mirrors": []
+        }
+      ]
+    }
+  ]
+}
