@@ -1,0 +1,38 @@
+  Winch_0.1.0_amd64.AppImage — 296 MB
+  Winch_0.1.0_amd64.deb — 237 MB
+  Winch_0.1.0_x64-setup.exe — 156 MB
+  Winch_0.1.0_universal.dmg — 254 MB
+RELEASE verify: OK — SHA256SUMS Winch_0.1.0_amd64.AppImage Winch_0.1.0_amd64.deb Winch_0.1.0_universal.dmg Winch_0.1.0_x64-setup.exe 
+MANIFEST front: title, highlights, requirements, screenshots -> /tmp/tmp.bT4JKzVyOR/front.json
+RELEASE notes: previous published release is v0.0.1 (gh release list)
+https://github.com/auxfix/winch/releases/tag/v0.1.0
+RELEASE publish: OK — 8 assets
+  published: download.png	340323
+  published: history.png	287337
+  published: settings.png	187255
+  published: SHA256SUMS	373
+  published: Winch_0.1.0_amd64.AppImage	296237560
+  published: Winch_0.1.0_amd64.deb	237212574
+  published: Winch_0.1.0_universal.dmg	254912598
+  published: Winch_0.1.0_x64-setup.exe	156846663
+RELEASE verify published: OK
+https://github.com/auxfix/winch/releases/tag/v0.0.1
+RELEASE v0.0.1 notes: license line corrected
+mirror-upload: MIRROR_S3_ENDPOINT/MIRROR_S3_BUCKET not set — mirror disabled, skipping
+RELEASE mirror: 0 of 0 artifact URL(s) answered
+MANIFEST build: v0.1.0 — 4 asset(s), 945.2 MB total, 0 mirrored, 1 release(s) in latest.json, 1 in releases.json
+MANIFEST asset: Winch_0.1.0_amd64.AppImage 296237560B be1922a0e30d… 
+MANIFEST asset: Winch_0.1.0_amd64.deb 237212574B 007609156412… 
+MANIFEST asset: Winch_0.1.0_universal.dmg 254912598B d51ed47e4ea6… 
+MANIFEST asset: Winch_0.1.0_x64-setup.exe 156846663B 6776414750d3… 
+MANIFEST write: latest.json 3502B, releases.json 3502B, releases/v0.1.0/release.json 3056B — validated against schema 1
+remote: 
+remote: Create a pull request for 'releases' on GitHub by visiting:        
+remote:      https://github.com/auxfix/winch/pull/new/releases        
+remote: 
+To https://github.com/auxfix/winch
+ * [new branch]      94dadc1dd62970804805bb4f792cd38a69406d25 -> releases
+RELEASE manifest: pushed latest.json + releases.json + releases/v0.1.0/release.json to the releases branch
+mirror-purge: MIRROR_CDN_AUTH_JSON not set — CDN purge disabled, skipping
+RELEASE notify: LANDING_DISPATCH_TOKEN not set — skipping (the landing's hourly schedule does the same)
+RELEASE OK — https://github.com/auxfix/winch/releases/tag/v0.1.0

@@ -1,0 +1,20 @@
+  Winch_0.1.0_amd64.AppImage — 296 MB
+  Winch_0.1.0_amd64.deb — 237 MB
+  Winch_0.1.0_x64-setup.exe — 156 MB
+  Winch_0.1.0_universal.dmg — 254 MB
+RELEASE verify: OK — SHA256SUMS Winch_0.1.0_amd64.AppImage Winch_0.1.0_amd64.deb Winch_0.1.0_universal.dmg Winch_0.1.0_x64-setup.exe 
+MANIFEST front: title, highlights, requirements, screenshots -> /tmp/tmp.b31tL1gCx2/front.json
+RELEASE notes: previous published release is v0.0.1 (gh release list)
+MANIFEST build: main — 4 asset(s), 945.2 MB total, 0 mirrored, 1 release(s) in latest.json, 1 in releases.json
+MANIFEST asset: Winch_0.1.0_amd64.AppImage 296237560B f5e8227442c4… 
+MANIFEST asset: Winch_0.1.0_amd64.deb 237212648B a96d0e1cb6a1… 
+MANIFEST asset: Winch_0.1.0_universal.dmg 254912603B 0c4e0dbcefb1… 
+MANIFEST asset: Winch_0.1.0_x64-setup.exe 156844414B 996374820a94… 
+MANIFEST write: latest.json 3481B, releases.json 3481B, releases/main/release.json 3037B — validated against schema 1
+RELEASE dry-run: OK — nothing published; would attach:
+  SHA256SUMS
+  Winch_0.1.0_amd64.AppImage
+  Winch_0.1.0_amd64.deb
+  Winch_0.1.0_universal.dmg
+  Winch_0.1.0_x64-setup.exe
+RELEASE dry-run: notes assembled from /home/runner/work/winch/winch/.github/release-notes/v0.1.0.md (136 lines)
