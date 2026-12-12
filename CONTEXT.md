@@ -1966,3 +1966,18 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   release, and the wrong "no playlists in v1" claim in Contributing.
 - Record: `docs/context/19_readable_readme.context.md`.
 
+### `main` is protected — the owner merges (iteration 20, post-release)
+
+- Request: "protect master branch", then "tanel must say his final word —
+  both for site and app". The default branch is `main` in both repos (there
+  is no `master`).
+- Final state, the same in `auxfix/winch` and `auxfix/winch-site` apart from
+  the check list (this repo: the seven CI jobs; the site: `gates`): checks
+  required, linear history required, no force pushes or deletions, one
+  approving review — and `enforce_admins` off, so the owner's admin click is
+  the bypass GitHub will not let him replace with a self-approval.
+- Consequence: the fast-forward merge (`git push origin <branch>:main`) is
+  retired. The agent opens the PR, waits for green, hands over the link.
+- Exercised for real by the landing site's PR #5 (owner's squash-merge,
+  2026-12-12 18:50 UTC); this file's own PR goes through the same path.
+- Record: `docs/context/20_branch_protection.context.md`.
