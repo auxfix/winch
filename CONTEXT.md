@@ -1956,3 +1956,13 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
 - **Counts (final):** vitest 154, cargo 270.
 - Full record: `docs/context/18_release_v0.1.0.context.md`.
 
+### The README, rewritten for humans (iteration 19, post-release polish)
+
+- Request: "less technical, more presentable, eye candies, plain English".
+- A centered front page (logo, tagline, badges, the live screenshots), emoji
+  feature bullets, the technical half folded into `<details>` sections — and
+  four stale facts fixed that the PR 12 refresh had missed: test counts
+  87/36 → 270/154, 480 → 563 crates, "Personal-use MVP" → the first stable
+  release, and the wrong "no playlists in v1" claim in Contributing.
+- Record: `docs/context/19_readable_readme.context.md`.
+
