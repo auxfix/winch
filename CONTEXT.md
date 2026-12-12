@@ -1910,5 +1910,11 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   the contrast gate, the motion rules and the About box.
 - **Counts:** vitest 34 (v0.0.1) → 123 (before PR 6) → **153**; cargo 77 →
   243 → **270**.
+- **A real ordering bug, found by a Windows-only test failure** (run
+  48979064352: `adds through add_playlist with exactly the selected entries`
+  read "Add 3 to queue"): the checklist's "every loaded entry selected"
+  default was applied in an effect that runs after the list is already on
+  screen, so a "Select none" in that window was overwritten. The default is
+  now set by the owner of the selection during its render.
 - **CI:** pending — link added once green.
 

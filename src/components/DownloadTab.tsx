@@ -41,6 +41,18 @@ export default function DownloadTab({
   const preview = usePreview();
   // M-5: the playlist checklist selection
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // M-5: a new playlist result starts with every loaded entry selected —
+  // set during render, not in an effect: an effect runs after the checklist
+  // is already on screen and can overwrite a click made in that window (it
+  // did, on a slow CI runner: "Select none" came back as 3 of 4 selected).
+  const previewInfo = preview.info;
+  const [selectionOwner, setSelectionOwner] = useState<unknown>(undefined);
+  if (previewInfo !== selectionOwner) {
+    setSelectionOwner(previewInfo);
+    setSelected(
+      previewInfo?.playlist ? new Set(previewInfo.playlist.entries.map((e) => e.id)) : new Set(),
+    );
+  }
   // M-8: the remembered video resolution cap, and what the picker picked
   const [cap, setCap] = useState(0);
   const [pickedHeight, setPickedHeight] = useState<number | null>(null);

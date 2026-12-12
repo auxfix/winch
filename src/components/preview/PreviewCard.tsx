@@ -89,13 +89,9 @@ export default function PreviewCard({
     };
   }, [info]);
 
-  // a new playlist result starts with every loaded entry selected
-  useEffect(() => {
-    if (info?.playlist) {
-      onSelectedChange(new Set(info.playlist.entries.map((e) => e.id)));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [info]);
+  // (The "every loaded entry selected" default for a new playlist is set by
+  // the owner of the selection, during its render — never in an effect that
+  // could overwrite a click made after the checklist appeared.)
 
   if (state === "idle") return null;
 
