@@ -757,6 +757,20 @@ fn clear_history(state: State<AppState>) -> usize {
 /// (`mode: "permanent"`, `confirmed: true`; the UI asks twice and names
 /// the file). The entry is removed once the file is gone. Typed errors
 /// carry the path for the dialogs; a platform without trash says so.
+/// PR 9 UI: the cached thumbnail of one history entry as a `data:` URL
+/// (the CSP allows neither local files nor remote hosts — rule 17). The
+/// path comes only from the id inside the thumbnails directory, never
+/// from the client. Async: the file read sits on the thread pool (U-7).
+#[tauri::command(async)]
+async fn load_cached_thumbnail(state: State<'_, AppState>, id: String) -> Result<String, String> {
+    let Some(dir) = state.history.thumbs_dir().map(|p: &std::path::Path| p.to_path_buf()) else {
+        return Err("no_thumbnails_dir".into());
+    };
+    tauri::async_runtime::spawn_blocking(move || history::load_thumb_data_url(&dir, &id))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
 #[tauri::command(async)]
 fn delete_history_file(
     state: State<AppState>,
@@ -1270,6 +1284,7 @@ pub fn run() {
             check_history_files,
             remove_history_entries,
             delete_history_file,
+            load_cached_thumbnail,
             clear_history,
             migration_status,
             engine_version,

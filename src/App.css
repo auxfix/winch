@@ -633,6 +633,140 @@ details pre {
   font-size: 0.95rem;
 }
 
+/* ── history (PR 9 UI): toolbar, chips, richer rows ─────── */
+
+.history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.history-toolbar input[type="search"] {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+
+.history-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.history-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 10px;
+  font-size: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-dim);
+}
+
+.history-chip button {
+  border: none;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.history-row {
+  align-items: flex-start;
+}
+
+.history-row .row-thumb {
+  flex: none;
+}
+
+.history-thumb {
+  width: 72px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 8px;
+  display: block;
+  border: 1px solid var(--border);
+}
+
+.thumb-fallback {
+  width: 72px;
+  height: 44px;
+  border-radius: 8px;
+  display: block;
+  border: 1px solid var(--border);
+  background: var(--surface-2, var(--surface));
+}
+
+.history-row .row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.history-row .row-line1 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.history-row .row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  color: var(--text-dim);
+  font-size: 0.78rem;
+  min-width: 0;
+}
+
+.history-row .when {
+  margin-top: 2px;
+}
+
+.history-row.is-missing {
+  opacity: 0.6;
+}
+
+.history-row.selected {
+  border-color: var(--accent);
+}
+
+.history-row:hover .row-actions,
+.history-row:focus-within .row-actions {
+  opacity: 1;
+}
+
+.history-more {
+  align-self: center;
+}
+
+.history-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-dim);
+  font-size: 0.85rem;
+}
+
+.history-notice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+  border: 1px solid var(--err);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--err);
+  font-size: 0.85rem;
+}
+
 /* ── settings ───────────────────────────────────────────── */
 
 .settings {

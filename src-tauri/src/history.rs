@@ -147,6 +147,26 @@ pub async fn cache_thumbnail(dir: &Path, id: &str, url: &str) -> Result<(), Stri
     std::fs::rename(&tmp, &path).map_err(|e| e.to_string())
 }
 
+/// PR 9 UI: read the cached thumbnail for one entry and wrap it as a
+/// `data:` URL — the CSP lets the webview load neither local files nor
+/// remote hosts, so even the cached copy goes through a command. The
+/// path is resolved ONLY from the id inside the thumbnails directory
+/// (never from a client-supplied path), hostile ids are refused by
+/// `thumb_path`, the read is capped at the fetch cap, no network. Sync
+/// on purpose — the command wraps it in `spawn_blocking`.
+pub fn load_thumb_data_url(dir: &Path, id: &str) -> Result<String, String> {
+    let path = thumb_path(dir, id).ok_or_else(|| "bad_thumbnail_id".to_string())?;
+    let meta = std::fs::metadata(&path).map_err(|_| "not_cached".to_string())?;
+    if !meta.is_file() {
+        return Err("not_cached".into());
+    }
+    if meta.len() as usize > crate::thumbnail::MAX_BYTES {
+        return Err("too_large".into());
+    }
+    let bytes = std::fs::read(&path).map_err(|_| "not_cached".to_string())?;
+    Ok(crate::thumbnail::data_url(&bytes))
+}
+
 pub struct HistoryStore {
     path: PathBuf,
     /// Where cached thumbnails live (`thumbnails/` in app-data). `None` in
@@ -896,5 +916,48 @@ mod tests {
         for hostile in ["", "..", ".", "a/b", "a\\b", "a\0b", "/abs"] {
             assert_eq!(thumb_path(&thumbs, hostile), None, "id {hostile:?}");
         }
+    }
+
+    /// A real 1x1 transparent PNG (the smallest well-formed one).
+    const TINY_PNG: &[u8] = &[
+        0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D,
+        0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00,
+        0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+        0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49,
+        0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
+    ];
+
+    #[test]
+    fn cached_thumbnail_loads_as_a_data_url() {
+        let thumbs = temp_dir("thumbok");
+        std::fs::write(thumbs.join("job1"), TINY_PNG).unwrap();
+        let url = load_thumb_data_url(&thumbs, "job1").unwrap();
+        assert!(url.starts_with("data:image/png;base64,"), "{url}");
+        // the payload is the file, base64-encoded (no padding surprises)
+        assert!(url.len() > "data:image/png;base64,".len());
+    }
+
+    #[test]
+    fn cached_thumbnail_unknown_id_is_an_error() {
+        let thumbs = temp_dir("thumbmiss");
+        std::fs::write(thumbs.join("job1"), TINY_PNG).unwrap();
+        assert_eq!(load_thumb_data_url(&thumbs, "nope"), Err("not_cached".into()));
+    }
+
+    #[test]
+    fn cached_thumbnail_refuses_hostile_ids() {
+        let thumbs = temp_dir("thumbesc");
+        assert_eq!(load_thumb_data_url(&thumbs, "../x"), Err("bad_thumbnail_id".into()));
+        assert_eq!(load_thumb_data_url(&thumbs, "a/b"), Err("bad_thumbnail_id".into()));
+        assert_eq!(load_thumb_data_url(&thumbs, "a\\b"), Err("bad_thumbnail_id".into()));
+    }
+
+    #[test]
+    fn cached_thumbnail_refuses_oversized_files() {
+        let thumbs = temp_dir("thumbbig");
+        let big = vec![0u8; crate::thumbnail::MAX_BYTES + 1];
+        std::fs::write(thumbs.join("big"), big).unwrap();
+        assert_eq!(load_thumb_data_url(&thumbs, "big"), Err("too_large".into()));
     }
 }

@@ -23,8 +23,9 @@ const ALLOWED_HOST_SUFFIXES: &[&str] = &[
     "rutubelist.ru",
 ];
 
-/// Refuse oversized payloads before they reach the webview.
-const MAX_BYTES: usize = 3 * 1024 * 1024;
+/// Refuse oversized payloads before they reach the webview. Also the cap
+/// for the cached-thumbnail reads (`history::load_thumb_data_url`).
+pub(crate) const MAX_BYTES: usize = 3 * 1024 * 1024;
 const TIMEOUT_SECS: u64 = 10;
 
 /// The https host of `raw`, or `None` when the URL is not a plain
@@ -115,6 +116,31 @@ pub async fn fetch_bytes(url: &str) -> Result<(String, Vec<u8>), String> {
 pub async fn fetch(url: &str) -> Result<String, String> {
     let (content_type, bytes) = fetch_bytes(url).await?;
     Ok(format!("data:{content_type};base64,{}", base64(&bytes)))
+}
+
+/// The mime of an image payload by magic bytes. The thumbnail cache stores
+/// the raw bytes under `thumbnails/<id>` with no extension and no recorded
+/// content type, so a read needs to sniff; an unrecognized payload falls
+/// back to PNG — a wrong guess at worst renders the row's placeholder via
+/// the `<img>` error path.
+pub(crate) fn image_mime(bytes: &[u8]) -> &'static str {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "image/png"
+    } else if bytes.starts_with(&[0xFF, 0xD8]) {
+        "image/jpeg"
+    } else if bytes.starts_with(b"GIF8") {
+        "image/gif"
+    } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        "image/webp"
+    } else {
+        "image/png"
+    }
+}
+
+/// Wrap raw image bytes as a `data:` URL for the webview (the CSP allows
+/// neither local files nor remote hosts — this is the only door, V-2).
+pub(crate) fn data_url(bytes: &[u8]) -> String {
+    format!("data:{};base64,{}", image_mime(bytes), base64(bytes))
 }
 
 #[cfg(test)]

@@ -431,6 +431,98 @@ export const HISTORY_EMPTY = {
   empty: "No downloads yet",
 } as const;
 
+// --- History tab (H-4…H-11, L-1…L-5; PR 9) ---------------------------------------
+
+export const HISTORY = {
+  searchPlaceholder: "Search title, channel or link",
+  searchLabel: "Search history",
+  platformFilter: "Filter by platform",
+  statusFilter: "Filter by status",
+  kindFilter: "Filter by type",
+  sortLabel: "Sort",
+  allPlatforms: "All platforms",
+  allStatuses: "All statuses",
+  allKinds: "Audio and video",
+  kindAudio: "Audio",
+  kindVideo: "Video",
+  sortNewest: "Newest first",
+  sortOldest: "Oldest first",
+  sortLargest: "Largest first",
+  sortTitle: "Title A–Z",
+  chipRemove: (label: string) => `Remove the ${label} filter`,
+  nothingMatches: "Nothing matches the search and filters",
+  showMore: "Show more",
+  selectAll: "Select all on this page",
+  selectRow: (title: string) => `Select ${title}`,
+  selected: (n: number) => `${n} selected`,
+  removeSelected: "Remove selected",
+  removeFailed: "Remove all failed",
+  clear: "Clear history",
+  open: "Open",
+  showInFolder: "Show in folder",
+  copyLink: "Copy link",
+  copyPath: "Copy file path",
+  downloadAgain: "Download again",
+  redownload: "Re-download",
+  remove: "Remove from history",
+  deleteFile: "Delete file and remove",
+  fileMissing: "File missing",
+  menu: "More actions",
+  noHandler: "No app is registered to open this file.",
+} as const;
+
+// H-8: every removal asks first, and the bulk texts say that only the
+// records go — the files stay on disk.
+export const HISTORY_CONFIRM = {
+  removeOne: {
+    title: "Remove this entry from history? The file stays on disk.",
+    confirm: "Remove",
+    cancel: "Keep",
+  },
+  removeSelected: (n: number) =>
+    `Remove ${n} ${n === 1 ? "entry" : "entries"} from history? Only the records go — the files stay on disk.`,
+  removeFailed: {
+    title:
+      "Remove every failed entry from history? Only the records go — the files stay on disk.",
+    confirm: "Remove failed",
+    cancel: "Keep",
+  },
+  clear: (n: number) =>
+    `Clear the history? All ${n} records are removed from the list — the files stay on disk.`,
+  clearConfirm: "Clear history",
+  deleteFile: {
+    title: "Delete the file and remove this entry from history?",
+    trash: "Move to trash",
+    permanentMore: "Delete permanently…",
+    cancel: "Keep",
+  },
+  deletePermanent: (name: string) =>
+    `Delete “${name}” permanently? This can't be undone.`,
+  deletePermanentConfirm: "Delete permanently",
+} as const;
+
+// The typed `delete_history_file` outcomes (H-8) → prose. `fileMissing`
+// means the file is already gone — the row then offers Remove instead.
+export const HISTORY_DELETE_ERRORS: Record<string, string> = {
+  entryNotFound: "This entry is no longer in the history.",
+  noFile: "This entry has no file to delete.",
+  fileMissing: "The file is already gone — remove the record instead.",
+  noTrash:
+    "This system has no trash. Nothing was deleted — use “Delete permanently” to remove the file for good.",
+  confirmationRequired: "The permanent deletion needs its second confirmation.",
+  deleteFailed: "Deleting the file failed.",
+};
+
+// Relative-time words for the history rows (H-4: fresh entries read
+// "12 min ago", older ones an absolute date — see history/format.ts).
+export const TIME_REL = {
+  justNow: "just now",
+  minutes: (n: number) => `${n} min ago`,
+  hours: (n: number) => `${n} h ago`,
+  yesterday: "yesterday",
+  days: (n: number) => `${n} days ago`,
+} as const;
+
 export const ENGINE_HINTS = {
   browseSavePath: "Browse save path",
   browseEngine: "Browse engine",
