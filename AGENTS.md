@@ -284,10 +284,30 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   green. Re-pushing a tag is safe (release is edited in place).
   **The `Release rehearsal` job runs the same download and
   `scripts/ci-release.sh` with `RELEASE_DRY_RUN=1` on every branch push**
-  (verify, `SHA256SUMS`, notes — publishes nothing), so a broken release
-  path shows up on a pull request, not at the tag. Push a tag only with a
-  green rehearsal on that exact commit. (`v0.0.2` is tagged and unreleased:
-  its tag run, 48856471538, predates the fix.)
+  (verify, `SHA256SUMS`, notes, manifest build + validation — publishes
+  nothing), so a broken release path shows up on a pull request, not at the
+  tag. Push a tag only with a green rehearsal on that exact commit.
+  (`v0.0.2` is tagged and unreleased: its tag run, 48856471538, predates the
+  fix.)
+- **The manifest and its order.** After the publish, `ci-release.sh` runs:
+  optional mirror upload → manifest build (`scripts/release-manifest.mjs`,
+  schema 1; bytes/sha256/URLs read from the artifacts and the notes' front
+  matter, never typed) → publish to the `releases` branch (`latest.json`,
+  `releases.json`, `releases/<tag>/release.json`, throwaway-index force push)
+  → `latest.json` attached to the release → optional CDN purge → optional
+  `repository_dispatch` to `auxfix/winch-site`. The mirror MUST run before
+  the manifest build: a mirror link enters the manifest only when its public
+  URL answered. The merge is idempotent by tag (it replaces only its own
+  entry, and reads the previous `latest.json` from the `releases` branch).
+  Every optional step needs its secrets mapped into the job `env` (`secrets`
+  is not available in `if:`) and skips with ONE log line when absent;
+  `scripts/test-mirror.sh` stub-verifies both mirror scripts in the
+  `frontend` job (never create cloud resources; say "stub-verified").
+- **The commit log comes from `gh release list`, not `git tag`.** A tag can
+  exist without a release (`v0.0.2` was superseded); diffing the notes
+  against such a tag empties them. The notes may carry YAML-ish front matter
+  (between `---` lines: `title`, `highlights`, `requirements`, `screenshots`)
+  for the manifest — the script strips it, GitHub never sees it.
 - Code signing is opt-in by secrets: `APPLE_CERTIFICATE`/`APPLE_CERTIFICATE_PASSWORD`/
   `APPLE_SIGNING_IDENTITY` (+ `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID` to
   notarize) and `WINDOWS_CERTIFICATE`/`WINDOWS_CERTIFICATE_PASSWORD`. Without

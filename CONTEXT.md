@@ -1497,3 +1497,52 @@ is this entry; the UI half appends below when it lands.
     mask-argv test went with their features); clippy `-D warnings`
     green. **CI:** linked in the pull request (no push from this
     iteration, per the ground rules).
+
+### PR 11 — release job: manifest, mirror, notification (C-5…C-7, S3-1…S3-6)
+
+Branch `ci/release`. Details in `docs/context/14_release_job.context.md`;
+the CI run on this head is linked in the pull request.
+
+- **The manifest (R-5, R-6).** `scripts/release-manifest.mjs` (plain
+  node 22, no dependencies) builds the schema-1 document from the verified
+  artifacts (`bytes`/`sha256` read from the files and cross-checked against
+  `SHA256SUMS`), the release metadata and the new YAML-ish front matter of
+  the notes (`title`, `highlights`, `requirements`, `screenshots` between
+  `---` lines — stripped before the notes reach GitHub). It merges
+  idempotently by tag with the previous `latest.json` from the `releases`
+  branch, writes `latest.json` (all releases, newest first) and
+  `releases.json` (last 20) + the per-release fragment
+  `releases/<tag>/release.json`, and validates with the same rules the
+  landing's `src/lib/releases.ts` enforces. The universal DMG is recorded as
+  `x86_64` with an `archNote` ("universal binary: x86_64 + arm64") — the
+  landing schema tolerates the extra key.
+- **The previous-release trap.** The commit log used to diff against the
+  newest *tag*; `v0.0.2` is a tag without a release, so v0.1.0's notes would
+  have been almost empty. The previous release is now derived from
+  `gh release list` (newest published release by version), not `git tag`.
+- **The pipeline order** in `ci-release.sh` after the publish: mirror upload
+  (optional, artifacts, immutable) → manifest build with the checked mirror
+  links → publish to the `releases` branch (throwaway-index force push, the
+  ci-report technique) → `latest.json` attached to the release (C-11) →
+  mirror of the manifests → CDN purge (optional) → `repository_dispatch` to
+  `auxfix/winch-site` (optional). The rehearsal exercises the manifest path
+  (build + validate, publishes nothing) on every branch push.
+- **Mirror, stub-verified.** `scripts/mirror-upload.sh` (AWS CLI, generic
+  S3 endpoint; `name<TAB>url<TAB>ok` table; a link enters the manifest only
+  when its public URL answered) and `scripts/mirror-purge.sh` (Selectel
+  cache/tasks shape as on the landing; the auth header could not be
+  re-confirmed from the provider docs — generic, overridable via
+  `authHeader`). `scripts/test-mirror.sh` runs both against stub
+  `aws`/`curl` binaries in the frontend job; no cloud resources exist.
+- **What went wrong:** the stub `curl` in `test-mirror.sh` initially picked
+  the wrong "URL" (`-w '%{http_code}'`'s format string looks like a bare
+  argument) — the stub now skips option values when scanning; the `check`
+  helper's command substitutions needed `[ ... ]` wrapping (bare
+  `$(…) -eq 5` evaluates to a command named "5").
+- **Tests:** vitest 70 → **86** (+16 manifest tests: front matter, real
+  fixture bytes/sha256, merge idempotence, truncation, validation, mirrors
+  only for ok rows); 15 test-mirror checks; `bash -n` on all touched
+  scripts; the release script dry run + publish + edit-in-place exercised
+  against a stub `gh` in a scratch repo (previous release v0.0.1, not the
+  childless v0.0.2). The real mirror and dispatch run only when the owner
+  adds the secrets — stub-verified, not proven against Selectel.

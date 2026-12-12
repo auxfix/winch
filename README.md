@@ -147,7 +147,13 @@ then publishes a GitHub Release from their artifacts
 2. each artifact is verified (present, non-empty, expected type) and gets a
    `SHA256SUMS` file;
 3. the release notes come from `.github/release-notes/vX.Y.Z.md`, with the
-   pipeline links and the auto-generated commit log appended.
+   pipeline links and the auto-generated commit log appended — the commit log
+   is generated against the previous **published release** (`gh release
+   list`), never against the previous tag (a tag can exist without a
+   release, and diffing against it would empty the notes);
+4. the artifacts are optionally copied to the S3 mirror, then the release
+   manifest is built, published to the `releases` branch and attached to the
+   release as `latest.json`.
 
 To cut a release:
 
@@ -161,6 +167,49 @@ git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z
 
 Re-pushing a tag is safe: an existing release gets its notes and assets
 refreshed instead of failing.
+
+### The release manifest and the `releases` branch
+
+Every publish also writes a versioned (schema 1) manifest that the
+[landing](https://github.com/auxfix/winch-site) reads at build time:
+
+- <https://raw.githubusercontent.com/auxfix/winch/releases/latest.json> —
+  all releases, newest first;
+- <https://raw.githubusercontent.com/auxfix/winch/releases.json> — the last
+  20 releases, same document shape.
+
+`scripts/release-manifest.mjs` builds it from the verified artifacts (name,
+bytes and sha256 are read from the files / `SHA256SUMS`, never typed), the
+published release metadata and the front matter of the notes: a YAML-ish
+block between `---` lines at the top of `.github/release-notes/vX.Y.Z.md`
+carrying `title`, `highlights` (list), `requirements` (`windows` / `macos` /
+`linux`) and `screenshots` (list of `asset` + `alt`). GitHub never sees the
+block — the release script strips it before publishing the notes. Merges are
+idempotent: a re-run replaces only its own tag's entry. The rehearsal job
+builds and validates the manifest from the real artifacts of every branch
+push, long before the tag exists.
+
+### The optional download mirror (any S3-compatible storage, e.g. Selectel)
+
+Five lines to switch it on:
+
+1. Create a public S3-compatible bucket (Selectel: Object Storage,
+   optionally in front of their CDN).
+2. Add repository secrets `MIRROR_S3_ENDPOINT` (e.g.
+   `https://s3.ru-1.storage.selcloud.ru`), `MIRROR_S3_BUCKET`,
+   `MIRROR_S3_ACCESS_KEY_ID`, `MIRROR_S3_SECRET_ACCESS_KEY` (Selectel:
+   Object Storage → credentials) and `MIRROR_PUBLIC_BASE_URL` (the public
+   bucket/CDN URL used for the answer checks).
+3. Optional CDN cache purge: `MIRROR_CDN_AUTH_JSON` with
+   `{"token":"<project IAM token>","endpoint":"https://api.selectel.ru","domain":"<cdn-domain>"}`.
+4. Optional immediate landing update: `LANDING_DISPATCH_TOKEN` (a token for
+   `auxfix/winch-site` allowed to send `repository_dispatch`); without it the
+   landing's hourly schedule picks the release up anyway.
+5. Cut a release. Every optional step skips with one log line when its
+   secrets are absent; a mirror link enters the manifest only after its
+   public URL answered. The mirror logic is **stub-verified**
+   (`scripts/test-mirror.sh` in the frontend job) — no cloud account was
+   available to test against.
 
 ### Code signing (optional)
 
