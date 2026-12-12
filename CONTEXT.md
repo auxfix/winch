@@ -1859,6 +1859,13 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   stall: terminal or retry-wait reached"; attempt 2 passed without a code
   change). The bound is 10 s now — it is a bound, not an assertion: a
   passing case still returns as soon as its predicate holds.
-- **Counts.** vitest 145 → 153, cargo 257 → 267 across the three fix
+- **The job's own metadata probe had no cookie fallback.** The first fix
+  covered the preview and the download, not the third call site: the queue's
+  `probe_metadata` still ran without it, so on the fixed build (default
+  cookie source, no Chrome) the download succeeded but the file was named
+  after the URL and no thumbnail was cached. It now goes through the same
+  `metadata::run_with_browser_fallback`. Verified by the live run only —
+  the wiring in `lib.rs` has no unit test of its own.
+- **Counts.** vitest 145 → 153, cargo 257 → 267 across the four fix
   commits on this branch.
 

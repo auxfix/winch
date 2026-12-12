@@ -434,13 +434,26 @@ impl queue::Host for QueueHost {
             proxy: proxy_addr,
             impersonate,
         };
-        match metadata::run(
-            &engine_path,
-            &metadata::metadata_args(&config, url),
-            request_id,
-            metadata::METADATA_TIMEOUT,
-            path_env_with(engine_dir.as_deref()),
-        ) {
+        // A-4: the same fallback as the preview (below in fetch_metadata).
+        // Without it a default cookie source on a machine without the
+        // browser left every job without metadata — URL-named files, no
+        // title, no cached thumbnail (found by the live run).
+        let env_path = path_env_with(engine_dir.as_deref());
+        let request = request_id.to_string();
+        let (outcome, _) = metadata::run_with_browser_fallback(
+            &config,
+            url,
+            &mut |args| {
+                metadata::run(
+                    &engine_path,
+                    args,
+                    &request,
+                    metadata::METADATA_TIMEOUT,
+                    env_path.clone(),
+                )
+            },
+        );
+        match outcome {
             RunOutcome::Json(stdout) => metadata::parse_metadata(platform, &stdout).map(|m| queue::Meta {
                 title: Some(m.title).filter(|t| !t.is_empty()),
                 channel: m.channel.clone(),
