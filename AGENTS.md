@@ -204,6 +204,18 @@ fix.
   ride the `download-event` channel keyed by job id. **A new engine
   outcome gets a queue test: add a scripted `Step` case in
   `queue/tests.rs` — never the real engine.**
+- `src/components/HistoryTab.tsx` + `src/components/history/` — the
+  history tab (PR 9, H-4…H-11): memoized `HistoryRow` (keyed by entry id,
+  stable `actions` object — one change re-renders one row),
+  `Thumb` (cached thumbnails load only through `load_cached_thumbnail`,
+  never a remote fetch — rule 17), `types.ts` (the entry mirror, legacy
+  defaults, re-download options), `format.ts`. The tab refetches on the
+  `active` prop (rule 3); `check_history_files` runs for the current
+  page's ids only; deletion is trash-first with a second, file-naming
+  permanent confirmation (`ConfirmDialog`'s optional `altLabel`/`onAlt`);
+  removals are records-only and every one asks first. A new row field
+  derives its default in `types.ts`, a new delete sentence joins
+  `HISTORY_DELETE_ERRORS`, all prose lives in `src/strings.ts`.
 - `src-tauri/src/thumbnail.rs` — the ONE allowlisted remote-image door
   (V-2): host allowlist → https fetch → `data:` URL for `fetch_thumbnail`.
 - `src-tauri/src/async_gate.rs` — the U-7 test: no sync Tauri command does

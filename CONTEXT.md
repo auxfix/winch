@@ -1614,6 +1614,62 @@ half is this entry; the UI half appends below when it lands. Full account:
   `-D warnings` green. Not pushed at the time of writing — the UI half
   lands on this same branch and its run is the CI evidence for both.
 
+- **UI half (same branch, two commits on top of `d1c0761`).** The tab is
+  `src/components/HistoryTab.tsx` over a new `src/components/history/`
+  (`HistoryRow` — the memoized row, `Thumb` — the cached-thumbnail
+  loader, `types.ts` — the camelCase entry mirror plus `statusOf` /
+  `whenOf` / `downloadOptionsFor` / `fileNameOf`, `format.ts` —
+  relative/absolute time and duration). All prose lives in
+  `src/strings.ts` (`HISTORY`, `HISTORY_CONFIRM`, `HISTORY_DELETE_
+  ERRORS`, `TIME_REL`; S-5's lint gate enforces it). The tab stays
+  mounted and refetches `get_history` on the `active` prop (rule 3).
+  - Rows (H-4): cached thumbnail through the new `load_cached_thumbnail`
+    command (session-cached in JS; a missing, refused or broken one
+    leaves a neutral placeholder — never a remote fetch, rule 17),
+    platform badge, channel, preset/quality/container line, size,
+    duration, relative time ("12 min ago") or an absolute date after a
+    week, status dot; failed rows show the stored classifier sentence
+    with the engine output behind the Technical details expander.
+    0.0.x-shaped entries (no new fields) render with defaults (H-10).
+  - Search / filters / sort (H-5): title/channel/link search as you
+    type; platform, status and audio/video filters, combinable;
+    newest (default) / oldest / largest / title sorts; every active
+    filter is a removable chip; "Nothing matches" empty state.
+  - Missing files (H-6): ONE `check_history_files` call with the current
+    page's ids only, re-issued when the page composition changes
+    (activation, refetch after actions, Show more). A row whose file is
+    gone is dimmed, marked "File missing", loses Open and gains
+    Re-download; Remove stays in its menu.
+  - Actions (H-7): Open (L-1: `noHandler` says so on the row, Show in
+    folder stays offered — the queue's outcome shape), Show in folder,
+    Copy link (the clipboard plugin's `write_text`, capability already
+    granted — no new backend command), Copy file path, Download again /
+    Re-download through `add_to_queue` with the entry's own settings
+    (stored preset label mapped back to its id; quality "1080p" → the
+    resolution cap; legacy audio/video mode falls back like the queue).
+  - Delete safety (H-8): "Delete file and remove" opens the confirmation
+    with Move to trash as the primary (safe) choice and Delete
+    permanently behind a SECOND dialog that names the file — only that
+    passes `confirmed: true`; `ConfirmDialog` grew an optional second
+    choice (`altLabel`/`onAlt`) for exactly this. Typed backend errors
+    render as sentences; `noTrash` says nothing was deleted,
+    `fileMissing` marks the row and points at Remove.
+  - Bulk (H-9): per-row checkboxes, select-all on the page, Remove
+    selected, Remove all failed, Clear history — each behind one
+    confirmation whose text says the files stay on disk.
+  - Pagination (H-11): 50 per page with Show more; rows are memoized and
+    keyed by entry id, so a check or selection change re-renders only
+    its rows and 1,000 entries stay smooth.
+- **UI tests:** vitest 123 → **145** (22 new): rows from the new shape
+  and from 0.0.x defaults, search narrows / nothing matches, filter chip
+  appears and removes, size sort order, Show more of 120 / none when
+  everything is visible, `load_cached_thumbnail` only for rows with a
+  cached copy, activation checks exactly the page's ids, re-download
+  options mapping, noHandler sentence, trash call shape, the permanent
+  two-step (no command before the second dialog, then `confirmed: true`),
+  `confirmationRequired` never deletes silently, `noTrash`/`fileMissing`
+  sentences, remove-selected ids, clear asks first.
+
 ### PR 11 — release job: manifest, mirror, notification (C-5…C-7, S3-1…S3-6)
 
 Branch `ci/release`. Details in `docs/context/14_release_job.context.md`;

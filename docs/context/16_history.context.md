@@ -1,11 +1,11 @@
-# 16 — The history store: capacity, cached thumbnails, safe deletion (PR 9, Rust half, `feat/history`)
+# 16 — The history store: capacity, cached thumbnails, safe deletion (PR 9, Rust + UI halves, `feat/history`)
 
 | | |
 | --- | --- |
-| Assignment | §6.9 H-1…H-3, H-6…H-10, H-12 (the Rust parts; the UI half — H-4, H-5, H-7 actions, H-11 pagination — appends here when it lands), §6.11 L-1…L-5 exist already, §12, §13.1 |
+| Assignment | §6.9 H-1…H-12 (Rust half + UI half, both below), §6.11 L-1…L-5 (the file actions the UI calls), §12, §13.1 |
 | Branch | `feat/history`, created from `feat/download-ui` @ `7b40756`, one commit (this half) |
 | Result | `src-tauri/src/history.rs` rewritten (entry model, 1,000-entry cap with eviction, thumbnail cache, records-only remove/clear, batched file check, `TrashBridge` + typed deletion errors); `src-tauri/src/thumbnail.rs` gained `fetch_bytes` (`fetch` is a thin data:-URL wrapper over it — same https + allowlist + size-cap checks); `src-tauri/src/queue/{mod,tests}.rs` carry channel/duration/thumbnail from the metadata pass to the entry; `src-tauri/src/lib.rs` wires the cache dir, spawns the fire-and-forget cache and registers four new async commands; `Cargo.toml` adds `trash = "5"` |
-| Gates | cargo 243 → **253**, clippy `-D warnings` green, frontend untouched (vitest 123, `npm run build`, `check-brand.sh` re-run at the end). CI evidence: not pushed at the time of writing — the UI half lands on this same branch and its run is the evidence for both halves |
+| Gates | Rust half: cargo 243 → **253**, clippy `-D warnings` green. UI half: cargo 253 → **257** (the thumbnail reader), vitest 123 → **145**, `npm run build` green; `check-brand.sh` re-run over the whole branch. CI evidence: not pushed at the time of writing — the branch's own run is the evidence for both halves |
 
 ## Request
 
@@ -126,3 +126,138 @@ link). No UI — that is the next step on this branch.
 - Eviction and the cache assume `HistoryStore::with_thumbs_dir` is wired
   in lib.rs setup; a store without it simply never deletes or reports
   thumbnails.
+
+## The UI half (second half of the branch)
+
+### Request
+
+The UI half of PR 9: build the history tab on top of the store — H-4 rows
+(thumbnail, badge, quality line, size, time, status, error sentence), H-5
+search/filters/sorts with removable chips, H-6 missing-file marks, H-7 the
+action set, H-8 the trash-first delete flow with the second permanent
+confirmation, H-9 the bulk removals, H-11 the 50-per-page list — plus the
+one backend command the CSP forces: the webview can load neither local
+files nor remote hosts, so even the locally cached thumbnail needs a
+`data:` URL delivered by a command (`load_cached_thumbnail`).
+
+### What was built (UI half)
+
+- `src/components/HistoryTab.tsx` — the tab: fetch on the `active` prop
+  (rule 3), search/filter/sort state, the 50-per-page slice, the
+  `check_history_files` effect (page ids only), selection, the pending
+  confirmation state and the notice line.
+- `src/components/history/HistoryRow.tsx` — the memoized row (Q-13
+  pattern: keyed by entry id, stable `actions` object built from
+  `useCallback`s, so one check/selection change re-renders only its
+  rows). Carries the checkbox, status dot, `icon-<mode>` testid kept from
+  the old tab, the failure sentence and the engine-output expander, and
+  the actions column (Open, the ⋯ menu with Show in folder, Copy link,
+  Copy file path, Download again/Re-download, Remove from history,
+  Delete file and remove). Missing rows lose Open and gain Re-download.
+- `src/components/history/Thumb.tsx` — the cached-copy loader: one
+  `load_cached_thumbnail` invoke per entry per session (a module-level
+  Map), placeholder on any miss; `thumbPath`'s presence is the only
+  trigger, so old rows never fetch remotely (rule 17).
+- `src/components/history/types.ts` — the camelCase `HistoryEntry`
+  mirror (every new field optional for 0.0.x entries), `statusOf` /
+  `whenOf` (status and time derived from `ok`/`ts` on legacy entries),
+  `downloadOptionsFor` (stored preset label → preset id, quality
+  "1080p" → resolution cap, legacy audio/video fallback) and
+  `fileNameOf` (the name the second delete dialog shows).
+- `src/components/history/format.ts` — relative time ("12 min ago",
+  yesterday, then `Intl` absolute) and `mm:ss`/`h:mm:ss` durations.
+- `src/components/ConfirmDialog.tsx` — one optional second choice
+  (`altLabel`/`onAlt`) rendered between confirm and cancel; the delete
+  dialog uses it for "Delete permanently…" (this is the only shared
+  component change; existing call sites are untouched).
+- `load_cached_thumbnail` (Rust): `history::load_thumb_data_url` reads
+  `thumbnails/<id>` — the path resolved ONLY from the id via the same
+  `thumb_path` sanitizer (separator/`..`/NUL ids refused), capped at the
+  fetch cap (`thumbnail::MAX_BYTES`), no network; `thumbnail.rs` grew
+  `image_mime` (magic-byte sniff — the cache stores raw bytes with no
+  extension) and `data_url`; the command wraps the read in
+  `spawn_blocking`.
+- Strings: `HISTORY`, `HISTORY_CONFIRM`, `HISTORY_DELETE_ERRORS`,
+  `TIME_REL` in `src/strings.ts` (S-5); CSS additions under the history
+  block of `src/App.css` (toolbar, chips, richer rows, bulk bar,
+  notice — no animations, rule 5).
+
+### Why built that way
+
+- The delete flow mirrors H-8's two-step: the first dialog's primary
+  button is the SAFE choice (Move to trash); "Delete permanently…" only
+  switches to a second dialog that names the file, and that dialog's
+  confirm is the only path that passes `confirmed: true` — the backend
+  refuses anything else with `confirmationRequired`, which the UI turns
+  into a sentence (never a silent delete).
+- Bulk texts ("Only the records go — the files stay on disk") say what
+  the backend guarantees (H-9): removals are records-only by design.
+- The file check rides the page composition (a `pageKey` effect) rather
+  than a per-action call: activation, refetches after removals/deletes
+  and Show more all change it, so every visible row is re-checked with
+  exactly one batched request — and never rows that are not on screen.
+- Copy link goes through the clipboard plugin's `write_text` invoke
+  directly (the capability `clipboard-manager:allow-write-text` is
+  already granted; the JS package is not a dependency) — no new backend
+  command, no `navigator.clipboard` uncertainty.
+- `downloadOptionsFor` re-uses the queue's `add_to_queue` shape: the
+  stored preset label maps back through `PRESET_OPTIONS` (F-8 stored it
+  verbatim for exactly this), and only video presets carry the
+  resolution cap derived from the recorded quality.
+
+### What went wrong / how it was found (UI half)
+
+- The first render failed an existing test ("failure row keeps URL
+  context"): my fallback error sentence for 0.0.x failed rows duplicated
+  the URL (title and sentence both showed `https://youtu.be/b`), and
+  `getByText` saw two elements. Fixed by rendering the sentence only
+  when `errorMessage` exists — legacy rows keep the URL in the title
+  alone, like the old tab.
+- `Thumb`'s session cache happily cached `[]` — the mock answered a
+  non-string for a missing handler — because `if (data)` is truthy for
+  arrays. Now only non-empty strings enter the cache; found because the
+  thumbnail test's `load_cached_thumbnail` assert failed after an
+  earlier test had "cached" the same id.
+- The byte-size assertion said "41 MB" while `formatBytes` is 1024-based
+  (41,000,000 bytes = 39.1 MB); the test now uses 41,943,040 bytes.
+- The default sort is by date and the test entries carry different
+  `ts` values, so selecting rows by page index picked different ids than
+  the assertions assumed (a `toHaveBeenCalledWith` diff showed
+  `job-2/job-3`). Tests now select rows by content.
+- "Clear history" broke once because the bulk button and the dialog
+  confirm share the label; dialog clicks are scoped to
+  `screen.getByRole("alertdialog")`.
+
+### Evidence (UI half)
+
+- vitest: 123 → **145** passed, 0 failed (22 new tests listed in the
+  Gates row; `tests/history-tab.test.tsx` grew from 4 to 26).
+- cargo test: history module 15 → **19** (`load_thumb_data_url`: real
+  PNG → `data:image/png;base64,…`, unknown id → `not_cached`,
+  `../x` / `a/b` / `a\b` → `bad_thumbnail_id`, oversized → `too_large`).
+- `npm run build` (tsc + vite) green.
+- Not pushed at the time of writing; no CI links are cited for this
+  half yet — the branch's own run will be the evidence for both halves
+  (the main agent adds screenshots after this work).
+
+### How to work with this (UI half)
+
+- A new row field renders through `HistoryRow`; derive defaults in
+  `types.ts` (`statusOf`/`whenOf`), never inside the JSX.
+- A new filter or sort is a state key + a `filtered` clause + a chip
+  entry + its test; the chips are the only filter UI.
+- A new delete outcome: add the key to `HISTORY_DELETE_ERRORS` and, if
+  it changes a row's state, handle it in `doDelete`'s catch.
+- The session thumbnail cache is per-webview-session; a refreshed cache
+  file shows up on the next app start (acceptable for a history tab).
+
+### What is left open
+
+- No virtualized list: 1,000 memoized rows across 20 pages are fine, but
+  if the cap grows, a windowing pass is the first thing to add.
+- The relative-time strings are English-only by design (the app is);
+  `Intl.DateTimeFormat` handles the absolute ones locale-aware.
+- `Copy link` reports nothing on failure (the plugin invoke is caught);
+  if that ever matters, a copied-state chip is the cheap fix.
+- The engine-output expander shows the stored 2,000-char tail; no
+  "copy engine log" action yet.

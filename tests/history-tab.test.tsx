@@ -71,6 +71,28 @@ function byCommand(handlers: Record<string, unknown>): unknown {
     Promise.resolve(handlers[cmd] ?? []);
 }
 
+function many(n: number) {
+  return Array.from({ length: n }, (_, i) => ({
+    ...NEW_COMPLETED,
+    id: `job-${i}`,
+    title: `Video ${i}`,
+    thumbPath: null,
+  }));
+}
+
+const WITH_FILE = {
+  ...NEW_COMPLETED,
+  id: "job-1",
+  filePath: "/videos/A day in the mountains.mp4",
+};
+
+// Open a row's ⋯ menu and pick one of its items.
+async function menuPick(rowText: string, item: string) {
+  const row = screen.getByText(rowText).closest("li") as HTMLElement;
+  fireEvent.click(within(row).getByLabelText("More actions"));
+  fireEvent.click(await screen.findByText(item));
+}
+
 describe("History tab", () => {
   beforeEach(() => {
     invokeMock.mockReset().mockResolvedValue([]);
@@ -292,5 +314,276 @@ describe("History thumbnails (H-2, rule 17)", () => {
     );
     expect(screen.getAllByTestId("thumb-fallback")).toHaveLength(2);
     expect(screen.queryByTestId("history-thumb")).not.toBeInTheDocument();
+  });
+});
+
+describe("Missing-file check (H-6)", () => {
+  beforeEach(() => {
+    invokeMock.mockReset().mockResolvedValue([]);
+  });
+
+  it("marks a row whose file is gone and offers Remove, not Open", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_history") return Promise.resolve([WITH_FILE]);
+      if (cmd === "check_history_files")
+        return Promise.resolve([{ id: "job-1", exists: false }]);
+      return Promise.resolve([]);
+    });
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    const row = screen.getByText("A day in the mountains").closest("li") as HTMLElement;
+    expect(within(row).getByTestId("file-missing")).toBeInTheDocument();
+    expect(within(row).queryByTestId("row-open")).not.toBeInTheDocument();
+    expect(within(row).getByTestId("row-redownload")).toBeInTheDocument();
+    expect(row.className).toContain("is-missing");
+    // the removal way out stays reachable in the menu
+    fireEvent.click(within(row).getByLabelText("More actions"));
+    expect(screen.getByText("Remove from history")).toBeInTheDocument();
+  });
+
+  it("checks the current page's ids only on activation", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_history") return Promise.resolve(many(120));
+      return Promise.resolve([]);
+    });
+    const { rerender } = render(<HistoryTab active={false} />);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "check_history_files",
+      expect.anything(),
+    );
+    rerender(<HistoryTab active />);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("get_history"),
+    );
+    const expectedIds = Array.from({ length: 50 }, (_, i) => `job-${i}`);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("check_history_files", {
+        ids: expectedIds,
+      }),
+    );
+  });
+});
+
+describe("File actions (H-7, L-1)", () => {
+  beforeEach(() => {
+    invokeMock.mockReset().mockResolvedValue([]);
+  });
+
+  it("re-downloads a failed entry through add_to_queue with its settings", async () => {
+    const failed = {
+      ...NEW_FAILED,
+      id: "job-2",
+      quality: "720p",
+      preset: "Video · Best quality",
+    };
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_history") return Promise.resolve([failed]);
+      return Promise.resolve([]);
+    });
+    render(<HistoryTab />);
+    await screen.findByText("River crossing");
+    fireEvent.click(screen.getByTestId("row-redownload"));
+    expect(invokeMock).toHaveBeenCalledWith("add_to_queue", {
+      url: "https://youtu.be/watch?v=2",
+      options: { preset: "video-best", resolution: 720 },
+    });
+  });
+
+  it("says so when no app is registered to open the file", async () => {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_history") return Promise.resolve([WITH_FILE]);
+      if (cmd === "open_file") return Promise.resolve("noHandler");
+      return Promise.resolve([]);
+    });
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    fireEvent.click(screen.getByTestId("row-open"));
+    expect(await screen.findByTestId("no-handler")).toBeInTheDocument();
+    // Show in folder stays offered, as the queue does
+    const row = screen.getByText("A day in the mountains").closest("li") as HTMLElement;
+    fireEvent.click(within(row).getByLabelText("More actions"));
+    expect(screen.getByText("Show in folder")).toBeInTheDocument();
+  });
+});
+
+describe("Delete safety (H-8)", () => {
+  let deleteArgs: { id: string; mode: string; confirmed: boolean } | null;
+
+  function mockFor(deleteOutcome: () => unknown) {
+    deleteArgs = null;
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "get_history") return Promise.resolve([WITH_FILE]);
+      if (cmd === "check_history_files")
+        return Promise.resolve([{ id: "job-1", exists: true }]);
+      if (cmd === "delete_history_file") {
+        deleteArgs = args as typeof deleteArgs;
+        const out = deleteOutcome();
+        return out instanceof Error || (out && typeof out === "object" && "error" in (out as object))
+          ? Promise.reject(out)
+          : Promise.resolve(out);
+      }
+      return Promise.resolve([]);
+    });
+  }
+
+  beforeEach(() => {
+    invokeMock.mockReset().mockResolvedValue([]);
+    deleteArgs = null;
+  });
+
+  it("Move to trash calls the command with mode trash and no confirmed flag", async () => {
+    mockFor(() => null);
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    await menuPick("A day in the mountains", "Delete file and remove");
+    expect(
+      await screen.findByText("Delete the file and remove this entry from history?"),
+    ).toBeInTheDocument();
+    expect(deleteArgs).toBeNull();
+    fireEvent.click(screen.getByText("Move to trash"));
+    await waitFor(() =>
+      expect(deleteArgs).toEqual({ id: "job-1", mode: "trash", confirmed: false }),
+    );
+  });
+
+  it("permanent deletion waits for the second confirmation, then passes confirmed: true", async () => {
+    mockFor(() => null);
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    await menuPick("A day in the mountains", "Delete file and remove");
+    fireEvent.click(screen.getByText("Delete permanently…"));
+    // the first dialog only switched to the second one — no command ran
+    expect(deleteArgs).toBeNull();
+    expect(await screen.findByText(/Delete “A day in the mountains\.mp4” permanently\?/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Delete permanently"));
+    await waitFor(() =>
+      expect(deleteArgs).toEqual({ id: "job-1", mode: "permanent", confirmed: true }),
+    );
+  });
+
+  it("confirmationRequired from the backend never deletes silently", async () => {
+    mockFor(() => ({ error: "confirmationRequired" }));
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    await menuPick("A day in the mountains", "Delete file and remove");
+    fireEvent.click(screen.getByText("Move to trash"));
+    const notice = await screen.findByTestId("history-notice");
+    expect(notice).toHaveTextContent("The permanent deletion needs its second confirmation.");
+    expect(deleteArgs).toEqual({ id: "job-1", mode: "trash", confirmed: false });
+    // no retry happened on its own
+    expect(
+      invokeMock.mock.calls.filter(([c]) => c === "delete_history_file"),
+    ).toHaveLength(1);
+  });
+
+  it("noTrash is shown as a sentence and nothing was deleted", async () => {
+    mockFor(() => ({ error: "noTrash", path: "/videos/A day.mp4" }));
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    await menuPick("A day in the mountains", "Delete file and remove");
+    fireEvent.click(screen.getByText("Move to trash"));
+    expect(await screen.findByTestId("history-notice")).toHaveTextContent(
+      "This system has no trash. Nothing was deleted — use “Delete permanently” to remove the file for good.",
+    );
+  });
+
+  it("fileMissing marks the row and offers Remove instead", async () => {
+    let deleted = false;
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_history") return Promise.resolve([WITH_FILE]);
+      if (cmd === "check_history_files")
+        return Promise.resolve([{ id: "job-1", exists: !deleted }]);
+      if (cmd === "delete_history_file") {
+        deleted = true;
+        return Promise.reject({ error: "fileMissing", path: "/videos/A day.mp4" });
+      }
+      return Promise.resolve([]);
+    });
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    await menuPick("A day in the mountains", "Delete file and remove");
+    fireEvent.click(screen.getByText("Move to trash"));
+    expect(await screen.findByTestId("history-notice")).toHaveTextContent(
+      "The file is already gone — remove the record instead.",
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("file-missing")).toBeInTheDocument(),
+    );
+  });
+});
+
+describe("Bulk removal (H-9)", () => {
+  beforeEach(() => {
+    invokeMock.mockReset().mockResolvedValue([]);
+  });
+
+  function mockThree() {
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_history")
+        return Promise.resolve([
+          WITH_FILE,
+          { ...NEW_FAILED, id: "job-2", title: "River crossing" },
+          { ...NEW_COMPLETED, id: "job-3", title: "Third video", thumbPath: null },
+        ]);
+      return Promise.resolve([]);
+    });
+  }
+
+  it("Remove selected asks first and sends exactly the checked ids", async () => {
+    mockThree();
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    // pick rows by content, not page position (the default sort is by date)
+    const rowA = screen.getByText("A day in the mountains").closest("li") as HTMLElement;
+    const rowC = screen.getByText("Third video").closest("li") as HTMLElement;
+    fireEvent.click(within(rowA).getByTestId("row-select"));
+    fireEvent.click(within(rowC).getByTestId("row-select"));
+    expect(screen.getByTestId("selected-count")).toHaveTextContent("2 selected");
+    fireEvent.click(screen.getByTestId("remove-selected"));
+    const dlg = await screen.findByRole("alertdialog");
+    expect(dlg).toHaveTextContent(
+      "Remove 2 entries from history? Only the records go — the files stay on disk.",
+    );
+    expect(invokeMock).not.toHaveBeenCalledWith(
+      "remove_history_entries",
+      expect.anything(),
+    );
+    fireEvent.click(within(dlg).getByText("Remove"));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("remove_history_entries", {
+        ids: ["job-1", "job-3"],
+      }),
+    );
+  });
+
+  it("Remove all failed sends the failed ids", async () => {
+    mockThree();
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    fireEvent.click(screen.getByTestId("remove-failed"));
+    fireEvent.click(
+      await screen.findByText("Remove failed"),
+    );
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("remove_history_entries", {
+        ids: ["job-2"],
+      }),
+    );
+  });
+
+  it("Clear history asks first and states that files stay on disk", async () => {
+    mockThree();
+    render(<HistoryTab />);
+    await screen.findByText("A day in the mountains");
+    fireEvent.click(screen.getByTestId("clear-history"));
+    expect(
+      await screen.findByText(
+        "Clear the history? All 3 records are removed from the list — the files stay on disk.",
+      ),
+    ).toBeInTheDocument();
+    expect(invokeMock).not.toHaveBeenCalledWith("clear_history");
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByText("Clear history"));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("clear_history"));
   });
 });

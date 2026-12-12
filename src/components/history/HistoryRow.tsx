@@ -1,5 +1,12 @@
-import { memo } from "react";
-import { HISTORY, PLATFORM_NAMES, TECHNICAL_DETAILS, formatBytes } from "../../strings";
+import { memo, useState } from "react";
+import Tooltip from "../Tooltip";
+import {
+  HISTORY,
+  PLATFORM_NAMES,
+  QUEUE,
+  TECHNICAL_DETAILS,
+  formatBytes,
+} from "../../strings";
 import { formatDuration, formatWhen } from "./format";
 import CachedThumb from "./Thumb";
 import { statusOf, type HistoryEntry } from "./types";
@@ -15,7 +22,7 @@ interface Props {
   index: number;
   checked: boolean;
   missing: boolean;
-  actions?: HistoryRowActions;
+  actions: HistoryRowActions;
   flag?: string;
 }
 
@@ -23,8 +30,11 @@ interface Props {
 // one file-check or selection change re-renders exactly the affected rows,
 // so 1,000 entries stay smooth. The failure line is the classifier's plain
 // sentence stored at download time — never the raw engine text (E-1),
-// which sits behind the Technical details expander instead.
-function HistoryRowInner({ entry, index, checked, missing, flag }: Props) {
+// which sits behind the Technical details expander instead. A row whose
+// file is gone (H-6) is dimmed, marked "File missing", loses Open and
+// gets Re-download; its removal is the offered way out (H-8).
+function HistoryRowInner({ entry, index, checked, missing, actions, flag }: Props) {
+  const [menuOpen, setMenuOpen] = useState(false);
   const failed = statusOf(entry) === "failed";
   const mode = entry.mode === "audio" ? "audio" : "video";
   const hasFile = !!entry.filePath;
@@ -33,6 +43,11 @@ function HistoryRowInner({ entry, index, checked, missing, flag }: Props) {
   const meta = [entry.preset, entry.quality, entry.container].filter(Boolean).join(" · ");
   const size = entry.fileSize != null ? formatBytes(entry.fileSize) : "";
   const dur = formatDuration(entry.durationSecs);
+  const close = () => setMenuOpen(false);
+  const menu = (action: string) => {
+    close();
+    actions.menu(entry, action);
+  };
 
   return (
     <li
@@ -41,6 +56,14 @@ function HistoryRowInner({ entry, index, checked, missing, flag }: Props) {
       }`}
       data-testid={`entry-${index}`}
     >
+      <input
+        type="checkbox"
+        className="row-check"
+        data-testid="row-select"
+        aria-label={HISTORY.selectRow(entry.title || entry.url)}
+        checked={checked}
+        onChange={() => actions.toggle(entry.id)}
+      />
       <span className="status-dot" data-testid={failed ? "status-fail" : "status-ok"} />
       <div className="row-thumb" aria-hidden>
         <CachedThumb id={entry.id} cached={!!entry.thumbPath} />
@@ -71,6 +94,9 @@ function HistoryRowInner({ entry, index, checked, missing, flag }: Props) {
         {gone && (
           <div className="row-sub" data-testid="file-missing">
             {HISTORY.fileMissing}
+            <button data-testid="row-redownload" onClick={() => menu("again")}>
+              {HISTORY.redownload}
+            </button>
           </div>
         )}
         {failed && (
@@ -82,6 +108,9 @@ function HistoryRowInner({ entry, index, checked, missing, flag }: Props) {
                 {entry.errorMessage}
               </p>
             )}
+            <button data-testid="row-redownload" onClick={() => menu("again")}>
+              {HISTORY.redownload}
+            </button>
             {entry.engineOutput && (
               <details className="row-log">
                 <summary>{TECHNICAL_DETAILS}</summary>
@@ -92,6 +121,48 @@ function HistoryRowInner({ entry, index, checked, missing, flag }: Props) {
         )}
       </div>
       <span className="when">{formatWhen(entry.finishedAtMs ?? entry.ts)}</span>
+      {/* Q-14: actions on hover and on keyboard focus */}
+      <div className="row-actions">
+        {hasFile && !gone && (
+          <button
+            className="icon-btn"
+            data-testid="row-open"
+            onClick={() => actions.open(entry.id, entry.filePath as string)}
+          >
+            {QUEUE.open}
+          </button>
+        )}
+        <div className="job-menu">
+          <Tooltip label={HISTORY.menu}>
+            <button
+              className="icon-btn"
+              aria-label={HISTORY.menu}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((o) => !o)}
+            >
+              ⋯
+            </button>
+          </Tooltip>
+          {menuOpen && (
+            <div className="menu-items">
+              {hasFile && !gone && (
+                <button onClick={() => menu("show")}>{HISTORY.showInFolder}</button>
+              )}
+              <button onClick={() => menu("copyLink")}>{HISTORY.copyLink}</button>
+              {hasFile && !gone && (
+                <button onClick={() => menu("copyPath")}>{HISTORY.copyPath}</button>
+              )}
+              <button onClick={() => menu("again")}>
+                {failed || gone ? HISTORY.redownload : HISTORY.downloadAgain}
+              </button>
+              <button onClick={() => menu("remove")}>{HISTORY.remove}</button>
+              {hasFile && !gone && (
+                <button onClick={() => menu("deleteFile")}>{HISTORY.deleteFile}</button>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
     </li>
   );
 }
