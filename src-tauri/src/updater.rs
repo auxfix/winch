@@ -1,5 +1,7 @@
 //! "Update engine": fetch the latest **nightly** yt-dlp release for the
 //! running OS into app-data, which `engine::resolve_engine` then prefers.
+//! X-3: with a global proxy configured the fetch goes through it; without
+//! one it connects directly, as before.
 
 use serde::Deserialize;
 
@@ -8,6 +10,18 @@ pub const NIGHTLY_LATEST_URL: &str =
 
 pub fn latest_url() -> &'static str {
     NIGHTLY_LATEST_URL
+}
+
+/// A blocking reqwest client, optionally bound to a proxy address (already
+/// validated by `proxy::validate` at save time). The build keeps
+/// `default-features = false` with the `default-tls` TLS backend; the
+/// `socks` feature covers socks5/socks5h addresses.
+pub fn blocking_client(proxy: Option<&str>) -> Result<reqwest::blocking::Client, String> {
+    let mut builder = reqwest::blocking::Client::builder().user_agent("winch");
+    if let Some(addr) = proxy {
+        builder = builder.proxy(reqwest::Proxy::all(addr).map_err(|e| e.to_string())?);
+    }
+    builder.build().map_err(|e| e.to_string())
 }
 
 /// The release asset for a given target OS.
@@ -48,17 +62,20 @@ pub fn pick_asset(json: &str, os: &str) -> Option<PickedAsset> {
 /// `verify` on it, then atomically rename it onto `dest`. A partial, corrupt,
 /// or wrong download therefore never replaces a working engine — and since
 /// `resolve_engine` prefers app-data over the bundled copy, a bad write there
-/// would poison every subsequent download.
+/// would poison every subsequent download. `proxy` routes the fetch (X-3).
 ///
 /// Network side — no test double here; the pure pieces above are covered.
 pub fn download_to_file(
     url: &str,
     dest: &std::path::Path,
+    proxy: Option<&str>,
     verify: impl FnOnce(&std::path::Path) -> Result<(), String>,
 ) -> Result<(), String> {
     let part = part_path(dest);
     let result = (|| -> Result<(), String> {
-        let resp = reqwest::blocking::get(url)
+        let resp = blocking_client(proxy)?
+            .get(url)
+            .send()
             .map_err(|e| e.to_string())?
             .error_for_status()
             .map_err(|e| e.to_string())?;
@@ -160,5 +177,16 @@ mod tests {
             part_path(std::path::Path::new("/data/yt-dlp.exe")),
             std::path::PathBuf::from("/data/yt-dlp.exe.part")
         );
+    }
+
+    // --- X-3: the proxy reaches the updater's client --------------------------
+
+    #[test]
+    fn client_builds_direct_and_with_a_proxy() {
+        assert!(blocking_client(None).is_ok());
+        assert!(blocking_client(Some("socks5h://127.0.0.1:10808")).is_ok());
+        assert!(blocking_client(Some("http://proxy.example:3128")).is_ok());
+        // an unparseable address is rejected at build time
+        assert!(blocking_client(Some("not a url at all")).is_err());
     }
 }

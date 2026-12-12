@@ -139,19 +139,86 @@ describe("Download tab", () => {
     expect(screen.getByText(/done/i)).toBeInTheDocument();
   });
 
-  it("shows one-line error and full stderr in details on failure", () => {
+  it("shows the classified sentence and raw stderr under Technical details", () => {
     render(<DownloadTab />);
     emit({
       type: "finished",
       ok: false,
       message: "Sign in to confirm you're not a bot",
+      sentence: "YouTube needs you to sign in. Add a cookies.txt file.",
+      errorClass: "auth_required",
+      offerUpdateEngine: false,
       stderrTail: "ERROR: Sign in to confirm...",
     });
     expect(
-      screen.getByText("Sign in to confirm you're not a bot")
+      screen.getByText("YouTube needs you to sign in. Add a cookies.txt file.")
     ).toBeInTheDocument();
-    const details = screen.getByText(/full engine output/i);
+    const details = screen.getByText(/technical details/i);
     fireEvent.click(details);
     expect(screen.getByText("ERROR: Sign in to confirm...")).toBeInTheDocument();
+  });
+
+  it("offers at most one primary action per class and handles it", () => {
+    render(<DownloadTab onOpenSettings={() => {}} />);
+    emit({
+      type: "finished",
+      ok: false,
+      message: "No space left on device",
+      sentence: "The disk is full.",
+      errorClass: "disk_full",
+      stderrTail: "x",
+    });
+    const actions = screen.getAllByTestId("error-action");
+    expect(actions).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Choose another folder" }))
+      .toBeInTheDocument();
+  });
+
+  it("retry is the primary action for network failures", () => {
+    render(<DownloadTab />);
+    emit({
+      type: "finished",
+      ok: false,
+      message: "timed out",
+      sentence: "Network problem. Check your connection, proxy or VPN.",
+      errorClass: "network",
+      stderrTail: "x",
+    });
+    expect(
+      screen.getByRole("button", { name: "Retry" })
+    ).toBeInTheDocument();
+  });
+
+  it("E-3: a stale-engine auth failure also offers Update engine", () => {
+    render(<DownloadTab onOpenSettings={() => {}} />);
+    emit({
+      type: "finished",
+      ok: false,
+      message: "bot check",
+      sentence: "YouTube needs you to sign in. Add a cookies.txt file.",
+      errorClass: "auth_required",
+      offerUpdateEngine: true,
+      stderrTail: "x",
+    });
+    expect(
+      screen.getByRole("button", { name: "Update engine" })
+    ).toBeInTheDocument();
+    expect(screen.getByText(/older than 14 days/i)).toBeInTheDocument();
+  });
+
+  it("E-3: no Update-engine offer when the flag is false", () => {
+    render(<DownloadTab />);
+    emit({
+      type: "finished",
+      ok: false,
+      message: "x",
+      sentence: "s",
+      errorClass: "auth_required",
+      offerUpdateEngine: false,
+      stderrTail: "x",
+    });
+    expect(
+      screen.queryByRole("button", { name: "Update engine" })
+    ).not.toBeInTheDocument();
   });
 });

@@ -60,15 +60,30 @@ function makeBackend(initial: Record<string, unknown>) {
       case "set_settings":
         Object.assign(store, (args as { settings: Record<string, unknown> }).settings);
         return Promise.resolve(undefined);
-      case "set_cookie_file":
-        store.cookie_file = (args as { path: string }).path;
+      case "set_cookie_file": {
+        // mirrors the real command: the pick lands on YouTube AND the
+        // Other-sites default (the A-3 surfaces), plus the legacy field
+        const path = (args as { path: string }).path;
+        store.cookie_file = path;
+        store.auth = {
+          ...((store.auth as Record<string, unknown>) ?? {}),
+          youtube: { mode: "file", path },
+          other: { mode: "file", path },
+        };
         return Promise.resolve(undefined);
+      }
       case "classify_link":
         return Promise.resolve(classify((args as { input: string }).input));
       case "engine_version":
         return Promise.resolve({ version: "2026.10.10.233141", origin: "user" });
       case "migration_status":
         return Promise.resolve({ imported: false, downloads: 0 });
+      case "auth_status":
+        return Promise.resolve([]);
+      case "test_proxy":
+        return Promise.resolve({ ok: true, ms: 240, class: "" });
+      case "open_guide":
+        return Promise.resolve(undefined);
       case "health_check":
         return Promise.resolve({ ok: true, components: [] });
       case "update_engine":
@@ -148,7 +163,10 @@ describe("Winch tabs shell", () => {
     await renderApp();
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
     expect(await screen.findByLabelText("Save path")).toBeInTheDocument();
-    expect(screen.getByLabelText("Cookie source")).toBeInTheDocument();
+    // A-1: one cookie source per platform row
+    expect(screen.getAllByLabelText(/Cookie source — /)).toHaveLength(5);
+    expect(screen.getByLabelText("Cookie source — YouTube")).toBeInTheDocument();
+    expect(screen.getByLabelText("Cookie source — Other site")).toBeInTheDocument();
     expect(screen.getByLabelText("Engine")).toBeInTheDocument();
     expect(screen.getByLabelText("Theme")).toBeInTheDocument();
     for (const section of [
@@ -219,18 +237,19 @@ describe("Winch tabs shell", () => {
     });
   });
 
-  it("cookie source none applies immediately and clears the cookie file", async () => {
+  it("cookie source none applies immediately for the chosen platform", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
-    const select = await screen.findByLabelText("Cookie source");
+    const select = await screen.findByLabelText("Cookie source — YouTube");
     fireEvent.change(select, { target: { value: "none" } });
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith(
         "set_settings",
         expect.objectContaining({
           settings: expect.objectContaining({
-            cookie_mode: "none",
-            cookie_file: null,
+            auth: expect.objectContaining({
+              youtube: expect.objectContaining({ mode: "none" }),
+            }),
           }),
         })
       );
@@ -247,8 +266,9 @@ describe("Winch tabs shell", () => {
       type: "finished",
       ok: false,
       message: "db locked",
+      errorClass: "auth_required",
+      sentence: "YouTube needs you to sign in. Add a cookies.txt file.",
       stderrTail: "ERROR: could not copy chrome cookie database",
-      cookieIssue: true,
     });
     openMock.mockResolvedValue("/home/me/cookies.txt");
     fireEvent.click(screen.getByRole("button", { name: /pick cookies.txt/i }));
@@ -260,7 +280,7 @@ describe("Winch tabs shell", () => {
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
     // fresh fetch must show the picked cookie, not the mount-time null
     await waitFor(async () => {
-      expect(await screen.findByLabelText("Cookies file")).toHaveValue(
+      expect(await screen.findByLabelText("Cookies file — YouTube")).toHaveValue(
         "/home/me/cookies.txt"
       );
     });
@@ -277,7 +297,7 @@ describe("Winch tabs shell", () => {
         expect.objectContaining({
           settings: expect.objectContaining({
             save_path: "/home/me/Videos",
-            cookie_mode: "chrome",
+            cookie_mode: "browser",
             theme: "system",
           }),
         })
@@ -341,22 +361,34 @@ describe("Winch tabs shell", () => {
     });
   });
 
-  it("cookies file browse persists immediately via set_cookie_file", async () => {
+  it("cookies file browse persists the platform source immediately", async () => {
     openMock.mockResolvedValue("/home/me/cookies.txt");
     await renderApp();
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
-    fireEvent.change(await screen.findByLabelText("Cookie source"), {
+    fireEvent.change(await screen.findByLabelText("Cookie source — YouTube"), {
       target: { value: "file" },
     });
-    fireEvent.click(await screen.findByRole("button", { name: /browse cookies/i }));
-    await waitFor(() => {
-      expect(invokeMock).toHaveBeenCalledWith("set_cookie_file", {
-        path: "/home/me/cookies.txt",
-      });
-    });
-    expect(await screen.findByLabelText("Cookies file")).toHaveValue(
-      "/home/me/cookies.txt"
+    fireEvent.click(
+      await screen.findByRole("button", { name: /browse cookies — youtube/i })
     );
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            auth: expect.objectContaining({
+              youtube: expect.objectContaining({
+                mode: "file",
+                path: "/home/me/cookies.txt",
+              }),
+            }),
+          }),
+        })
+      );
+    });
+    expect(
+      await screen.findByLabelText("Cookies file — YouTube")
+    ).toHaveValue("/home/me/cookies.txt");
   });
 
   it("update engine shows fresh version after update", async () => {

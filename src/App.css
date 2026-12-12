@@ -851,3 +851,62 @@ pre::-webkit-scrollbar {
   gap: 10px;
   min-height: 1.4em;
 }
+
+/* ── PR 4: authorization rows + network section ─────────── */
+
+.auth-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: var(--surface-2);
+}
+
+.auth-row + .auth-row {
+  margin-top: 8px;
+}
+
+.auth-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.auth-platform {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.auth-chip {
+  font-size: 0.8rem;
+  color: var(--text-dim);
+  background: var(--surface-3, var(--surface-2));
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 10px;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent, var(--text));
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.warn-line {
+  color: var(--text);
+}
+
+.stale-engine-offer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}

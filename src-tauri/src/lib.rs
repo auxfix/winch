@@ -2,21 +2,26 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use auth::ResolvedAuth;
 use downloader::{
-    build_args, classify_is_cookie_issue, parse_error_line, parse_final_file, parse_progress_line,
-    run_engine_tracked, should_retry_without_cookies, DownloadMode, EngineConfig,
+    build_args, parse_error_line, parse_final_file, parse_progress_line, run_engine_tracked,
+    should_retry_without_cookies, DownloadMode, EngineConfig,
 };
 use history::{HistoryEntry, HistoryStore};
+use platform::Platform;
 use serde::Serialize;
 use settings::{Settings, SettingsStore};
 use tauri::{AppHandle, Emitter, Manager, State};
 
+mod auth;
 mod downloader;
 mod engine;
+mod errors;
 mod health;
 mod history;
 mod migrate;
 mod platform;
+mod proxy;
 mod settings;
 mod updater;
 
@@ -51,9 +56,15 @@ enum DownloadEvent {
     },
     Finished {
         ok: bool,
+        /// The parsed engine error line (kept for the history title fallback).
         message: String,
+        /// E-1: the classifier's plain sentence — what the failure UI shows.
+        sentence: String,
+        /// E-1/E-4: the error class (`errors::ErrorClass::as_str`).
+        error_class: String,
+        /// E-3: the engine build is stale enough that updating may fix it.
+        offer_update_engine: bool,
         stderr_tail: String,
-        cookie_issue: bool,
     },
     /// Non-progress engine narrative (warnings, retries) for the live log.
     Log {
@@ -62,6 +73,12 @@ enum DownloadEvent {
 }
 
 const EVENT: &str = "download-event";
+
+/// The landing site (A-10): brand.json is the source of truth; this const
+/// mirrors its `website` value. `open_guide` only ever appends the cookies
+/// guide path + the profile's anchor, and the opener capability in
+/// `capabilities/default.json` scopes the plugin to https URLs on this host.
+const WEBSITE: &str = "https://auxfix.github.io/winch-site/";
 
 /// Default value for a WebKitGTK env knob, applied only when the user hasn't
 /// set it: disabling the DMA-BUF renderer avoids the Wayland crash
@@ -208,12 +225,18 @@ fn health_check(app: AppHandle, state: State<AppState>) -> health::HealthReport 
 }
 
 #[tauri::command(async)]
-fn update_engine(app: AppHandle) -> Result<String, String> {
+fn update_engine(app: AppHandle, state: State<AppState>) -> Result<String, String> {
+    // X-3: the updater goes through the global proxy when one is configured
+    let proxy = {
+        let settings = lock(&state.store).load();
+        if proxy::is_empty(&settings.proxy) {
+            None
+        } else {
+            Some(settings.proxy.trim().to_string())
+        }
+    };
     let os = if cfg!(windows) { "windows" } else { "linux" };
-    let json = reqwest::blocking::Client::builder()
-        .user_agent("winch")
-        .build()
-        .map_err(|e| e.to_string())?
+    let json = updater::blocking_client(proxy.as_deref())?
         .get(updater::latest_url())
         .send()
         .map_err(|e| e.to_string())?
@@ -231,7 +254,7 @@ fn update_engine(app: AppHandle) -> Result<String, String> {
     // replace: resolve_engine prefers app-data over the bundled copy, so a
     // partial or wrong download written straight to `dest` would poison
     // every later download until the user manually clears the override
-    updater::download_to_file(&pick.url, &dest, |candidate| {
+    updater::download_to_file(&pick.url, &dest, proxy.as_deref(), |candidate| {
         match health::probe_engine_version(candidate, Duration::from_secs(5)) {
             Some(v) if health::looks_like_ytdlp(&v) => Ok(()),
             Some(v) => Err(format!("downloaded engine is not yt-dlp (reported: {v})")),
@@ -247,6 +270,15 @@ fn file_title(file: Option<&str>) -> Option<String> {
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())
     })
+}
+
+/// E-3 input: the age of the engine build in whole days, parsed from the
+/// nightly version stamp ("2025.12.07.232815"). An unparseable or probing
+/// failure yields 0 — no offer, never a wrong one.
+fn engine_age_days(engine_path: &std::path::Path) -> u64 {
+    health::probe_engine_version(engine_path, Duration::from_secs(5))
+        .and_then(|v| errors::engine_age_days_now(&v))
+        .unwrap_or(0)
 }
 
 fn history_entry(
@@ -274,6 +306,9 @@ fn history_entry(
             .map(|d| d.as_millis() as i64)
             .unwrap_or(0),
         file_path,
+        error_class: None,
+        error_message: None,
+        engine_output: None,
     }
 }
 
@@ -319,18 +354,157 @@ fn classify_link(input: String) -> ClassifyOutcome {
     }
 }
 
-#[tauri::command]
-fn set_settings(state: State<AppState>, settings: Settings) -> Result<(), String> {
-    lock(&state.store).save(&settings)
+/// X-2/A-5: saved values are validated — the global proxy, every per-platform
+/// override, and every cookies.txt path (refused with the reason key when
+/// the file is not a valid cookies.txt).
+fn validate_settings(settings: &Settings) -> Result<(), String> {
+    let check_proxy = |addr: &str| -> Result<(), String> {
+        if !proxy::is_empty(addr) {
+            proxy::validate(addr).map_err(|p| p.as_str().to_string())?;
+        }
+        Ok(())
+    };
+    check_proxy(&settings.proxy)?;
+    for addr in [
+        &settings.proxy_overrides.youtube,
+        &settings.proxy_overrides.instagram,
+        &settings.proxy_overrides.vk,
+        &settings.proxy_overrides.rutube,
+        &settings.proxy_overrides.other,
+    ] {
+        check_proxy(addr)?;
+    }
+    for source in [
+        &settings.auth.youtube,
+        &settings.auth.instagram,
+        &settings.auth.vk,
+        &settings.auth.rutube,
+        &settings.auth.other,
+    ] {
+        if source.mode == "file"
+            && let Some(path) = source.path.as_deref().filter(|p| !p.trim().is_empty())
+        {
+            auth::validate_file(path).map_err(|p| p.as_str().to_string())?;
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
+fn set_settings(state: State<AppState>, settings: Settings) -> Result<(), String> {
+    validate_settings(&settings)?;
+    lock(&state.store).save(&settings)
+}
+
+/// The failure-banner pick (A-4's "Add cookies.txt" path): a global-shaped
+/// shortcut that lands the file where the A-3 migration put the 0.0.x
+/// source — YouTube AND the Other-sites default — so one pick covers both
+/// surfaces; per-platform sources stay adjustable in Settings. The file is
+/// validated (A-5) and refused with the reason key when invalid.
+#[tauri::command]
 fn set_cookie_file(state: State<AppState>, path: String) -> Result<(), String> {
+    auth::validate_file(&path).map_err(|p| p.as_str().to_string())?;
     let store = lock(&state.store);
     // merge over current settings so save_path survives
     let mut current = store.load();
+    let source = settings::CookieSource { mode: "file".into(), path: Some(path.clone()) };
+    current.auth.youtube = source.clone();
+    current.auth.other = source;
     current.cookie_file = Some(path);
     store.save(&current)
+}
+
+/// A-9: the locally-computed status chips (no network probing) — the
+/// Authorization section refetches this whenever settings change.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PlatformAuthStatus {
+    platform: String,
+    display_name: String,
+    guide_anchor: String,
+    login_expected: bool,
+    chip: String,
+    resolved: String,
+    reason: Option<String>,
+    warnings: Vec<String>,
+}
+
+#[tauri::command(async)]
+fn auth_status(state: State<AppState>) -> Vec<PlatformAuthStatus> {
+    let settings = lock(&state.store).load();
+    [Platform::Youtube, Platform::Instagram, Platform::Vk, Platform::Rutube, Platform::Other]
+        .map(|p| {
+            let profile = platform::profile(p);
+            let st = auth::status(p, &settings.auth);
+            PlatformAuthStatus {
+                platform: format!("{p:?}").to_lowercase(),
+                display_name: profile.display_name.into(),
+                guide_anchor: profile.guide_anchor.into(),
+                login_expected: profile.login_expected,
+                chip: st.chip.into(),
+                resolved: st.resolved.into(),
+                reason: st.reason.map(str::to_string),
+                warnings: st.warnings.iter().map(|w| w.to_string()).collect(),
+            }
+        })
+        .into_iter()
+        .collect()
+}
+
+/// X-4: a bounded (10 s) connectivity probe through the global proxy —
+/// GET https://www.youtube.com/generate_204, ANY HTTP status counts as
+/// success. An unreachable proxy classifies as `proxy_error` (X-6).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ProxyTestResult {
+    ok: bool,
+    ms: u64,
+    /// Empty on success; the classifier's class otherwise.
+    class: String,
+}
+
+#[tauri::command(async)]
+fn test_proxy(state: State<AppState>) -> ProxyTestResult {
+    let settings = lock(&state.store).load();
+    let addr = if proxy::is_empty(&settings.proxy) {
+        None
+    } else {
+        Some(settings.proxy.trim().to_string())
+    };
+    let started = Instant::now();
+    let outcome = (|| -> Result<reqwest::blocking::Response, String> {
+        let client = updater::blocking_client(addr.as_deref())?;
+        client
+            .get("https://www.youtube.com/generate_204")
+            .timeout(Duration::from_secs(10))
+            .send()
+            .map_err(|e| e.to_string())
+    })();
+    let ms = started.elapsed().as_millis() as u64;
+    match outcome {
+        Ok(_) => ProxyTestResult { ok: true, ms, class: String::new() },
+        Err(e) => {
+            let class = errors::classify(&e.to_string(), Platform::Other, errors::Phase::Run).class;
+            ProxyTestResult { ok: false, ms, class: class.as_str().into() }
+        }
+    }
+}
+
+/// A-10: open the platform's cookies-guide section on the landing site.
+/// The URL is assembled from the website host + the profile's guide anchor;
+/// the opener capability scopes the plugin to https URLs on that host.
+#[tauri::command(async)]
+fn open_guide(app: AppHandle, platform: String) -> Result<(), String> {
+    let p = match platform.as_str() {
+        "youtube" => Platform::Youtube,
+        "instagram" => Platform::Instagram,
+        "vk" => Platform::Vk,
+        "rutube" => Platform::Rutube,
+        _ => Platform::Other,
+    };
+    let url = format!("{}cookies-guide{}", WEBSITE, platform::profile(p).guide_anchor);
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -365,13 +539,30 @@ fn start_download(
         }
     };
     let settings = lock(&state.store).load();
+    let platform = platform::classify(&url).unwrap_or(Platform::Other);
+    // A-2: the per-platform source through the resolution chain
+    let resolved = auth::resolve(platform, &settings.auth);
+    // A-5: a cookies.txt is validated again when a job starts — an invalid
+    // file is refused with the reason key (the frontend maps it to prose)
+    let cookie_file = match &resolved {
+        ResolvedAuth::File(path) => {
+            auth::validate_file(path).map_err(|p| p.as_str().to_string())?;
+            Some(path.clone())
+        }
+        _ => None,
+    };
+    // X-1/X-3: the platform override wins over the global address
+    let proxy_addr = proxy::effective(platform, &settings.proxy, &settings.proxy_overrides);
     let (engine_path, engine_dir) = resolved_engine(&app, &settings);
     let mut config = EngineConfig {
         engine_path,
         engine_dir: engine_dir.map(|p| p.to_string_lossy().to_string()),
         save_path: settings.save_path,
-        cookie_file: settings.cookie_file,
-        cookie_mode: settings.cookie_mode,
+        cookie_file,
+        cookie_mode: Some(
+            if resolved == ResolvedAuth::Browser { "browser" } else { "none" }.to_string(),
+        ),
+        proxy: proxy_addr,
     };
 
     let app = app.clone();
@@ -380,13 +571,22 @@ fn start_download(
     let child_slot = state.child.clone();
     std::thread::spawn(move || {
         let _ = app.emit(EVENT, DownloadEvent::Started { url: url.clone() });
+        // X-5: the address reaches the log only in its masked form
+        if let Some(addr) = &config.proxy {
+            let _ = app.emit(
+                EVENT,
+                DownloadEvent::Log {
+                    line: format!("Using proxy {}", proxy::mask(addr)),
+                },
+            );
+        }
         let mut last_error: Option<String>;
         let mut final_file: Option<String>;
 
-        // cookies are optional: if the chrome attempt fails for a cookie reason,
-        // retry exactly once with no cookies before surfacing the failure
-        let mut used_chrome =
-            config.cookie_file.is_none() && config.cookie_mode.as_deref() != Some("none");
+        // A-4, per platform: a cookie-shaped failure is retried once without
+        // cookies; if that fails too, the classifier's auth_required error
+        // (action "Add cookies.txt") surfaces
+        let mut used_cookies = resolved != ResolvedAuth::None;
         let mut retried_without_cookies = false;
 
         let handle = 'attempts: loop {
@@ -458,35 +658,38 @@ fn start_download(
                 // spawn error: engine binary missing / not executable
                 Err(e) => {
                     running.store(false, Ordering::SeqCst);
-                    record_history(
-                        &history,
-                        &app,
-                        &history_entry(&url, &mode, false, "could not start engine", None),
-                    );
+                    let text = format!("could not start engine: {e}");
+                    // Launch phase: the engine binary itself is the problem
+                    let c = errors::classify(&text, platform, errors::Phase::Launch);
+                    let mut entry = history_entry(&url, &mode, false, &text, None);
+                    entry.failure(c.class.as_str(), &c.sentence, &text);
+                    record_history(&history, &app, &entry);
                     let _ = app.emit(
                         EVENT,
                         DownloadEvent::Finished {
                             ok: false,
-                            message: format!("could not start engine: {e}"),
-                            stderr_tail: format!("could not start engine: {e}"),
-                            cookie_issue: false,
+                            message: text.clone(),
+                            sentence: c.sentence,
+                            error_class: c.class.as_str().to_string(),
+                            offer_update_engine: false,
+                            stderr_tail: text,
                         },
                     );
                     return;
                 }
             };
 
-            if should_retry_without_cookies(used_chrome, handle.ok, &handle.stderr_tail)
+            if should_retry_without_cookies(used_cookies, handle.ok, &handle.stderr_tail, platform)
                 && !retried_without_cookies
             {
                 retried_without_cookies = true;
-                used_chrome = false;
+                used_cookies = false;
                 config.cookie_file = None;
                 config.cookie_mode = Some("none".to_string());
                 let _ = app.emit(
                     EVENT,
                     DownloadEvent::Log {
-                        line: "Chrome cookies unavailable — retrying without cookies".to_string(),
+                        line: "Cookies unavailable — retrying without cookies".to_string(),
                     },
                 );
                 continue 'attempts;
@@ -498,19 +701,39 @@ fn start_download(
         let message = if handle.ok {
             String::new()
         } else {
-            last_error.unwrap_or_else(|| "download failed".to_string())
+            last_error.clone().unwrap_or_else(|| "download failed".to_string())
         };
-        record_history(
-            &history,
-            &app,
-            &history_entry(&url, &mode, handle.ok, &message, final_file),
-        );
+        // E-1/E-4: classify the failure once — one sentence, one class
+        let classified = if handle.ok {
+            None
+        } else {
+            let text = format!("{}\n{}", message, handle.stderr_tail);
+            Some(errors::classify(&text, platform, errors::Phase::Run))
+        };
+        let mut entry = history_entry(&url, &mode, handle.ok, &message, final_file);
+        if let Some(c) = &classified {
+            entry.failure(c.class.as_str(), &c.sentence, &handle.stderr_tail);
+        }
+        record_history(&history, &app, &entry);
+        // E-3: auth/unsupported/not-found failures on a stale engine (older
+        // than 14 days) additionally offer "Update engine"
+        let offer_update_engine = classified.as_ref().is_some_and(|c| {
+            errors::offers_update_engine(c.class, engine_age_days(&config.engine_path))
+        });
         let _ = app.emit(
             EVENT,
             DownloadEvent::Finished {
                 ok: handle.ok,
                 message,
-                cookie_issue: classify_is_cookie_issue(&handle.stderr_tail),
+                sentence: classified
+                    .as_ref()
+                    .map(|c| c.sentence.clone())
+                    .unwrap_or_default(),
+                error_class: classified
+                    .as_ref()
+                    .map(|c| c.class.as_str().to_string())
+                    .unwrap_or_default(),
+                offer_update_engine,
                 stderr_tail: handle.stderr_tail,
             },
         );
@@ -525,6 +748,7 @@ pub fn run() {
     apply_linux_webkit_defaults();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             let config_dir = app
                 .path()
@@ -575,7 +799,10 @@ pub fn run() {
             engine_version,
             health_check,
             update_engine,
-            classify_link
+            classify_link,
+            auth_status,
+            test_proxy,
+            open_guide
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

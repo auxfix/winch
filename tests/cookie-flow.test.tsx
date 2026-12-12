@@ -42,14 +42,17 @@ describe("cookie fallback flow", () => {
       type: "finished",
       ok: false,
       message: "Chrome cookie DB is locked",
+      errorClass: "auth_required",
+      sentence: "YouTube needs you to sign in. Add a cookies.txt file.",
       stderrTail: "ERROR: could not copy chrome cookie database: locked",
-      cookieIssue: true,
     });
-    expect(screen.getByText("Chrome cookie DB is locked")).toBeInTheDocument();
+    expect(
+      screen.getByText(/needs you to sign in. Add a cookies.txt file./i)
+    ).toBeInTheDocument();
     expect(screen.getByText(/close chrome and retry/i)).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /pick cookies.txt/i })
-    ).toBeInTheDocument();
+      screen.getAllByRole("button", { name: /pick cookies.txt/i }).length
+    ).toBeGreaterThan(0);
   });
 
   it("non-cookie failure does not show banner", () => {
@@ -58,8 +61,9 @@ describe("cookie fallback flow", () => {
       type: "finished",
       ok: false,
       message: "HTTP Error 404",
+      errorClass: "not_found",
+      sentence: "This video is unavailable.",
       stderrTail: "ERROR: HTTP Error 404",
-      cookieIssue: false,
     });
     expect(
       screen.queryByText(/close chrome and retry/i)
@@ -68,16 +72,17 @@ describe("cookie fallback flow", () => {
 
   it("pick button opens dialog, persists cookie file, dismisses banner", async () => {
     openMock.mockResolvedValue("/home/me/cookies.txt");
-    const { container } = render(<DownloadTab />);
+    render(<DownloadTab />);
     emit({
       type: "finished",
       ok: false,
       message: "",
+      errorClass: "auth_required",
+      sentence: "s",
       stderrTail: "ERROR: failed to decrypt",
-      cookieIssue: true,
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /pick cookies.txt/i })
+      screen.getAllByRole("button", { name: /pick cookies.txt/i })[0]
     );
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("set_cookie_file", {
@@ -96,11 +101,12 @@ describe("cookie fallback flow", () => {
       type: "finished",
       ok: false,
       message: "",
+      errorClass: "auth_required",
+      sentence: "s",
       stderrTail: "ERROR: failed to decrypt",
-      cookieIssue: true,
     });
     fireEvent.click(
-      screen.getByRole("button", { name: /pick cookies.txt/i })
+      screen.getAllByRole("button", { name: /pick cookies.txt/i })[0]
     );
     await waitFor(() => expect(openMock).toHaveBeenCalled());
     expect(
@@ -112,23 +118,26 @@ describe("cookie fallback flow", () => {
     );
   });
 
-  it("after picking, dismissal clears error but preserves re-download state", async () => {
+  it("after picking, dismissal clears banner but keeps the error card", async () => {
     openMock.mockResolvedValue("/c.txt");
     render(<DownloadTab />);
     emit({
       type: "finished",
       ok: false,
       message: "",
+      errorClass: "auth_required",
+      sentence: "s",
       stderrTail: "x",
-      cookieIssue: true,
     });
-    fireEvent.click(screen.getByRole("button", { name: /pick cookies.txt/i }));
+    fireEvent.click(
+      screen.getAllByRole("button", { name: /pick cookies.txt/i })[0]
+    );
     await waitFor(() =>
       expect(
         screen.queryByText(/close chrome and retry/i)
       ).not.toBeInTheDocument()
     );
     // engine full output details should remain visible for post-mortem
-    expect(screen.getByText(/full engine output/i)).toBeInTheDocument();
+    expect(screen.getByText(/technical details/i)).toBeInTheDocument();
   });
 });

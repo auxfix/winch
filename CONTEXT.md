@@ -1087,4 +1087,90 @@ this head is linked in the pull request.
   persists nothing, notice shown once, badge, hint, S-3 sections, immediate
   apply, reset with confirmation). All four gates plus check-brand green
   locally.
-- **CI:** the run on this head is linked in the pull request.
+- **CI:** green on the head `3292694` —
+  [run 48878224210](https://github.com/auxfix/winch/actions/runs/48878224210).
+
+### PR 4 — authorization, proxy, errors (A-1…A-11, X-1…X-6, E-1…E-5)
+
+Branch `feat/auth-network`, stacked on `feat/platforms` (`3292694`). Not
+pushed from this iteration (single-commit delivery, no `gh` writes), so
+there is no run on this head yet; all gates green locally and recorded
+below. See `docs/context/09_auth_network_errors.context.md` for the full
+account — what follows is the summary.
+
+- **Per-platform authorization (`src-tauri/src/auth.rs`, new).** Settings
+  v2 gained `auth`: one cookie source per first-class platform plus the
+  Other-sites profile, each `default | browser | file | none` with a path
+  for `file`. A-2 is the pure `resolve` chain (platform row → Other
+  profile → none; `default` on Other itself means none); the defaults
+  table keeps 0.0.x behavior (first-class rows `default`, Other `browser`
+  = Chrome everywhere). A-3: the 0.0.x global source migrates into BOTH
+  YouTube's row and the Other default, Instagram/VK/Rutube start as
+  `default`. A-5 validates a cookies.txt at pick time (`set_settings`
+  refuses invalid files with a reason key) and again when a job starts;
+  Netscape check = first non-comment line with ≥ 7 tab-separated fields.
+  A-6 non-blocking warnings (no cookie for the platform's domains; file
+  older than 30 days). A-7 only the path is stored, and a test scans
+  serialized settings + history for a `Cookie: name=value` pattern. A-9
+  chips come from the `auth_status` command (file reads only, no network
+  probing). A-10 "How do I get cookies.txt?" opens
+  `<brand website>cookies-guide#<anchor>` through `tauri-plugin-opener`
+  (capability scope: `https://auxfix.github.io/*` only; Rust-side
+  `open_guide` command — the JS package is not in this checkout, so no
+  npm dependency was added). A-11 `login_warning` is the pure hook PR 6/7
+  call, unit-tested now.
+- **Proxy (`src-tauri/src/proxy.rs`, new).** One global address plus
+  `proxy_overrides` per platform (X-1); validation of
+  `http(s)/socks5(h)://[user:pass@]host:port`, port 1–65535, IPv6 in
+  brackets (X-2) — enforced in `set_settings`. Downloads get `--proxy`
+  (override wins, X-1/X-3), the engine updater builds its reqwest client
+  through the global proxy when set (reqwest gained the `socks` feature,
+  `default-features = false` + `default-tls` kept per AGENTS.md rule 7),
+  and `test_proxy` does the bounded 10 s generate_204 check reporting
+  milliseconds (X-4). X-5: `proxy::mask` renders credentials as
+  `user:•••@host:port` everywhere the app displays the address (the
+  download-start log line, the settings hint); the raw value lives only
+  in the settings file and the `--proxy` argv — deviating from the letter
+  of "stores" because a masked stored value could not function; recorded
+  as the accepted reading.
+- **One error classifier (`src-tauri/src/errors.rs`, new).** Pure
+  `classify(output, platform, phase)` → class + plain sentence + at most
+  one action + auto-retry flag, buckets ordered most-specific first.
+  P-6: unsupported on a first-class platform reads "not supported for
+  {Platform} yet" with the Update-engine action. E-5: HTTP 403 →
+  `auth_required` exactly for `login_expected` platforms (Instagram, VK),
+  `unknown` elsewhere — explicit and tested. E-2: `StoppedByApp` exists
+  so the type can represent a job the app stopped (PR 7's queue maps it
+  BEFORE calling `classify`; the classifier itself never returns it).
+  E-3: `offers_update_engine` + the nightly-stamp age parse feed the
+  `offerUpdateEngine` flag on `Finished`. E-4: history entries gained
+  `errorClass`/`errorMessage`/`engineOutput` (last 2000 chars). The old
+  YouTube-specific `classify_is_cookie_issue` is gone — the A-4 retry
+  predicate is now "cookies were used and the class is auth_required",
+  retried once without cookies.
+- **Real-engine verification (P-8) → `docs/platforms.md` (new).** All
+  probes read-only `--simulate` with engine `2026.12.10.232943`
+  (2026-12-12). Verified: YouTube anonymous/audio-only/best-quality via
+  the local socks5h proxy, YouTube channel tab (playlist semantics), a
+  real Rutube video scraped from the front page, Instagram's real
+  anonymous login wall, VK deleted-video and access-restricted texts, and
+  a dead-socks proxy failure that pinned the `proxy_error` markers.
+  Could not verify from this network: a YouTube age-gated link, cookie'd
+  Instagram/VK runs (no account), a VK anonymous video (catalogs need
+  login here) — named as such in the doc.
+- **UI.** Settings → Authorization renders the five rows with per-platform
+  source selects, file pickers, chips, warnings and the how-to button;
+  Settings → Network renders the global proxy, five overrides, the masked
+  hint and "Test connection"; the Download tab's failure card shows the
+  classifier sentence, at most one primary action, the E-3 Update-engine
+  offer and the raw output collapsed under "Technical details". All new
+  prose lives in `src/strings.ts` (the error sentences are the one
+  deliberate exception — they are business data produced by the
+  classifier and stored in history verbatim).
+- **Tests:** cargo 110 → **153** (classifier table/specificity/phase/E-3/
+  E-5/A-7/E-4 tests incl. the real captured failures; auth resolution,
+  migration, validation, warnings, chips; proxy validation/mask/effective;
+  settings auth+override roundtrips and sanitize; history defaults). vitest
+  47 → **55** (chips, warnings, how-to, network section, masked proxy,
+  E-1/E-3 error card, banner now keyed on `errorClass`). vitest, `npm run
+  build`, cargo test, clippy `-D warnings` and check-brand green locally.

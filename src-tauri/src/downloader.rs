@@ -128,7 +128,11 @@ pub struct EngineConfig {
     pub save_path: Option<String>,
     pub cookie_file: Option<String>,
     /// "none" | "chrome" | "file"; None behaves as "chrome" for back-compat.
+    /// Since PR 4 this carries the A-2-RESOLVED per-platform source.
     pub cookie_mode: Option<String>,
+    /// X-1/X-3: the effective proxy address (platform override, else
+    /// global); None = direct.
+    pub proxy: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -173,25 +177,19 @@ pub fn parse_progress_line(line: &str) -> Option<Progress> {
     })
 }
 
-/// True when a failure stdout tail indicates a YouTube-cookie problem
-/// (browser cookie reading failed, or the bot-check wall appeared).
-pub fn classify_is_cookie_issue(stderr_tail: &str) -> bool {
-    const MARKERS: [&str; 4] = [
-        "could not copy chrome cookie database",
-        "failed to decrypt",
-        "unable to decrypt",
-        "confirm you're not a bot",
-    ];
-    MARKERS
-        .iter()
-        .any(|m| stderr_tail.to_ascii_lowercase().contains(m))
-}
-
-/// Cookies are optional: when the chrome-cookie attempt fails for a
-/// cookie-shaped reason, the download is retried once with no cookies at all
-/// rather than surfacing a hard failure.
-pub fn should_retry_without_cookies(used_chrome: bool, ok: bool, stderr_tail: &str) -> bool {
-    used_chrome && !ok && classify_is_cookie_issue(stderr_tail)
+/// True when a failure classifies as a cookie/auth problem and cookies were
+/// in play — the A-4 retry-once-without-cookies trigger. The old
+/// YouTube-specific phrase list is superseded by `errors::classify`.
+pub fn should_retry_without_cookies(
+    used_cookies: bool,
+    ok: bool,
+    stderr_tail: &str,
+    platform: crate::platform::Platform,
+) -> bool {
+    used_cookies
+        && !ok
+        && crate::errors::classify(stderr_tail, platform, crate::errors::Phase::Run).class
+            == crate::errors::ErrorClass::AuthRequired
 }
 
 /// Peel `ERROR: …` down to the human-readable message (bot-check text etc).
@@ -252,9 +250,14 @@ pub fn build_args(config: &EngineConfig, url: &str, mode: DownloadMode) -> Vec<S
     }
     if let Some(file) = &config.cookie_file {
         args.extend(["--cookies".to_string(), file.clone()]);
-    } else if config.cookie_mode.as_deref() != Some("none") {
-        // default remains chrome (best bot-check resilience); "none" disables
+    } else if matches!(config.cookie_mode.as_deref(), Some("browser") | Some("chrome")) || config.cookie_mode.is_none() {
+        // "browser" is the resolved per-platform choice ("chrome" kept for
+        // hand-edited files); an unset mode keeps the historical chrome
+        // default; "none"/"file" add nothing here
         args.extend(["--cookies-from-browser".to_string(), "chrome".to_string()]);
+    }
+    if let Some(addr) = &config.proxy {
+        args.extend(["--proxy".to_string(), addr.clone()]);
     }
     if let Some(dir) = &config.save_path {
         args.extend(["-P".to_string(), dir.clone()]);
@@ -283,6 +286,7 @@ mod final_file_tests {
             save_path: None,
             cookie_file: None,
             cookie_mode: None,
+            proxy: None,
         }
     }
 
@@ -504,36 +508,53 @@ mod runner_tests {
 }
 
 #[cfg(test)]
-mod classify_tests {
+mod retry_tests {
     use super::*;
 
     #[test]
-    fn chrome_cookie_db_copy_failure_is_cookie_issue() {
-        assert!(classify_is_cookie_issue(
-            "ERROR: could not copy chrome cookie database: database is locked"
+    fn cookie_shaped_failure_with_cookies_retries_once() {
+        assert!(should_retry_without_cookies(
+            true,
+            false,
+            "ERROR: could not copy chrome cookie database: database is locked",
+            crate::platform::Platform::Youtube,
+        ));
+        assert!(should_retry_without_cookies(
+            true,
+            false,
+            "ERROR: [youtube] abc: Sign in to confirm you're not a bot",
+            crate::platform::Platform::Youtube,
         ));
     }
 
     #[test]
-    fn decryption_failure_is_cookie_issue() {
-        assert!(classify_is_cookie_issue(
-            "ERROR: [youtube] abc: failed to decrypt with DPAPI: unable to determine "
+    fn no_retry_when_already_succeeded() {
+        assert!(!should_retry_without_cookies(
+            true,
+            true,
+            "",
+            crate::platform::Platform::Youtube,
         ));
     }
 
     #[test]
-    fn bot_check_is_cookie_issue() {
-        assert!(classify_is_cookie_issue(
-            "Sign in to confirm you're not a bot"
+    fn no_retry_on_unrelated_failure() {
+        assert!(!should_retry_without_cookies(
+            true,
+            false,
+            "ERROR: Video unavailable",
+            crate::platform::Platform::Youtube,
         ));
     }
 
     #[test]
-    fn generic_http_error_is_not() {
-        assert!(!classify_is_cookie_issue(
-            "ERROR: HTTP Error 404: Not Found"
+    fn no_retry_when_no_cookies_were_used() {
+        assert!(!should_retry_without_cookies(
+            false,
+            false,
+            "ERROR: [instagram] abc: login required",
+            crate::platform::Platform::Instagram,
         ));
-        assert!(!classify_is_cookie_issue(""));
     }
 }
 
@@ -548,6 +569,7 @@ mod args_tests {
             save_path: save.map(|s| s.to_string()),
             cookie_file: cookie.map(|s| s.to_string()),
             cookie_mode: None,
+            proxy: None,
         }
     }
 
@@ -558,6 +580,7 @@ mod args_tests {
             save_path: None,
             cookie_file: cookie.map(|s| s.to_string()),
             cookie_mode: mode.map(|s| s.to_string()),
+            proxy: None,
         }
     }
 
@@ -589,6 +612,7 @@ mod args_tests {
             save_path: None,
             cookie_file: None,
             cookie_mode: None,
+            proxy: None,
         };
         let args = build_args(&cfg, "u", DownloadMode::Video);
         let i = args.iter().position(|a| a == "--ffmpeg-location").unwrap();
@@ -603,6 +627,7 @@ mod args_tests {
             save_path: None,
             cookie_file: None,
             cookie_mode: None,
+            proxy: None,
         };
         let args = build_args(&cfg, "u", DownloadMode::Video);
         assert!(!args.contains(&"--ffmpeg-location".to_string()));
@@ -652,38 +677,6 @@ mod args_tests {
     }
 
     #[test]
-    fn retries_without_cookies_on_chrome_cookie_failure() {
-        assert!(should_retry_without_cookies(
-            true,
-            false,
-            "ERROR: could not copy chrome cookie database: database is locked"
-        ));
-    }
-
-    #[test]
-    fn no_retry_when_already_succeeded() {
-        assert!(!should_retry_without_cookies(true, true, ""));
-    }
-
-    #[test]
-    fn no_retry_on_unrelated_failure() {
-        assert!(!should_retry_without_cookies(
-            true,
-            false,
-            "ERROR: Video unavailable"
-        ));
-    }
-
-    #[test]
-    fn no_retry_when_cookies_were_not_chrome() {
-        assert!(!should_retry_without_cookies(
-            false,
-            false,
-            "ERROR: could not copy chrome cookie database"
-        ));
-    }
-
-    #[test]
     fn mp3_extraction_flags() {
         let args = build_args(
             &config(None, None),
@@ -727,5 +720,55 @@ mod args_tests {
         );
         let i = args.iter().position(|a| a == "-P").unwrap();
         assert_eq!(args[i + 1], "/media/music");
+    }
+
+    // --- X-1/X-3: the proxy reaches the argv ---------------------------------
+
+    #[test]
+    fn proxy_address_is_passed_through() {
+        let mut cfg = config(None, None);
+        cfg.proxy = Some("socks5h://127.0.0.1:10808".into());
+        let args = build_args(&cfg, "u", DownloadMode::Video);
+        let i = args.iter().position(|a| a == "--proxy").unwrap();
+        assert_eq!(args[i + 1], "socks5h://127.0.0.1:10808");
+    }
+
+    #[test]
+    fn no_proxy_when_unset() {
+        let args = build_args(&config(None, None), "u", DownloadMode::Video);
+        assert!(!args.contains(&"--proxy".to_string()));
+    }
+
+    // --- A-8: no username/password login ever reaches the command line -------
+
+    #[test]
+    fn no_username_or_password_flags_ever() {
+        let variants = [
+            config(None, None),
+            config(None, Some("/c/cookies.txt")),
+            config_with_mode(Some("browser"), None),
+            config_with_mode(Some("none"), None),
+            config_with_mode(Some("file"), Some("/c/cookies.txt")),
+        ];
+        for mut cfg in variants {
+            cfg.proxy = Some("socks5://user:secret@host:1080".into());
+            let args = build_args(&cfg, "u", DownloadMode::Video);
+            for arg in &args {
+                assert!(!arg.starts_with("--username"), "arg: {arg}");
+                assert!(!arg.starts_with("--password"), "arg: {arg}");
+                assert!(!arg.starts_with("-u"), "arg: {arg}");
+                assert!(!arg.starts_with("-p"), "arg: {arg}");
+            }
+        }
+    }
+
+    // resolved-mode smoke: browser flag for "browser", nothing for "none"
+    #[test]
+    fn resolved_modes_keep_the_cookie_flags() {
+        let args = build_args(&config_with_mode(Some("browser"), None), "u", DownloadMode::Audio);
+        assert!(args.contains(&"--cookies-from-browser".to_string()));
+        let args = build_args(&config_with_mode(Some("none"), None), "u", DownloadMode::Audio);
+        assert!(!args.contains(&"--cookies".to_string()));
+        assert!(!args.contains(&"--cookies-from-browser".to_string()));
     }
 }

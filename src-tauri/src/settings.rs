@@ -54,10 +54,14 @@ pub struct Settings {
     pub embed_cover: bool,
     // --- Network ---
     pub proxy: String,
+    /// X-1: optional per-platform override of the global proxy address.
+    pub proxy_overrides: ProxyOverrides,
     // --- Interface ---
     pub theme: Option<Theme>,
-    // --- Authorization + Engine (existing keys; a later PR moves cookies
-    //     per platform) ---
+    // --- Authorization (A-1: per platform since PR 4; the two legacy keys
+    //     below are only read by the A-3 migration, never at runtime) ---
+    /// A cookie source per first-class platform + the Other-sites profile.
+    pub auth: AuthSettings,
     pub cookie_file: Option<String>,
     /// "none" | "chrome" | "file"; absent (legacy) behaves as chrome.
     pub cookie_mode: Option<String>,
@@ -89,13 +93,77 @@ impl Default for Settings {
             embed_chapters: true,
             embed_cover: false,
             proxy: String::new(),
+            proxy_overrides: ProxyOverrides::default(),
             theme: Some(Theme::System),
+            auth: AuthSettings::table(),
             cookie_file: None,
             cookie_mode: None, // caller treats None as chrome
             engine_path: None,
             extra: Map::new(),
         }
     }
+}
+
+/// One per-platform cookie source (A-1). `mode` is one of
+/// [`auth::MODES`](crate::auth::MODES): `default` (first-class platforms:
+/// use the Other-sites profile), `browser` (Chrome), `file` (a cookies.txt
+/// path), `none`. Only the path is stored (A-7) — the file is never copied.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CookieSource {
+    pub mode: String,
+    #[serde(default)]
+    pub path: Option<String>,
+}
+
+impl Default for CookieSource {
+    fn default() -> Self {
+        Self { mode: "default".into(), path: None }
+    }
+}
+
+/// A cookie source per first-class platform plus the Other-sites profile
+/// (A-1). The DEFAULT TABLE (S-4) is `table()`: first-class rows say
+/// `default` and the Other profile says `browser` — that keeps the 0.0.x
+/// behavior (Chrome everywhere) while every row stays individually
+/// overridable.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AuthSettings {
+    pub youtube: CookieSource,
+    pub instagram: CookieSource,
+    pub vk: CookieSource,
+    pub rutube: CookieSource,
+    pub other: CookieSource,
+}
+
+impl AuthSettings {
+    pub fn table() -> Self {
+        Self {
+            youtube: CookieSource::default(),
+            instagram: CookieSource::default(),
+            vk: CookieSource::default(),
+            rutube: CookieSource::default(),
+            other: CookieSource { mode: "browser".into(), path: None },
+        }
+    }
+}
+
+impl Default for AuthSettings {
+    fn default() -> Self {
+        Self::table()
+    }
+}
+
+/// Optional per-platform proxy override (X-1); an empty string inherits the
+/// global address.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct ProxyOverrides {
+    pub youtube: String,
+    pub instagram: String,
+    pub vk: String,
+    pub rutube: String,
+    pub other: String,
 }
 
 /// Settings plus the at-most-one migration notice (S-1).
@@ -180,7 +248,9 @@ pub fn migrate(raw: Value) -> LoadedSettings {
 
 /// Map the 0.0.x settings into v2: carry the four legacy keys (type-checked)
 /// and default everything else, theme included (System — the old webview
-/// choice is unreachable).
+/// choice is unreachable). A-3: the 0.0.x global cookie source becomes BOTH
+/// YouTube's source and the Other-sites default (0.0.x applied it to every
+/// link); Instagram, VK and Rutube start as `default` and inherit it.
 fn legacy_to_v2(obj: &mut Map<String, Value>) -> LoadedSettings {
     let mut settings = Settings::default();
     let mut invalid = false;
@@ -188,6 +258,17 @@ fn legacy_to_v2(obj: &mut Map<String, Value>) -> LoadedSettings {
     settings.cookie_file = opt_string(obj, "cookie_file", &mut invalid);
     settings.engine_path = opt_string(obj, "engine_path", &mut invalid);
     settings.cookie_mode = opt_enum(obj, "cookie_mode", &["none", "chrome", "file"], &mut invalid);
+    // the legacy source; an absent cookie_mode behaves as chrome
+    let source = match settings.cookie_mode.as_deref() {
+        Some("none") => CookieSource { mode: "none".into(), path: None },
+        Some("file") => CookieSource {
+            mode: "file".into(),
+            path: settings.cookie_file.clone().filter(|p| !p.trim().is_empty()),
+        },
+        _ => CookieSource { mode: "browser".into(), path: None },
+    };
+    settings.auth.youtube = source.clone();
+    settings.auth.other = source;
     LoadedSettings {
         settings,
         notice: invalid.then_some(NOTICE.to_string()),
@@ -227,6 +308,66 @@ fn remove_if_bad(obj: &mut Map<String, Value>, key: &str, ok: bool, invalid: &mu
 
 fn is_string_in(v: Option<&Value>, allowed: &[&str]) -> bool {
     matches!(v, Some(Value::String(s)) if allowed.contains(&s.as_str()))
+}
+
+const AUTH_KEYS: [&str; 5] = ["youtube", "instagram", "vk", "rutube", "other"];
+
+/// Validate the nested `auth` object: a per-platform source whose `mode` is
+/// in the domain and whose `path` is a string-or-null; anything else drops
+/// that subkey (the defaults table fills it back in) and raises the notice.
+fn sanitize_auth(obj: &mut Map<String, Value>, key: &str, invalid: &mut bool) {
+    let ok_container = matches!(obj.get(key), None | Some(Value::Null) | Some(Value::Object(_)));
+    if !ok_container {
+        obj.remove(key);
+        *invalid = true;
+        return;
+    }
+    let Some(Value::Object(auth)) = obj.get_mut(key) else {
+        return;
+    };
+    for platform in AUTH_KEYS {
+        let ok = match auth.get(platform) {
+            None | Some(Value::Null) => true,
+            Some(Value::Object(source)) => {
+                let mode_ok = is_string_in(source.get("mode"), &crate::auth::MODES)
+                    || matches!(source.get("mode"), None | Some(Value::Null));
+                let path_ok = matches!(
+                    source.get("path"),
+                    None | Some(Value::Null) | Some(Value::String(_))
+                );
+                mode_ok && path_ok
+            }
+            Some(_) => false,
+        };
+        if !ok {
+            auth.remove(platform);
+            *invalid = true;
+        }
+    }
+}
+
+/// Validate the nested per-platform proxy overrides: every known platform
+/// key must be a string (or absent); anything else drops that subkey.
+fn sanitize_overrides(obj: &mut Map<String, Value>, key: &str, invalid: &mut bool) {
+    let ok_container = matches!(obj.get(key), None | Some(Value::Null) | Some(Value::Object(_)));
+    if !ok_container {
+        obj.remove(key);
+        *invalid = true;
+        return;
+    }
+    let Some(Value::Object(over)) = obj.get_mut(key) else {
+        return;
+    };
+    for platform in AUTH_KEYS {
+        let ok = matches!(
+            over.get(platform),
+            None | Some(Value::Null) | Some(Value::String(_))
+        );
+        if !ok {
+            over.remove(platform);
+            *invalid = true;
+        }
+    }
 }
 
 /// Remove known keys whose value has the wrong type or an out-of-domain
@@ -290,6 +431,8 @@ fn sanitize_and_parse(obj: &mut Map<String, Value>) -> (Settings, bool) {
             || is_string_in(obj.get("cookie_mode"), &["none", "chrome", "file"]),
         &mut invalid,
     );
+    sanitize_auth(obj, "auth", &mut invalid);
+    sanitize_overrides(obj, "proxy_overrides", &mut invalid);
     match serde_json::from_value::<Settings>(Value::Object(obj.clone())) {
         Ok(settings) => (settings, invalid),
         // sanitize missed something: fall back to the defaults rather than
@@ -334,7 +477,21 @@ mod tests {
         assert!(d.embed_chapters, "Embed chapters: on");
         assert!(!d.embed_cover, "Embed cover: off");
         assert_eq!(d.proxy, "", "Proxy: empty");
+        assert_eq!(d.proxy_overrides, ProxyOverrides::default(), "no per-platform proxy overrides");
         assert_eq!(d.theme, Some(Theme::System), "Theme: system");
+        // A-1/A-3 defaults: first-class rows inherit the Other profile; the
+        // Other profile keeps the 0.0.x behavior (Chrome everywhere)
+        for (name, source) in [
+            ("youtube", &d.auth.youtube),
+            ("instagram", &d.auth.instagram),
+            ("vk", &d.auth.vk),
+            ("rutube", &d.auth.rutube),
+        ] {
+            assert_eq!(source.mode, "default", "{name}: default (inherits Other)");
+            assert_eq!(source.path, None);
+        }
+        assert_eq!(d.auth.other.mode, "browser", "Other sites: Chrome");
+        assert_eq!(d.auth.other.path, None);
         assert_eq!(d.cookie_file, None);
         assert_eq!(d.cookie_mode, None, "cookie_mode: absent behaves as chrome");
         assert_eq!(d.engine_path, None, "Engine override: auto chain");
@@ -556,5 +713,81 @@ mod tests {
         store.save(&s).unwrap();
         let reloaded = SettingsStore::new(&path).load();
         assert_eq!(reloaded.cookie_mode.as_deref(), Some("none"));
+    }
+
+    // --- A-1…A-3: per-platform auth sources ----------------------------------
+
+    #[test]
+    fn v2_file_without_auth_key_gets_the_defaults_table() {
+        let loaded = load_str(r#"{"schemaVersion": 2, "theme": "dark"}"#);
+        assert_eq!(
+            loaded.settings.auth,
+            AuthSettings::table(),
+            "missing key = defaults, not invalid"
+        );
+        assert_eq!(loaded.notice, None);
+    }
+
+    #[test]
+    fn auth_sources_persist_across_a_roundtrip() {
+        let path = temp_dir("auth_sources");
+        let store = SettingsStore::new(&path);
+        let mut s = store.load();
+        s.auth.instagram = CookieSource { mode: "file".into(), path: Some("/i.txt".into()) };
+        s.auth.other = CookieSource { mode: "none".into(), path: None };
+        s.auth.vk = CookieSource { mode: "browser".into(), path: None };
+        store.save(&s).unwrap();
+        let r = SettingsStore::new(&path).load();
+        assert_eq!(r.auth.instagram.mode, "file");
+        assert_eq!(r.auth.instagram.path.as_deref(), Some("/i.txt"));
+        assert_eq!(r.auth.other.mode, "none");
+        assert_eq!(r.auth.vk.mode, "browser");
+        assert_eq!(r.auth.rutube.mode, "default", "untouched rows keep their default");
+    }
+
+    #[test]
+    fn invalid_auth_values_drop_with_a_notice() {
+        let loaded = load_str(
+            r#"{"schemaVersion": 2, "auth": { "youtube": { "mode": "safari" }, "instagram": 5, "vk": { "mode": "file", "path": 7 } }}"#,
+        );
+        let s = loaded.settings;
+        assert_eq!(s.auth.youtube.mode, "default", "bad mode → row default");
+        assert_eq!(s.auth.instagram.mode, "default", "non-object row → row default");
+        assert_eq!(s.auth.vk.mode, "default", "bad path type → row default");
+        assert_eq!(s.auth.other.mode, "browser", "untouched row kept");
+        assert_eq!(loaded.notice.as_deref(), Some(NOTICE));
+    }
+
+    #[test]
+    fn non_object_auth_container_drops_entirely() {
+        let loaded = load_str(r#"{"schemaVersion": 2, "auth": "chrome-everywhere"}"#);
+        assert_eq!(loaded.settings.auth, AuthSettings::table());
+        assert_eq!(loaded.notice.as_deref(), Some(NOTICE));
+    }
+
+    // --- X-1: per-platform proxy overrides ------------------------------------
+
+    #[test]
+    fn proxy_overrides_persist_across_a_roundtrip() {
+        let path = temp_dir("proxy_overrides");
+        let store = SettingsStore::new(&path);
+        let mut s = store.load();
+        s.proxy = "socks5h://127.0.0.1:10808".into();
+        s.proxy_overrides.instagram = "socks5://10.0.0.9:1080".into();
+        store.save(&s).unwrap();
+        let r = SettingsStore::new(&path).load();
+        assert_eq!(r.proxy, "socks5h://127.0.0.1:10808");
+        assert_eq!(r.proxy_overrides.instagram, "socks5://10.0.0.9:1080");
+        assert_eq!(r.proxy_overrides.youtube, "", "other rows stay global");
+    }
+
+    #[test]
+    fn invalid_proxy_overrides_drop_with_a_notice() {
+        let loaded = load_str(
+            r#"{"schemaVersion": 2, "proxy_overrides": { "vk": 4, "youtube": "ok" }}"#,
+        );
+        assert_eq!(loaded.settings.proxy_overrides.vk, "", "non-string dropped");
+        assert_eq!(loaded.settings.proxy_overrides.youtube, "ok", "string kept");
+        assert_eq!(loaded.notice.as_deref(), Some(NOTICE));
     }
 }

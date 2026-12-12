@@ -1,13 +1,27 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
-import { SECTIONS, SETTINGS_LABELS, type Theme } from "../strings";
+import {
+  AUTH_LABELS,
+  COOKIE_REASONS,
+  NETWORK_LABELS,
+  PLATFORM_NAMES,
+  PROXY_REASONS,
+  SECTIONS,
+  SETTINGS_LABELS,
+  type Theme,
+} from "../strings";
 
-type CookieMode = "chrome" | "none" | "file";
+type CookieMode = "default" | "browser" | "file" | "none";
+type PlatformId = "youtube" | "instagram" | "vk" | "rutube" | "other";
 type SectionId = keyof typeof SECTIONS;
 
 // Schema v2 key set; the source of truth for names and defaults is the
 // backend (src-tauri/src/settings.rs, asserted by s3_defaults_table).
+interface CookieSource {
+  mode: CookieMode;
+  path: string | null;
+}
 interface Settings {
   schema_version: number;
   save_path: string | null;
@@ -24,10 +38,31 @@ interface Settings {
   embed_chapters: boolean;
   embed_cover: boolean;
   proxy: string;
+  proxy_overrides: Record<PlatformId, string>;
   theme: Theme | null;
+  auth: Record<PlatformId, CookieSource>;
   cookie_file: string | null;
   cookie_mode: CookieMode | null;
   engine_path: string | null;
+}
+
+// A-9: the locally-computed status chip per platform (no network probing
+// on the frontend side; the backend only reads the cookie file).
+interface PlatformAuthStatus {
+  platform: PlatformId;
+  displayName: string;
+  guideAnchor: string;
+  loginExpected: boolean;
+  chip: string;
+  resolved: string;
+  reason: string | null;
+  warnings: string[];
+}
+
+interface ProxyTestResult {
+  ok: boolean;
+  ms: number;
+  class: string;
 }
 
 // Render-time fallback (dev/no-backend); real defaults live in the backend.
@@ -47,36 +82,72 @@ const FALLBACK: Settings = {
   embed_chapters: true,
   embed_cover: false,
   proxy: "",
+  proxy_overrides: { youtube: "", instagram: "", vk: "", rutube: "", other: "" },
   theme: "system",
+  auth: {
+    youtube: { mode: "default", path: null },
+    instagram: { mode: "default", path: null },
+    vk: { mode: "default", path: null },
+    rutube: { mode: "default", path: null },
+    other: { mode: "browser", path: null },
+  },
   cookie_file: null,
-  cookie_mode: "chrome",
+  cookie_mode: "browser",
   engine_path: null,
 };
-
-function normalize(s: Partial<Settings>): Settings {
-  return {
-    ...FALLBACK,
-    ...s,
-    // a stored cookie file means file mode, even on legacy settings files
-    cookie_mode: s.cookie_mode ?? (s.cookie_file ? "file" : "chrome"),
-  };
-}
 
 // The keys each section owns; "Reset to defaults" restores exactly these
 // (S-2). Sections render only what works today; later PRs add the controls.
 const SECTION_DEFAULTS: Record<SectionId, Partial<Settings>> = {
   downloads: { save_path: null, filename_template: FALLBACK.filename_template, subfolders: true },
   output: { preset: FALLBACK.preset, resolution: FALLBACK.resolution },
-  authorization: { cookie_mode: "chrome", cookie_file: null },
-  network: { proxy: "" },
+  authorization: { auth: FALLBACK.auth, cookie_mode: null, cookie_file: null },
+  network: { proxy: "", proxy_overrides: FALLBACK.proxy_overrides },
   interface: { theme: "system" },
   engine: { engine_path: null },
   advanced: { keep_partial: false },
 };
 
+// Backend refusal keys (A-5/X-2) → prose; anything else is shown as-is.
+function describeSaveError(error: string): string {
+  const key = error.trim();
+  if (COOKIE_REASONS[key]) {
+    return `${AUTH_LABELS.chipFileBad(COOKIE_REASONS[key])}`;
+  }
+  if (PROXY_REASONS[key]) {
+    return NETWORK_LABELS.invalid(PROXY_REASONS[key]);
+  }
+  return error;
+}
+
 interface EngineInfo {
   version: string | null;
   origin: string;
+}
+
+// Render-time normalization: real defaults live in the backend, this fills
+// the dev/no-backend gaps and keeps legacy cookie fields coherent.
+function normalize(s: Partial<Settings>): Settings {
+  return {
+    ...FALLBACK,
+    ...s,
+    proxy_overrides: { ...FALLBACK.proxy_overrides, ...(s.proxy_overrides ?? {}) },
+    auth: {
+      youtube: s.auth?.youtube ?? FALLBACK.auth.youtube,
+      instagram: s.auth?.instagram ?? FALLBACK.auth.instagram,
+      vk: s.auth?.vk ?? FALLBACK.auth.vk,
+      rutube: s.auth?.rutube ?? FALLBACK.auth.rutube,
+      other: s.auth?.other ?? FALLBACK.auth.other,
+    },
+    // legacy cookie_mode: "chrome"/absent behaves as browser; a stored
+    // cookie file means file mode
+    cookie_mode:
+      s.cookie_mode === "file" || s.cookie_mode === "none"
+        ? s.cookie_mode
+        : s.cookie_file
+          ? "file"
+          : "browser",
+  };
 }
 
 export default function SettingsTab({
@@ -91,6 +162,9 @@ export default function SettingsTab({
   const [saveError, setSaveError] = useState<string | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
   const [updateError, setUpdateError] = useState<string | null>(null);
+  const [authStatus, setAuthStatus] = useState<PlatformAuthStatus[]>([]);
+  const [proxyTest, setProxyTest] = useState<ProxyTestResult | null>(null);
+  const [proxyTesting, setProxyTesting] = useState(false);
 
   // refetch on every open so backend-written changes (banner cookie picks,
   // engine updates, the theme fold) are never clobbered by a stale draft
@@ -104,13 +178,23 @@ export default function SettingsTab({
     invoke<EngineInfo>("engine_version")
       .then(setEngine)
       .catch(() => setEngine(null));
+    refetchAuthStatus();
   }, [active]);
+
+  // A-9: chips are recomputed locally after every persisted change.
+  const refetchAuthStatus = () => {
+    invoke<PlatformAuthStatus[]>("auth_status")
+      .then((rows) => setAuthStatus(Array.isArray(rows) ? rows : []))
+      .catch(() => setAuthStatus([]));
+  };
 
   // S-2: changes apply immediately — every edit persists at once
   const apply = (next: Settings) => {
     setDraft(next);
     setSaveError(null);
-    invoke("set_settings", { settings: next }).catch((e) => setSaveError(String(e)));
+    invoke("set_settings", { settings: next })
+      .then(() => refetchAuthStatus())
+      .catch((e) => setSaveError(describeSaveError(String(e))));
   };
 
   const change = (patch: Partial<Settings>) => apply({ ...draft, ...patch });
@@ -129,29 +213,20 @@ export default function SettingsTab({
     }
   };
 
-  const browseCookies = async () => {
+  const changeAuth = (platform: PlatformId, patch: Partial<CookieSource>) => {
+    change({ auth: { ...draft.auth, [platform]: { ...draft.auth[platform], ...patch } } });
+  };
+
+  // A-5: the file is validated by the backend on save; an invalid file is
+  // refused with the reason (surfaced via saveError).
+  const browseCookies = async (platform: PlatformId) => {
     const picked = await open({
       multiple: false,
       filters: [{ name: "cookies", extensions: ["txt"] }],
     });
     if (typeof picked === "string") {
-      try {
-        // persist immediately; banner flow depends on it landing even if the
-        // settings draft is never saved
-        await invoke("set_cookie_file", { path: picked });
-        apply({ ...draft, cookie_file: picked, cookie_mode: "file" });
-      } catch (e) {
-        setSaveError(String(e));
-      }
+      changeAuth(platform, { mode: "file", path: picked });
     }
-  };
-
-  const changeCookieMode = (mode: CookieMode) => {
-    change({
-      cookie_mode: mode,
-      // file wins over mode on the backend; clear it so the choice is honest
-      cookie_file: mode === "file" ? draft.cookie_file : null,
-    });
   };
 
   const browseEngine = async () => {
@@ -184,6 +259,65 @@ export default function SettingsTab({
     }
   };
 
+  // X-4: the bounded connectivity probe (10 s, any HTTP status counts).
+  const testProxy = async () => {
+    if (proxyTesting) {
+      return;
+    }
+    setProxyTesting(true);
+    setProxyTest(null);
+    try {
+      setProxyTest(await invoke<ProxyTestResult>("test_proxy"));
+    } catch (e) {
+      setProxyTest({ ok: false, ms: 0, class: String(e) });
+    } finally {
+      setProxyTesting(false);
+    }
+  };
+
+  const chipFor = (status: PlatformAuthStatus | undefined, mode: CookieMode): string => {
+    if (!status) {
+      // no backend double: derive a coarse chip from the stored mode alone
+      switch (mode) {
+        case "browser":
+          return AUTH_LABELS.chipBrowser("Chrome");
+        case "file":
+          return AUTH_LABELS.chipFileOk;
+        default:
+          return AUTH_LABELS.chipNoLogin;
+      }
+    }
+    switch (status.chip) {
+      case "browser":
+        return AUTH_LABELS.chipBrowser("Chrome");
+      case "file_ok":
+        return AUTH_LABELS.chipFileOk;
+      case "file_bad":
+        return AUTH_LABELS.chipFileBad(COOKIE_REASONS[status.reason ?? ""] ?? status.reason ?? "?");
+      case "login_expected":
+        return AUTH_LABELS.chipLoginExpected(status.displayName);
+      default:
+        return AUTH_LABELS.chipNoLogin;
+    }
+  };
+
+  const warnFor = (key: string): string =>
+    key === "wrong_file" ? AUTH_LABELS.warnWrongFile : AUTH_LABELS.warnExpired;
+
+  const proxyTestLine = (): string => {
+    if (!proxyTest) {
+      return "";
+    }
+    if (proxyTest.ok) {
+      return draft.proxy.trim()
+        ? NETWORK_LABELS.works(proxyTest.ms)
+        : NETWORK_LABELS.directWorks(proxyTest.ms);
+    }
+    return proxyTest.class === "proxy_error"
+      ? NETWORK_LABELS.checkProxy
+      : NETWORK_LABELS.networkProblem;
+  };
+
   const sectionHeader = (id: SectionId) => (
     <div className="section-head">
       <h2>{SECTIONS[id]}</h2>
@@ -195,6 +329,71 @@ export default function SettingsTab({
       </button>
     </div>
   );
+
+  const sourceOptions = (platform: PlatformId) => {
+    const common = [
+      <option key="browser" value="browser">{AUTH_LABELS.sourceBrowser}</option>,
+      <option key="file" value="file">{AUTH_LABELS.sourceFile}</option>,
+      <option key="none" value="none">{AUTH_LABELS.sourceNone}</option>,
+    ];
+    return platform === "other"
+      ? common
+      : [<option key="default" value="default">{AUTH_LABELS.sourceDefault}</option>, ...common];
+  };
+
+  const authRow = (platform: PlatformId) => {
+    const status = authStatus.find((s) => s.platform === platform);
+    const name = status?.displayName ?? PLATFORM_NAMES[platform] ?? platform;
+    const source = draft.auth[platform];
+    return (
+      <section key={platform} className="auth-row" data-platform={platform}>
+        <div className="auth-row-head">
+          <span className="auth-platform">{name}</span>
+          <span className="auth-chip" data-testid={`chip-${platform}`}>
+            {chipFor(status, source.mode)}
+          </span>
+        </div>
+        <label>
+          <span>{AUTH_LABELS.source}</span>
+          <select
+            aria-label={`${AUTH_LABELS.source} — ${name}`}
+            value={source.mode}
+            onChange={(e) => changeAuth(platform, { mode: e.target.value as CookieMode })}
+          >
+            {sourceOptions(platform)}
+          </select>
+        </label>
+        {source.mode === "file" && (
+          <label>
+            <span>{AUTH_LABELS.cookiesFile}</span>
+            <input
+              value={source.path ?? ""}
+              aria-label={`${AUTH_LABELS.cookiesFile} — ${name}`}
+              onChange={(e) => changeAuth(platform, { path: e.target.value })}
+            />
+            <button
+              aria-label={`Browse cookies — ${name}`}
+              onClick={() => browseCookies(platform)}
+            >
+              {SETTINGS_LABELS.browse}
+            </button>
+          </label>
+        )}
+        {(status?.warnings ?? []).map((w) => (
+          <p key={w} className="hint warn-line">{warnFor(w)}</p>
+        ))}
+        <button
+          className="link-button"
+          aria-label={`${AUTH_LABELS.howTo} (${name})`}
+          onClick={() =>
+            invoke("open_guide", { platform }).catch(() => {})
+          }
+        >
+          {AUTH_LABELS.howTo}
+        </button>
+      </section>
+    );
+  };
 
   return (
     <div className="settings" hidden={!active}>
@@ -219,36 +418,53 @@ export default function SettingsTab({
 
       <div className="card">
         {sectionHeader("authorization")}
-        <label>
-          <span>{SETTINGS_LABELS.cookieSource}</span>
-          <select
-            aria-label={SETTINGS_LABELS.cookieSource}
-            value={draft.cookie_mode ?? "chrome"}
-            onChange={(e) => changeCookieMode(e.target.value as CookieMode)}
-          >
-            <option value="chrome">{SETTINGS_LABELS.cookieChrome}</option>
-            <option value="none">{SETTINGS_LABELS.cookieNone}</option>
-            <option value="file">{SETTINGS_LABELS.cookieFileOption}</option>
-          </select>
-        </label>
-        {draft.cookie_mode === "file" && (
-          <label>
-            <span>{SETTINGS_LABELS.cookiesFile}</span>
-            <input
-              value={draft.cookie_file ?? ""}
-              onChange={(e) => change({ cookie_file: e.target.value })}
-            />
-            <button aria-label="Browse cookies" onClick={browseCookies}>
-              {SETTINGS_LABELS.browse}
-            </button>
-          </label>
-        )}
-        <p className="hint">{SETTINGS_LABELS.cookieHint}</p>
+        {(["youtube", "instagram", "vk", "rutube", "other"] as PlatformId[]).map(authRow)}
+        <p className="hint">{AUTH_LABELS.hint}</p>
       </div>
 
       <div className="card">
         {sectionHeader("network")}
-        <p className="hint">{SETTINGS_LABELS.laterHint}</p>
+        <label>
+          <span>{NETWORK_LABELS.proxy}</span>
+          <input
+            value={draft.proxy}
+            aria-label={NETWORK_LABELS.proxy}
+            placeholder={NETWORK_LABELS.proxyPlaceholder}
+            onChange={(e) => change({ proxy: e.target.value })}
+          />
+        </label>
+        {draft.proxy.includes("@") && (
+          <p className="hint" data-testid="proxy-masked">
+            {NETWORK_LABELS.masked(maskProxy(draft.proxy))}
+          </p>
+        )}
+        {(["youtube", "instagram", "vk", "rutube", "other"] as PlatformId[]).map((p) => {
+          const name =
+            authStatus.find((s) => s.platform === p)?.displayName ??
+            PLATFORM_NAMES[p] ??
+            p;
+          return (
+            <label key={p}>
+              <span>{NETWORK_LABELS.override(name)}</span>
+              <input
+                value={draft.proxy_overrides[p]}
+                aria-label={NETWORK_LABELS.override(name)}
+                placeholder={NETWORK_LABELS.overridePlaceholder}
+                onChange={(e) =>
+                  change({ proxy_overrides: { ...draft.proxy_overrides, [p]: e.target.value } })
+                }
+              />
+            </label>
+          );
+        })}
+        <button onClick={testProxy} disabled={proxyTesting}>
+          {proxyTesting ? NETWORK_LABELS.testing : NETWORK_LABELS.testConnection}
+        </button>
+        {proxyTest && (
+          <p className="hint" role="status" data-testid="proxy-test-result">
+            {proxyTestLine()}
+          </p>
+        )}
       </div>
 
       <div className="card">
@@ -315,4 +531,23 @@ export default function SettingsTab({
       )}
     </div>
   );
+}
+
+// X-5: credentials are masked everywhere the app shows the address. The
+// real value lives only in the input the user is typing into and in the
+// settings file; this mirrors the Rust `proxy::mask`.
+export function maskProxy(addr: string): string {
+  const trimmed = addr.trim();
+  const schemeSplit = trimmed.indexOf("://");
+  if (schemeSplit < 0) {
+    return trimmed;
+  }
+  const scheme = trimmed.slice(0, schemeSplit);
+  const rest = trimmed.slice(schemeSplit + 3);
+  const at = rest.lastIndexOf("@");
+  if (at < 0) {
+    return trimmed;
+  }
+  const user = rest.slice(0, at).split(":")[0];
+  return `${scheme}://${user}:•••@${rest.slice(at + 1)}`;
 }

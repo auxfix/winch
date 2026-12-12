@@ -145,6 +145,16 @@ fix.
 - `src-tauri/src/platform.rs` — the platform profile table and the pure,
   offline link normalizer/classifier (`normalize` → `classify` → badge).
   **Adding a platform is one profile row plus its tests, nothing else.**
+- `src-tauri/src/auth.rs` — per-platform cookie sources: the A-2
+  resolution chain (`resolve`), cookies.txt validation (A-5), warnings,
+  status chips, the `login_warning` hook (A-11) the preview/queue call.
+- `src-tauri/src/proxy.rs` — proxy validation, credential masking
+  (`user:•••@host`), override-before-global resolution (X-1…X-6).
+- `src-tauri/src/errors.rs` — THE one error classifier
+  (`classify(output, platform, phase)`): phrase tables → class + sentence
+  + one action + retry flag. **Every new engine error gets a table row
+  and a test; phrase tables live here and only here** (the old YouTube
+  cookie detector was absorbed by it).
 - Every settings read goes through the ONE migration function
   (`settings::migrate`) — schema version in the file, 0.0.x format migrates
   forward, unknown keys preserved, invalid value → default + one notice.

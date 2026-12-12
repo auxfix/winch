@@ -116,14 +116,17 @@ obligation to Winch's own code:
 
 ## Rust dependencies
 
-The resolved tree contains 480 crates (`src-tauri/Cargo.lock` — the exact,
-reproducible list). All 479 external crates declare permissive licenses;
+The resolved tree contains 523 crates (`src-tauri/Cargo.lock` — the exact,
+reproducible list). All 522 external crates declare permissive licenses;
 **none is copyleft** (no GPL/LGPL/AGPL anywhere in the dependency tree). The
 mix is dominated by MIT and Apache-2.0 (often dual-licensed), with smaller
 numbers of Unicode-3.0, Zlib, ISC, BSD-3-Clause, Apache-2.0, CDLA-Permissive-2.0
 (webpki-root-certs), and MPL-2.0 (cssparser, selectors, option-ext). The
 MPL-2.0 files are published crate sources, available from their upstream
-repositories listed in `Cargo.lock`.
+repositories listed in `Cargo.lock`. Added in PR 4: `tauri-plugin-opener`
+(MIT OR Apache-2.0 — the cookies-guide opener, capability-scoped to the
+website host) and the `socks` feature of `reqwest` (same crate, permissive,
+TLS backend unchanged).
 
 ## Frontend & tooling
 

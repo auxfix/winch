@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { NOT_A_LINK_HINT, URL_PLACEHOLDER } from "../strings";
+import {
+  COOKIE_BANNER,
+  ERROR_ACTIONS,
+  NOT_A_LINK_HINT,
+  STALE_ENGINE_HINT,
+  TECHNICAL_DETAILS,
+  URL_PLACEHOLDER,
+} from "../strings";
 
 type Mode = "audio" | "video";
 
@@ -28,8 +35,12 @@ interface FinishedPayload {
   type: "finished";
   ok: boolean;
   message: string;
+  // E-1/E-4: the classifier's sentence and class (absent in old payloads)
+  sentence?: string;
+  errorClass?: string;
+  // E-3: the engine build is older than 14 days and the class qualifies
+  offerUpdateEngine?: boolean;
   stderrTail: string;
-  cookieIssue: boolean;
 }
 interface LogPayload {
   type: "log";
@@ -44,12 +55,42 @@ const PROGRESS_THROTTLE_MS = 100;
 
 const LOG_LIMIT = 60;
 
-export default function DownloadTab({ blocked = false }: { blocked?: boolean }) {
+// E-1: at most ONE primary action per class (the classifier owns the table;
+// this only maps the class to its label + handler).
+const ACTION_BY_CLASS: Record<string, string> = {
+  disk_full: "choose_folder",
+  permission_denied: "choose_folder",
+  path_too_long: "shorten_name",
+  proxy_error: "check_proxy",
+  auth_required: "add_cookies",
+  geo_blocked: "setup_proxy",
+  unsupported_url: "update_engine",
+  engine_broken: "open_settings",
+  network: "retry",
+  postprocess_failed: "retry",
+  unknown: "retry",
+};
+
+interface ErrorState {
+  message: string;
+  sentence: string;
+  errorClass: string;
+  offerUpdateEngine: boolean;
+  stderrTail: string;
+}
+
+export default function DownloadTab({
+  blocked = false,
+  onOpenSettings,
+}: {
+  blocked?: boolean;
+  onOpenSettings?: () => void;
+}) {
   const [url, setUrl] = useState("");
   const [mode, setMode] = useState<Mode>("audio");
   const [status, setStatus] = useState<Status>("idle");
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [error, setError] = useState<{ message: string; stderrTail: string } | null>(null);
+  const [error, setError] = useState<ErrorState | null>(null);
   const [cookieBanner, setCookieBanner] = useState(false);
   // platform badge / invalid-link hint from the offline classifier (P-3…P-5)
   const [platform, setPlatform] = useState<string | null>(null);
@@ -59,6 +100,7 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
   const pendingProgress = useRef<Progress | null>(null);
   const flushTimer = useRef<number | null>(null);
   const [logLines, setLogLines] = useState<string[]>([]);
+  const [updateBusy, setUpdateBusy] = useState(false);
 
   useEffect(() => {
     let unlisten: (() => void) | undefined;
@@ -108,8 +150,14 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
           pendingProgress.current = null;
           setStatus(p.ok ? "done" : "error");
           if (!p.ok) {
-            setError({ message: p.message, stderrTail: p.stderrTail });
-            setCookieBanner(p.cookieIssue);
+            setError({
+              message: p.message,
+              sentence: p.sentence ?? p.message,
+              errorClass: p.errorClass ?? "",
+              offerUpdateEngine: p.offerUpdateEngine ?? false,
+              stderrTail: p.stderrTail,
+            });
+            setCookieBanner(p.errorClass === "auth_required");
           }
           break;
         case "log":
@@ -165,7 +213,13 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
     setCookieBanner(false);
     invoke("start_download", { url: url.trim(), mode }).catch((e) => {
       setStatus("error");
-      setError({ message: String(e), stderrTail: String(e) });
+      setError({
+        message: String(e),
+        sentence: String(e),
+        errorClass: "",
+        offerUpdateEngine: false,
+        stderrTail: String(e),
+      });
     });
   };
 
@@ -185,8 +239,44 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
     }
   };
 
+  const updateEngine = async () => {
+    if (updateBusy) {
+      return;
+    }
+    setUpdateBusy(true);
+    try {
+      await invoke("update_engine");
+    } catch {
+      // the button is an offer; a failed update keeps the error card as-is
+    } finally {
+      setUpdateBusy(false);
+    }
+  };
+
+  // E-1: the at-most-one primary action for the classified failure
+  const runPrimaryAction = (action: string) => {
+    switch (action) {
+      case "add_cookies":
+        pickCookieFile();
+        break;
+      case "retry":
+        start();
+        break;
+      case "update_engine":
+        updateEngine();
+        break;
+      default:
+        onOpenSettings?.();
+    }
+  };
+
   const running = status === "running";
   const pct = progress?.pct ?? null;
+  const primaryAction = error ? ACTION_BY_CLASS[error.errorClass] : undefined;
+  // E-3: the extra Update-engine offer only when the backend says the build
+  // is stale AND the primary action is not already "Update engine"
+  const showStaleEngineOffer =
+    error?.offerUpdateEngine && primaryAction !== "update_engine";
 
   return (
     <div className="download">
@@ -271,7 +361,7 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
             {progress?.eta && <span className="meta-chip">ETA {progress.eta}</span>}
           </div>
           {pct === null && (
-            <p className="hint">Talking to YouTube — bot-check retries can take a minute.</p>
+            <p className="hint">Talking to the site — bot-check retries can take a minute.</p>
           )}
         </div>
       )}
@@ -286,19 +376,37 @@ export default function DownloadTab({ blocked = false }: { blocked?: boolean }) 
         <div className="card error-card" role="alert">
           {cookieBanner && (
             <div className="cookie-banner" data-testid="cookie-banner">
-              <p>
-                Couldn't read Chrome cookies. Close Chrome and retry, or pick
-                your cookies.txt (exported once, stored and reused).
-              </p>
-              <button onClick={pickCookieFile}>Pick cookies.txt</button>
+              <p>{COOKIE_BANNER.text}</p>
+              <button onClick={pickCookieFile}>{COOKIE_BANNER.pick}</button>
             </div>
           )}
           <div className="error-head">
             <span aria-hidden className="error-icon">⚠️</span>
-            <p className="error-line">{error.message}</p>
+            {/* E-1: the classifier's plain sentence, not the raw engine text */}
+            <p className="error-line" data-testid="error-sentence">
+              {error.sentence}
+            </p>
           </div>
+          {primaryAction && (
+            <button
+              data-testid="error-action"
+              onClick={() => runPrimaryAction(primaryAction)}
+              disabled={updateBusy && primaryAction === "update_engine"}
+            >
+              {ERROR_ACTIONS[primaryAction]}
+            </button>
+          )}
+          {showStaleEngineOffer && (
+            <div className="stale-engine-offer">
+              <p className="hint">{STALE_ENGINE_HINT}</p>
+              <button onClick={updateEngine} disabled={updateBusy}>
+                {ERROR_ACTIONS.update_engine}
+              </button>
+            </div>
+          )}
+          {/* E-1: the raw engine output stays collapsed */}
           <details>
-            <summary>Full engine output</summary>
+            <summary>{TECHNICAL_DETAILS}</summary>
             <pre>{error.stderrTail}</pre>
           </details>
         </div>

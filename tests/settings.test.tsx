@@ -104,3 +104,92 @@ describe("Settings sections (S-3)", () => {
     );
   });
 });
+
+// --- PR 4: Authorization (A-9…A-11) and Network (X-1…X-6) -------------------
+
+const AUTH_ROWS = [
+  { platform: "youtube", displayName: "YouTube", guideAnchor: "#youtube", loginExpected: false, chip: "file_ok", resolved: "file", reason: null, warnings: ["expired"] },
+  { platform: "instagram", displayName: "Instagram", guideAnchor: "#instagram", loginExpected: true, chip: "login_expected", resolved: "none", reason: null, warnings: [] },
+  { platform: "vk", displayName: "VK", guideAnchor: "#vk", loginExpected: true, chip: "browser", resolved: "browser", reason: null, warnings: [] },
+  { platform: "rutube", displayName: "Rutube", guideAnchor: "#rutube", loginExpected: false, chip: "no_login", resolved: "none", reason: null, warnings: [] },
+  { platform: "other", displayName: "Other site", guideAnchor: "#other", loginExpected: false, chip: "file_bad", resolved: "file", reason: "file_not_netscape", warnings: [] },
+];
+
+describe("Authorization section (A-9…A-11)", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_settings")
+        return Promise.resolve({ settings: { ...V2_SETTINGS }, notice: null });
+      if (cmd === "auth_status") return Promise.resolve(AUTH_ROWS);
+      return Promise.resolve(undefined);
+    });
+    window.confirm = vi.fn(() => false);
+  });
+
+  it("renders one status chip per platform, computed from auth_status", async () => {
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    expect((await screen.findByTestId("chip-youtube")).textContent).toBe(
+      "cookies.txt — valid"
+    );
+    expect(screen.getByTestId("chip-instagram").textContent).toBe(
+      "Instagram usually needs a login — add a cookies.txt file"
+    );
+    expect(screen.getByTestId("chip-vk").textContent).toBe("Browser: Chrome");
+    expect(screen.getByTestId("chip-rutube").textContent).toBe("No login needed");
+    expect(screen.getByTestId("chip-other").textContent).toBe(
+      "Check this file (not a cookies.txt (Netscape) file)"
+    );
+  });
+
+  it("shows non-blocking warnings and a how-to button per platform", async () => {
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    expect(await screen.findByText(/cookies may have expired/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", {
+        name: /How do I get cookies\.txt\? \(YouTube\)/i,
+      })
+    ).toBeInTheDocument();
+    // no network probing happened: only auth_status/get_settings were asked
+    expect(invokeMock).not.toHaveBeenCalledWith("test_proxy", expect.anything());
+  });
+});
+
+describe("Network section (X-1…X-6)", () => {
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_settings")
+        return Promise.resolve({
+          settings: { ...V2_SETTINGS, proxy: "socks5://127.0.0.1:1080" },
+          notice: null,
+        });
+      if (cmd === "auth_status") return Promise.resolve([]);
+      if (cmd === "test_proxy")
+        return Promise.resolve({ ok: true, ms: 240, class: "" });
+      return Promise.resolve(undefined);
+    });
+    window.confirm = vi.fn(() => false);
+  });
+
+  it("shows the proxy field, per-platform overrides and the test result", async () => {
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    await screen.findByLabelText("Proxy");
+    expect(screen.getByLabelText("YouTube proxy override")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /test connection/i }));
+    await waitFor(() => {
+      expect(invokeMock).toHaveBeenCalledWith("test_proxy");
+    });
+    expect(
+      await screen.findByTestId("proxy-test-result")
+    ).toHaveTextContent("Proxy works (240 ms)");
+  });
+
+  it("masks credentials in the shown address (X-5)", async () => {
+    const { maskProxy } = await import("../src/components/SettingsTab");
+    expect(maskProxy("socks5://alice:secret@host:1080")).toBe(
+      "socks5://alice:•••@host:1080"
+    );
+    expect(maskProxy("http://host:3128")).toBe("http://host:3128");
+  });
+});

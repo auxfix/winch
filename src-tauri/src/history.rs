@@ -1,6 +1,8 @@
 //! Download history persistence: JSON of entries in app-data dir, newest
 //! first, capped. Same path-injectable pattern as settings.
 
+use crate::errors::tail_for_storage;
+
 pub const HISTORY_MAX: usize = 200;
 
 #[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -12,6 +14,25 @@ pub struct HistoryEntry {
     pub ok: bool,
     pub ts: i64,
     pub file_path: Option<String>,
+    // --- E-4: failure classification (missing on 0.0.x/PR-3 entries, which
+    // load as None and render with sensible defaults) ---
+    /// The classifier's class (`errors::ErrorClass::as_str`).
+    pub error_class: Option<String>,
+    /// The plain sentence shown to the user.
+    pub error_message: Option<String>,
+    /// At most the LAST 2000 characters of raw engine output.
+    pub engine_output: Option<String>,
+}
+
+impl HistoryEntry {
+    /// Fill the failure fields (E-4): class, sentence, and the engine
+    /// output tail truncated for storage. Never stores a cookie value —
+    /// the A-7 test in `auth` scans serialized entries.
+    pub fn failure(&mut self, class: &str, sentence: &str, engine_output: &str) {
+        self.error_class = Some(class.to_string());
+        self.error_message = Some(sentence.to_string());
+        self.engine_output = Some(tail_for_storage(engine_output));
+    }
 }
 
 pub struct HistoryStore {
@@ -77,7 +98,46 @@ mod tests {
             ok,
             ts: 1_760_800_000_000,
             file_path: Some("/media/music/song.mp3".into()),
+            error_class: None,
+            error_message: None,
+            engine_output: None,
         }
+    }
+
+    #[test]
+    fn old_entries_without_failure_fields_load_with_defaults() {
+        // a PR-3-era entry carries no error fields; serde defaults fill them
+        let path = temp_path("legacy_fields");
+        std::fs::write(
+            &path,
+            r#"[{"url":"https://youtu.be/x","title":"t","mode":"audio","ok":false,"ts":1,"filePath":null}]"#,
+        )
+        .unwrap();
+        let entries = HistoryStore::new(&path).load();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].error_class, None);
+        assert_eq!(entries[0].error_message, None);
+        assert_eq!(entries[0].engine_output, None);
+    }
+
+    #[test]
+    fn failure_records_class_sentence_and_capped_output() {
+        let path = temp_path("failure_fields");
+        let store = HistoryStore::new(&path);
+        let mut e = entry("x", false);
+        e.failure("auth_required", "YouTube needs you to sign in.", "tail");
+        store.append(&e).unwrap();
+        let loaded = store.load();
+        assert_eq!(loaded[0].error_class.as_deref(), Some("auth_required"));
+        assert_eq!(
+            loaded[0].error_message.as_deref(),
+            Some("YouTube needs you to sign in.")
+        );
+        assert_eq!(loaded[0].engine_output.as_deref(), Some("tail"));
+        // the output cap: 3000 chars in, 2000 out
+        let mut e = entry("y", false);
+        e.failure("unknown", "Something went wrong.", &"ж".repeat(3000));
+        assert_eq!(e.engine_output.as_ref().unwrap().chars().count(), 2000);
     }
 
     #[test]

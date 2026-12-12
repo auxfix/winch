@@ -216,7 +216,10 @@ export default function App() {
       {/* all tabs stay mounted so in-flight download state survives switching */}
       <main className="content">
         <section className="panel" hidden={tab !== "download"} role="tabpanel">
-          <DownloadTab blocked={blocked} />
+          <DownloadTab
+            blocked={blocked}
+            onOpenSettings={() => setTab("settings")}
+          />
         </section>
         <section className="panel" hidden={tab !== "history"} role="tabpanel">
           <HistoryTab active={tab === "history"} />
