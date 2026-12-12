@@ -1445,3 +1445,55 @@ is this entry; the UI half appends below when it lands.
   +5 file actions); vitest unchanged (no `src/` file touched); clippy
   `-D warnings` green. **CI:** pending — filled by the next commit per
   the work-log convention.
+- **UI half (this commit).** The Download tab is queue-first; the legacy
+  single-download path is gone end to end. Full account:
+  `docs/context/13_queue_ui.context.md`.
+  - `src/components/queue/` — `types.ts` (the serde-camelCase `Job`
+    mirror), `useQueue.ts` (`get_queue` + the job-keyed events; per-row
+    100 ms progress coalescing with a leading edge — state changes bypass
+    the throttle; snapshots merge, so a slow `get_queue` never wipes a
+    row an event just added), `JobRow.tsx` (memoized row per Q-13:
+    thumbnail placeholder with the `renderThumbnail` hook for the preview
+    PR, title, platform badge, phase, indeterminate bar without a
+    percentage (Q-5), bytes/speed/ETA, hold prose, retry countdown, the
+    N-7 Continue-anyway prompt (`resume_job(id, force)`), the E-1 failure
+    row (plain sentence, one primary action, raw output under Technical
+    details), the A-4 guidance hint, the job menu (Restart from scratch /
+    Show in folder / Copy file path), Open with the `noHandler` fallback
+    (L-1), dismiss; Space on a focused row pauses/resumes; cancel asks
+    only on an active job), `QueueList.tsx` (the Q-11 recovery banner →
+    `resume_all`, the N-6 queue-wide folder-hold banner, collapsible
+    batch headers "Playlist: {title} (finished of total)"). New
+    `ConfirmDialog.tsx` (plain translucent backdrop, no blur) and
+    `Tooltip.tsx` (CSS-only, hover + focus).
+  - The primary button is "Add to queue" → `add_to_queue` (audio maps to
+    the mp3 preset, video keeps the remembered preset via
+    `derive_mode`); Enter adds immediately; Ctrl/Cmd+V anywhere in the
+    tab outside a text field pastes into the field and calls the
+    `onLinkPasted` hook, Esc calls `onCancelPreview` (both no-ops until
+    the preview PR fills them); Ctrl/Cmd+1/2/3 switch tabs; `App.tsx`
+    enables the quit guard at startup and answers `quitRequested` with
+    "Quit? N downloads will be paused and can be resumed next time."
+    (Quit → `confirm_quit`, Stay).
+  - **Legacy removal.** `start_download`, `StartOutcome`, the `running`
+    guard and the whole mirror are deleted: `QueueEvent` gained
+    `Log { id, line, phase }` (narrative lines are job-keyed, feeding the
+    active row's engine log), `DownloadEvent` lost
+    `Started/Progress/Finished/Log` and gained `JobLog` + `AppLog` (the
+    store-failure diagnostics no row owns). Dead with the path:
+    `file_title`, `history_entry`, `presets::PRESET_IDS` (the
+    every-preset-parses test owns its id list now) and the unused
+    downloader imports; `proxy::mask` stays with `#[allow(dead_code)]` +
+    a comment — it is X-5's rule and its tests live beside it; the UI
+    masks in TS today, G-5 diagnostics will call it.
+  - **Tests.** vitest 70 → **88** (download-tab and cookie-flow
+    rewritten against the queue — coverage moved, not deleted;
+    queue-ui.test.tsx new: rows per state, prompts, countdown, batch
+    count, cancel confirm vs immediate, recovery banner, quit dialog,
+    keyboard, labels/tooltips; app.test.tsx gained quit + Ctrl+1/2/3 and
+    its two theme assertions sit inside `waitFor` now — they flaked once
+    on a slow macOS runner because the effect applies the theme one tick
+    after the label). cargo 245 → **243** (the mirror test and the
+    mask-argv test went with their features); clippy `-D warnings`
+    green. **CI:** linked in the pull request (no push from this
+    iteration, per the ground rules).

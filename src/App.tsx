@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import ConfirmDialog from "./components/ConfirmDialog";
 import DownloadTab from "./components/DownloadTab";
 import HistoryTab from "./components/HistoryTab";
 import SettingsTab from "./components/SettingsTab";
 import {
   BRAND_NAME,
   FOOTER,
+  QUEUE,
   TAGLINE,
   THEME_ORDER,
   migrationBanner,
@@ -77,6 +80,8 @@ export default function App() {
   const [health, setHealth] = useState<HealthReport | null>(null);
   const [migration, setMigration] = useState<MigrationStatus | null>(null);
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
+  // Q-10: unfinished-job count the quit guard reported on a close attempt
+  const [quitAsk, setQuitAsk] = useState<number | null>(null);
 
   const checkHealth = useCallback(() => {
     invoke<HealthReport>("health_check")
@@ -102,6 +107,38 @@ export default function App() {
       })
       .catch(() => {}); // dev/no-backend: stay on the cache/system theme
   }, [checkHealth]);
+
+  // Q-10: closing the window with unfinished jobs asks here instead. The
+  // guard is enabled once at startup; `confirm_quit` really exits.
+  useEffect(() => {
+    invoke("set_quit_guard", { enabled: true }).catch(() => {}); // dev/no-backend
+    let unlisten: (() => void) | undefined;
+    listen<{ type: string; unfinished?: number }>("download-event", (e) => {
+      if (e.payload?.type === "quitRequested") {
+        setQuitAsk(e.payload.unfinished ?? 0);
+      }
+    }).then((fn) => {
+      unlisten = fn;
+    });
+    return () => unlisten?.();
+  }, []);
+
+  // U-6: Ctrl/Cmd+1/2/3 switch tabs from anywhere in the window
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) {
+        return;
+      }
+      const tabs = ["download", "history", "settings"] as const;
+      const i = ["1", "2", "3"].indexOf(e.key);
+      if (i !== -1) {
+        e.preventDefault();
+        setTab(tabs[i]);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   const blocked = health !== null && !health.ok;
   const missing = health?.components.filter((c) => !c.ok) ?? [];
@@ -228,6 +265,19 @@ export default function App() {
           <SettingsTab active={tab === "settings"} onThemeChanged={setTheme} />
         </section>
       </main>
+
+      {quitAsk !== null && (
+        <ConfirmDialog
+          title={QUEUE.quitDialog.title(quitAsk)}
+          confirmLabel={QUEUE.quitDialog.quit}
+          cancelLabel={QUEUE.quitDialog.stay}
+          onConfirm={() => {
+            setQuitAsk(null);
+            invoke("confirm_quit").catch(() => {});
+          }}
+          onCancel={() => setQuitAsk(null)}
+        />
+      )}
 
       <footer className="app-footer">
         <span>{FOOTER}</span>

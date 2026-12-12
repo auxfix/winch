@@ -967,3 +967,88 @@ pre::-webkit-scrollbar {
   color: var(--text-dim);
   font-size: 0.9rem;
 }
+
+/* --- Queue UI (PR 8) — no animations beyond the indeterminate bar --- */
+
+.queue-area { display: flex; flex-direction: column; gap: 10px; }
+
+.banner-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.banner-card p { margin: 0; }
+
+.batch { border: 1px solid var(--border, #444); border-radius: 10px; overflow: hidden; }
+.batch-header {
+  width: 100%; text-align: left; padding: 8px 12px; background: transparent;
+  border: 0; cursor: pointer; font-weight: 600; color: inherit;
+}
+.queue-list { display: flex; flex-direction: column; }
+
+.queue-row {
+  display: flex; gap: 10px; padding: 10px; align-items: flex-start;
+  border-top: 1px solid var(--border, #444);
+}
+.batch .queue-row:first-child { border-top: 0; }
+.queue-row > .queue-area { display: contents; }
+.queue-row:focus-visible { outline: 2px solid var(--accent, #6aa9ff); outline-offset: -2px; }
+
+.row-thumb {
+  width: 64px; height: 40px; border-radius: 6px; flex: 0 0 auto;
+  background: var(--thumb-bg, rgba(128, 128, 128, 0.25));
+}
+.row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.row-line1 { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.row-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-sub {
+  color: var(--text-dim, #999); font-size: 12px;
+  display: flex; gap: 10px; flex-wrap: wrap; align-items: center;
+}
+.row-error { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+
+.row-actions { display: flex; gap: 4px; align-items: center; opacity: 0; flex: 0 0 auto; }
+.queue-row:hover .row-actions,
+.queue-row:focus-within .row-actions { opacity: 1; }
+
+.icon-btn {
+  background: transparent; border: 1px solid var(--border, #444); border-radius: 6px;
+  padding: 2px 7px; cursor: pointer; color: inherit; font-size: 14px; line-height: 1.4;
+}
+
+.row-prompt {
+  display: flex; flex-direction: column; gap: 6px; padding: 8px;
+  border: 1px solid var(--border, #444); border-radius: 8px;
+}
+.prompt-actions { display: flex; gap: 8px; }
+.row-log pre { max-height: 120px; overflow: auto; font-size: 11px; margin: 4px 0 0; }
+
+.job-menu { position: relative; }
+.job-menu summary { list-style: none; cursor: pointer; }
+.job-menu summary::-webkit-details-marker { display: none; }
+.job-menu .menu-items {
+  position: absolute; right: 0; top: 100%; z-index: 30; min-width: 200px;
+  background: var(--card-bg, #222); border: 1px solid var(--border, #444);
+  border-radius: 8px; display: flex; flex-direction: column;
+}
+.menu-items button {
+  text-align: left; padding: 8px 12px; background: transparent; border: 0;
+  color: inherit; cursor: pointer;
+}
+.menu-items button:hover { background: rgba(128, 128, 128, 0.2); }
+
+/* U-6: tooltip without animation loops */
+.tip-wrap { position: relative; display: inline-flex; }
+.tip {
+  display: none; position: absolute; bottom: calc(100% + 4px); left: 50%;
+  transform: translateX(-50%); z-index: 40; pointer-events: none;
+  background: var(--tip-bg, #111); color: var(--tip-fg, #fff);
+  padding: 3px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap;
+}
+.tip-wrap:hover .tip,
+.tip-wrap:focus-within .tip { display: block; }
+
+.dialog-backdrop {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex; align-items: center; justify-content: center;
+}
+.dialog { max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
+.dialog-title { margin: 0; font-weight: 600; }
+.dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }

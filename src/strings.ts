@@ -303,6 +303,88 @@ export const STALE_ENGINE_HINT = "Your engine is older than 14 days — updating
 // back to its default (S-1).
 export const SETTINGS_NOTICE = "Some settings had invalid values and were reset to their defaults.";
 
+// --- Queue UI (Q-2…Q-14, Q-10/Q-11, U-6; PR 8) ----------------------------------
+
+export const QUEUE = {
+  addBtn: "Add to queue",
+  stateLabels: {
+    queued: "Queued",
+    preparing: "Starting",
+    downloading: "Downloading",
+    postprocessing: "Processing",
+    paused: "Paused",
+    completed: "Completed",
+    failed: "Failed",
+    cancelled: "Cancelled",
+  },
+  // hold reasons → prose (the platform name comes from the job)
+  holdWaiting: (platform: string) => `waiting for another ${platform} download`,
+  holdRecovered: "will stay paused until you resume it",
+  holdFolder: "The download folder is missing or not writable.",
+  resume: "Resume",
+  pause: "Pause",
+  cancel: "Cancel",
+  retry: "Retry",
+  dismiss: "Dismiss",
+  open: "Open",
+  restartFromScratch: "Restart from scratch",
+  showInFolder: "Show in folder",
+  copyPath: "Copy file path",
+  jobMenu: "More actions",
+  noHandler: "No app is registered to open this file.",
+  retryCountdown: (secs: number, attempt: number, total: number) =>
+    `Retrying in ${secs} s (${attempt} of ${total})`,
+  needsSpace: {
+    title: "Not enough space on the disk.",
+    continueAnyway: "Continue anyway",
+    cancel: "Cancel",
+  },
+  cancelConfirm: {
+    title: "Cancel this download?",
+    confirm: "Cancel download",
+    keep: "Keep downloading",
+  },
+  restartBanner: (n: number) =>
+    `${n} ${n === 1 ? "download was" : "downloads were"} paused — Resume all`,
+  resumeAll: "Resume all",
+  batchHeader: (title: string, done: number, total: number) =>
+    `Playlist: ${title} (${done} of ${total})`,
+  quitDialog: {
+    title: (n: number) =>
+      `Quit? ${n} ${n === 1 ? "download" : "downloads"} will be paused and can be resumed next time.`,
+    quit: "Quit",
+    stay: "Stay",
+  },
+  // U-6: every icon button has an accessible label AND a tooltip
+  tip: {
+    pause: "Pause this download",
+    resume: "Resume this download",
+    cancel: "Cancel this download",
+    retry: "Retry this download",
+    menu: "More actions",
+    dismiss: "Remove from the list",
+    open: "Open the downloaded file",
+  },
+  bytesOf: (done: string, total: string | null) =>
+    total ? `${done} of ${total}` : done,
+  engineLog: "Engine log",
+  starting: "starting…",
+} as const;
+
+// bytes → "1.4 GB" (row sizes; the backend formats the N-7 prompt itself)
+export function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "";
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = bytes;
+  let u = 0;
+  while (v >= 1024 && u < units.length - 1) {
+    v /= 1024;
+    u += 1;
+  }
+  const rounded = v >= 100 ? Math.round(v) : Math.round(v * 10) / 10;
+  return `${rounded} ${units[u]}`;
+}
+
 // Theme vocabulary shared by the shell toggle and the settings section.
 export type Theme = "system" | "light" | "dark";
 export const THEME_ORDER: Theme[] = ["system", "light", "dark"];

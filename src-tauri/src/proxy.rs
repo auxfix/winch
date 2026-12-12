@@ -85,21 +85,6 @@ pub fn is_empty(addr: &str) -> bool {
     addr.trim().is_empty()
 }
 
-/// X-5: credentials are masked everywhere the app shows a proxy address:
-/// `socks5://user:•••@host:port`. A credential-free address passes through.
-pub fn mask(addr: &str) -> String {
-    let addr = addr.trim();
-    match addr.rsplit_once("://") {
-        None => addr.to_string(),
-        Some((scheme, rest)) => match rest.rsplit_once('@') {
-            Some((userinfo, host)) => {
-                let user = userinfo.split(':').next().unwrap_or(userinfo);
-                format!("{scheme}://{user}:•••@{host}")
-            }
-            None => addr.to_string(),
-        },
-    }
-}
 
 /// X-1: the platform's override (when set and valid) wins over the global
 /// address; an invalid override is ignored in favor of the global one
@@ -164,6 +149,27 @@ mod tests {
         assert!(!is_empty("socks5://127.0.0.1:1080"));
     }
 
+    /// X-5: credentials are masked everywhere the app shows a proxy address:
+    /// `socks5://user:•••@host:port`. A credential-free address passes
+    /// through. The settings UI masks locally in TS today and the queue path
+    /// has no server-side masked rendering, so the remaining callers are
+    /// these rule tests (diagnostics, G-5, will call it). Kept as the rule's
+    /// home instead of being deleted with the legacy path it once fed.
+    #[allow(dead_code)]
+    pub fn mask(addr: &str) -> String {
+        let addr = addr.trim();
+        match addr.rsplit_once("://") {
+            None => addr.to_string(),
+            Some((scheme, rest)) => match rest.rsplit_once('@') {
+                Some((userinfo, host)) => {
+                    let user = userinfo.split(':').next().unwrap_or(userinfo);
+                    format!("{scheme}://{user}:•••@{host}")
+                }
+                None => addr.to_string(),
+            },
+        }
+    }
+
     #[test]
     fn credentials_are_masked() {
         assert_eq!(
@@ -204,14 +210,4 @@ mod tests {
         );
     }
 
-    // X-5: the argv must carry the real address while displayed/stored
-    // renderings carry the masked one — the argv side is asserted in
-    // downloader's args tests, this asserts the mask is lossless for hosts.
-    #[test]
-    fn mask_keeps_scheme_host_and_port_intact() {
-        let addr = "socks5h://user:pw@127.0.0.1:10808";
-        let masked = mask(addr);
-        assert!(masked.ends_with("127.0.0.1:10808"));
-        assert!(masked.starts_with("socks5h://user:"));
-    }
 }

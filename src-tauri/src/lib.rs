@@ -1,12 +1,7 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use auth::ResolvedAuth;
-use downloader::{
-    build_args, parse_error_line, parse_final_file, parse_progress_line, run_engine_tracked,
-    should_retry_without_cookies, DownloadMode, EngineConfig,
-};
 use history::{HistoryEntry, HistoryStore};
 use metadata::{MetadataConfig, MetadataError, MetadataInfo, RunOutcome};
 use platform::Platform;
@@ -38,7 +33,6 @@ mod updater;
 
 struct AppState {
     store: Arc<Mutex<SettingsStore>>,
-    running: Arc<AtomicBool>,
     history: Arc<HistoryStore>,
     /// Outcome of the one-time 0.0.x data import (ran during setup, before
     /// anything read settings or history); surfaced via `migration_status`.
@@ -59,51 +53,29 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// The queue variants carry a full row on purpose (one event re-renders
-/// one row); the legacy shapes stay small, hence the clippy allow.
+/// Queue events carry a full row on purpose (one event re-renders one
+/// row); every variant is keyed by job id (Q-13).
 #[allow(clippy::large_enum_variant)]
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 enum DownloadEvent {
-    Started {
-        url: String,
-    },
-    Progress {
-        pct: f64,
-        speed: Option<String>,
-        eta: Option<String>,
-        /// F-9: `download` | `merge` | `convert` — "Converting" renders
-        /// as its own phase (additive field; the shape is unchanged).
-        phase: String,
-    },
-    Finished {
-        ok: bool,
-        /// The parsed engine error line (kept for the history title fallback).
-        message: String,
-        /// E-1: the classifier's plain sentence — what the failure UI shows.
-        sentence: String,
-        /// E-1/E-4: the error class (`errors::ErrorClass::as_str`).
-        error_class: String,
-        /// E-3: the engine build is stale enough that updating may fix it.
-        offer_update_engine: bool,
-        stderr_tail: String,
-        /// F-3: the "saved as MKV" note when the container rescue fired.
-        note: Option<String>,
-    },
-    /// Non-progress engine narrative (warnings, retries) for the live log.
-    Log {
-        line: String,
-        /// F-9: the phase the line came from.
-        phase: String,
-    },
-    // --- PR 7: the queue speaks on the same channel, every event keyed by
-    // the job id (Q-13). During the transition the LEGACY shapes above are
-    // ALSO emitted for the most recently started queue job, so today's
-    // Download tab keeps working unchanged. ---
     /// Full row snapshot for one job (add/pause/resume/progress/retry…).
     QueueJob { job: queue::Job },
     /// The job left the queue (cancelled or dismissed).
     QueueRemoved { id: String },
+    /// Narrative engine line for one job (the live log, keyed by id).
+    JobLog {
+        id: String,
+        line: String,
+        /// F-9: the phase the line came from.
+        phase: String,
+    },
+    /// App-level diagnostic line (no job behind it: history/queue store
+    /// failures). The queue UI ignores it.
+    AppLog {
+        line: String,
+        phase: String,
+    },
     /// Startup recovery found paused downloads (Q-11's banner count).
     QueueRecovered { paused: usize },
     /// Q-10: the quit guard intercepted the window close with unfinished
@@ -393,14 +365,6 @@ fn update_engine(app: AppHandle, state: State<AppState>) -> Result<String, Strin
     Ok(pick.tag)
 }
 
-fn file_title(file: Option<&str>) -> Option<String> {
-    file.and_then(|f| {
-        std::path::Path::new(f)
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-    })
-}
-
 /// E-3 input: the age of the engine build in whole days, parsed from the
 /// nightly version stamp ("2025.12.07.232815"). An unparseable or probing
 /// failure yields 0 — no offer, never a wrong one.
@@ -410,47 +374,13 @@ fn engine_age_days(engine_path: &std::path::Path) -> u64 {
         .unwrap_or(0)
 }
 
-fn history_entry(
-    url: &str,
-    mode: &str,
-    ok: bool,
-    message: &str,
-    file_path: Option<String>,
-) -> HistoryEntry {
-    HistoryEntry {
-        url: url.to_string(),
-        title: file_title(file_path.as_deref()).unwrap_or_else(|| {
-            // long robot-wall text pollutes the history list; truncate
-            const TRUNC: usize = 80;
-            if ok || message.is_empty() {
-                url.to_string()
-            } else {
-                message.chars().take(TRUNC).collect::<String>()
-            }
-        }),
-        mode: mode.to_string(),
-        ok,
-        ts: std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0),
-        file_path,
-        error_class: None,
-        error_message: None,
-        engine_output: None,
-        preset: None,
-        selector: None,
-        batch: None,
-    }
-}
-
 /// Persist a history entry without letting a write failure hide the download
 /// result — but never silently either.
 fn record_history(history: &HistoryStore, app: &AppHandle, entry: &HistoryEntry) {
     if let Err(e) = history.append(entry) {
         let _ = app.emit(
             EVENT,
-            DownloadEvent::Log {
+            DownloadEvent::AppLog {
                 line: format!("history write failed: {e}"),
                 phase: presets::JobPhase::Download.as_str().to_string(),
             },
@@ -541,36 +471,13 @@ impl queue::Host for QueueHost {
         filenames::free_bytes(&self.download_folder())
     }
 
-    fn emit(&self, ev: Option<queue::QueueEvent>, legacy: Option<queue::LegacyEvent>) {
-        if let Some(ev) = ev {
-            let event = match ev {
-                queue::QueueEvent::Job(job) => DownloadEvent::QueueJob { job },
-                queue::QueueEvent::Removed { id } => DownloadEvent::QueueRemoved { id },
-            };
-            let _ = self.app.emit(EVENT, event);
-        }
-        if let Some(legacy) = legacy {
-            // the transition mirror: the legacy shapes for the newest job
-            let event = match legacy {
-                queue::LegacyEvent::Started { url } => DownloadEvent::Started { url },
-                queue::LegacyEvent::Progress { pct, speed, eta, phase } => {
-                    DownloadEvent::Progress { pct, speed, eta, phase }
-                }
-                queue::LegacyEvent::Finished {
-                    ok, message, sentence, error_class, offer_update_engine, stderr_tail, note,
-                } => DownloadEvent::Finished {
-                    ok,
-                    message,
-                    sentence,
-                    error_class,
-                    offer_update_engine,
-                    stderr_tail,
-                    note,
-                },
-                queue::LegacyEvent::Log { line, phase } => DownloadEvent::Log { line, phase },
-            };
-            let _ = self.app.emit(EVENT, event);
-        }
+    fn emit(&self, ev: queue::QueueEvent) {
+        let event = match ev {
+            queue::QueueEvent::Job(job) => DownloadEvent::QueueJob { job },
+            queue::QueueEvent::Removed { id } => DownloadEvent::QueueRemoved { id },
+            queue::QueueEvent::Log { id, line, phase } => DownloadEvent::JobLog { id, line, phase },
+        };
+        let _ = self.app.emit(EVENT, event);
     }
 
     fn write_history(&self, entry: HistoryEntry) {
@@ -584,7 +491,7 @@ impl queue::Host for QueueHost {
         ) {
             let _ = self.app.emit(
                 EVENT,
-                DownloadEvent::Log {
+                DownloadEvent::AppLog {
                     line: format!("queue save failed: {e}"),
                     phase: presets::JobPhase::Download.as_str().to_string(),
                 },
@@ -811,16 +718,6 @@ fn migration_status(state: State<AppState>) -> migrate::MigrationReport {
 
 /// One download start's typed outcome. `FolderNotWritable` is N-6's
 /// "Choose a download folder" (the job did not start); `NeedSpace` is
-/// N-7's Continue-anyway/Cancel decision — the caller retries the same
-/// command with `force` to proceed anyway.
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase", tag = "type")]
-enum StartOutcome {
-    Started { platform: String },
-    FolderNotWritable { reason: String },
-    NeedSpace { required_bytes: u64, free_bytes: u64, message: String },
-}
-
 /// The format/job choices a preset start can carry. Every field is
 /// optional and falls back to the remembered settings, so the legacy
 /// `{ url, mode }` call keeps working unchanged.
@@ -958,442 +855,6 @@ pub(crate) fn path_env_with(engine_dir: Option<&std::path::Path>) -> Option<std:
         let sep = if cfg!(windows) { ";" } else { ":" };
         std::env::join_paths(&paths)
             .unwrap_or_else(|_| std::ffi::OsString::from(format!("{}{sep}", dir.display())))
-    })
-}
-
-/// Start one download. Single-download behavior kept (same events,
-/// throttles, history write, kill-on-exit); the preset machinery wraps
-/// it: folder check (N-6), a metadata pass for the title/size estimate
-/// (M-7: optional — failures use fallbacks), collision-free target
-/// (N-4), the preset's argv (F-1…F-6), the space check with the
-/// explicit `force` flag (N-7), and the MP4→MKV rescue (F-3).
-#[tauri::command(async)]
-fn start_download(
-    app: AppHandle,
-    state: State<AppState>,
-    url: String,
-    mode: String,
-    options: Option<DownloadOptions>,
-    force: Option<bool>,
-) -> Result<StartOutcome, String> {
-    if state.running.swap(true, Ordering::SeqCst) {
-        return Err("A download is already running".into());
-    }
-    let options = options.unwrap_or_default();
-    let settings = lock(&state.store).load();
-    let platform = platform::classify(&url).unwrap_or(Platform::Other);
-    let profile = platform::profile(platform);
-
-    let dmode = match mode.as_str() {
-        "audio" => DownloadMode::Audio,
-        "video" => DownloadMode::Video,
-        _ => {
-            state.running.store(false, Ordering::SeqCst);
-            return Err(format!("unknown mode: {mode}"));
-        }
-    };
-    let Some(preset) = resolve_preset(&settings, &mode, options.preset.as_deref()) else {
-        state.running.store(false, Ordering::SeqCst);
-        return Err(format!(
-            "unknown preset: {} — known presets: {}",
-            options.preset.as_deref().unwrap_or(""),
-            presets::PRESET_IDS.join(", ")
-        ));
-    };
-    // A-2: the per-platform source through the resolution chain
-    let resolved = auth::resolve(platform, &settings.auth);
-    // A-5: a cookies.txt is validated again when a job starts — an invalid
-    // file is refused with the reason key (the frontend maps it to prose)
-    let cookie_file = match &resolved {
-        ResolvedAuth::File(path) => {
-            if let Err(p) = auth::validate_file(path) {
-                state.running.store(false, Ordering::SeqCst);
-                return Err(p.as_str().to_string());
-            }
-            Some(path.clone())
-        }
-        _ => None,
-    };
-    // X-1/X-3: the platform override wins over the global address
-    let proxy_addr = proxy::effective(platform, &settings.proxy, &settings.proxy_overrides);
-    let (engine_path, engine_dir) = resolved_engine(&app, &settings);
-
-    // N-6: the save folder must exist and be writable, or the job does
-    // not start — the caller gets the typed outcome
-    let folder = resolve_folder(settings.save_path.as_deref());
-    if let Err(problem) = filenames::ensure_folder_writable(&folder) {
-        state.running.store(false, Ordering::SeqCst);
-        return Ok(StartOutcome::FolderNotWritable {
-            reason: problem.as_str().to_string(),
-        });
-    }
-
-    // F-1…F-6: preset + remembered settings + per-call options → argv
-    let fopts = format_options(&settings, &options, preset);
-    let format_args = presets::build_format_args(preset, &fopts);
-    let selector = presets::selector_string(preset, &fopts);
-
-    let _ = app.emit(EVENT, DownloadEvent::Started { url: url.clone() });
-
-    // The metadata pass (M-2/M-7): the title for the template, the size
-    // estimate for the space check, the id/date for the tokens. A failed
-    // or cancelled preview never blocks the job — fallbacks kick in.
-    let md_config = MetadataConfig {
-        cookie_file: cookie_file.clone(),
-        cookie_mode: Some(
-            if resolved == ResolvedAuth::Browser { "browser" } else { "none" }.to_string(),
-        ),
-        proxy: proxy_addr.clone(),
-        impersonate: profile.impersonate,
-    };
-    let md_args = metadata::metadata_args(&md_config, &url);
-    let request_id = format!(
-        "start-{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.subsec_nanos())
-            .unwrap_or(0)
-    );
-    let md_info = match metadata::run(
-        &engine_path,
-        &md_args,
-        &request_id,
-        metadata::METADATA_TIMEOUT,
-        path_env_with(engine_dir.as_deref()),
-    ) {
-        RunOutcome::Json(stdout) => metadata::parse_metadata(platform, &stdout),
-        RunOutcome::Failed(tail) => {
-            let first = tail.lines().next().unwrap_or("").to_string();
-            let _ = app.emit(
-                EVENT,
-                DownloadEvent::Log {
-                    line: format!("Preview failed — continuing with a fallback name: {first}"),
-                    phase: presets::JobPhase::Download.as_str().to_string(),
-                },
-            );
-            None
-        }
-        _ => None,
-    };
-
-    // M-6: a live stream is refused before download
-    if md_info.as_ref().is_some_and(|m| m.is_live) {
-        state.running.store(false, Ordering::SeqCst);
-        return Err("Live streams aren't supported yet".to_string());
-    }
-
-    // N-7: enough free disk for the estimated size (1.5× when the preset
-    // can convert, 1.1× otherwise); a failing space check is ignored
-    if !force.unwrap_or(false)
-        && let Some(required) = filenames::space_requirement(
-            md_info.as_ref().and_then(|m| m.estimated_bytes),
-            presets::preset_converts(preset),
-        )
-        && let Some(free) = filenames::free_bytes(&folder)
-        && free < required
-    {
-        state.running.store(false, Ordering::SeqCst);
-        return Ok(StartOutcome::NeedSpace {
-            required_bytes: required,
-            free_bytes: free,
-            message: filenames::format_space(required, free),
-        });
-    }
-
-    // N-1: template → name; N-4: collision-free target; F-7: yt-dlp
-    // appends the real extension via %(ext)s and the recorded path is
-    // whatever the engine reports at the very end
-    let template = options
-        .template
-        .unwrap_or_else(|| settings.filename_template.clone());
-    if let Err(e) = filenames::validate_template(&template) {
-        state.running.store(false, Ordering::SeqCst);
-        return Err(e);
-    }
-    let quality = fopts
-        .resolution
-        .map(|r| format!("{r}p"))
-        .unwrap_or_else(|| "best".to_string());
-    let (year, date) = upload_date_parts(md_info.as_ref().and_then(|m| m.upload_date.as_deref()));
-    let vars = filenames::TemplateVars {
-        title: md_info.as_ref().map(|m| m.title.as_str()).unwrap_or(url.as_str()),
-        channel: md_info
-            .as_ref()
-            .and_then(|m| m.channel.as_deref())
-            .unwrap_or(""),
-        platform: profile.display_name,
-        quality: &quality,
-        year: &year,
-        date: &date,
-        index: "",
-        id: md_info.as_ref().and_then(|m| m.video_id.as_deref()).unwrap_or(""),
-    };
-    let base = filenames::sanitize(&filenames::render(&template, &vars));
-    let ext = match preset {
-        Preset::Custom => fopts
-            .custom
-            .as_ref()
-            .map(|c| match c.container.as_str() {
-                "mp4" => "mp4",
-                "webm" => "webm",
-                _ => "mkv",
-            })
-            .unwrap_or("mkv"),
-        _ => preset.nominal_ext().unwrap_or("media"),
-    };
-    let target = filenames::free_target(&folder, &base, ext);
-    let final_base = target
-        .file_stem()
-        .map(|s| s.to_string_lossy().to_string())
-        .unwrap_or(base);
-    let use_subfolders = options.subfolders.unwrap_or(settings.subfolders);
-    let output = if use_subfolders {
-        // N-2: <folder>/<Platform>/
-        format!(
-            "{}{}{}.%(ext)s",
-            filenames::subfolder(platform),
-            std::path::MAIN_SEPARATOR,
-            final_base
-        )
-    } else {
-        format!("{final_base}.%(ext)s")
-    };
-
-    let mut config = EngineConfig {
-        engine_path,
-        engine_dir: engine_dir.map(|p| p.to_string_lossy().to_string()),
-        save_path: Some(folder.to_string_lossy().to_string()),
-        cookie_file,
-        cookie_mode: Some(
-            if resolved == ResolvedAuth::Browser { "browser" } else { "none" }.to_string(),
-        ),
-        proxy: proxy_addr,
-        // P-7: the per-platform impersonate decision from the profile
-        impersonate: profile.impersonate,
-        format_args,
-        output_template: Some(output),
-    };
-    let preset_label = preset.label().to_string();
-
-    let app = app.clone();
-    let running = state.running.clone();
-    let history = state.history.clone();
-    let child_slot = state.child.clone();
-    std::thread::spawn(move || {
-        // X-5: the address reaches the log only in its masked form
-        if let Some(addr) = &config.proxy {
-            let _ = app.emit(
-                EVENT,
-                DownloadEvent::Log {
-                    line: format!("Using proxy {}", proxy::mask(addr)),
-                    phase: presets::JobPhase::Download.as_str().to_string(),
-                },
-            );
-        }
-        let mut last_error: Option<String>;
-        let mut final_file: Option<String>;
-
-        // A-4, per platform: a cookie-shaped failure is retried once without
-        // cookies; if that fails too, the classifier's auth_required error
-        // (action "Add cookies.txt") surfaces
-        let mut used_cookies = resolved != ResolvedAuth::None;
-        let mut retried_without_cookies = false;
-        // F-3: the MP4→MKV container rescue fires at most once
-        let mut mkv_retried = false;
-
-        let handle = 'attempts: loop {
-            last_error = None;
-            final_file = None;
-            let args = build_args(&config, &url, dmode);
-
-            let mut cmd = std::process::Command::new(&config.engine_path);
-            cmd.args(&args);
-            if let Some(p) = path_env_with(config.engine_dir.as_deref().map(std::path::Path::new)) {
-                cmd.env("PATH", p);
-            }
-            // Throttle progress events: yt-dlp can emit several --newline
-            // lines per second and each one is a serde + IPC round-trip.
-            // Emit on a time budget or a meaningful pct jump, whichever
-            // comes first; the frontend renders the latest value it hears.
-            let mut last_emit = Instant::now() - Duration::from_secs(60);
-            let mut last_pct = f64::NEG_INFINITY;
-            let result = run_engine_tracked(
-                &mut cmd,
-                &mut |line| {
-                    // F-9: every event carries the phase it came from
-                    let phase = presets::classify_phase(line).as_str().to_string();
-                    if let Some(p) = parse_progress_line(line) {
-                        let now = Instant::now();
-                        if now.duration_since(last_emit) >= Duration::from_millis(100)
-                            || (p.pct - last_pct).abs() >= 1.0
-                        {
-                            last_emit = now;
-                            last_pct = p.pct;
-                            let _ = app.emit(
-                                EVENT,
-                                DownloadEvent::Progress {
-                                    pct: p.pct,
-                                    speed: p.speed,
-                                    eta: p.eta,
-                                    phase: phase.clone(),
-                                },
-                            );
-                        }
-                        return;
-                    }
-                    // everything else is narrative: show it live in the engine log
-                    let _ = app.emit(
-                        EVENT,
-                        DownloadEvent::Log {
-                            line: line.to_string(),
-                            phase,
-                        },
-                    );
-                    if let Some(err) = parse_error_line(line) {
-                        last_error = Some(err);
-                    }
-                    if let Some(file) = parse_final_file(line) {
-                        final_file = Some(file);
-                    }
-                },
-                &child_slot,
-            );
-
-            let handle = match result {
-                Ok(r) => r,
-                // spawn error: engine binary missing / not executable
-                Err(e) => {
-                    running.store(false, Ordering::SeqCst);
-                    let text = format!("could not start engine: {e}");
-                    // Launch phase: the engine binary itself is the problem
-                    let c = errors::classify(&text, platform, errors::Phase::Launch);
-                    let mut entry = history_entry(&url, &mode, false, &text, None);
-                    entry.preset = Some(preset_label.clone());
-                    entry.selector = Some(selector.clone());
-                    entry.failure(c.class.as_str(), &c.sentence, &text);
-                    record_history(&history, &app, &entry);
-                    let _ = app.emit(
-                        EVENT,
-                        DownloadEvent::Finished {
-                            ok: false,
-                            message: text.clone(),
-                            sentence: c.sentence,
-                            error_class: c.class.as_str().to_string(),
-                            offer_update_engine: false,
-                            stderr_tail: text,
-                            note: None,
-                        },
-                    );
-                    return;
-                }
-            };
-
-            if should_retry_without_cookies(used_cookies, handle.ok, &handle.stderr_tail, platform)
-                && !retried_without_cookies
-            {
-                retried_without_cookies = true;
-                used_cookies = false;
-                config.cookie_file = None;
-                config.cookie_mode = Some("none".to_string());
-                let _ = app.emit(
-                    EVENT,
-                    DownloadEvent::Log {
-                        line: "Cookies unavailable — retrying without cookies".to_string(),
-                        phase: presets::JobPhase::Download.as_str().to_string(),
-                    },
-                );
-                continue 'attempts;
-            }
-
-            // F-3: a container that refused the streams is retried once
-            // as MKV — a download never fails just because the requested
-            // container was too strict
-            if !handle.ok
-                && !mkv_retried
-                && presets::should_retry_mkv(handle.ok, &handle.stderr_tail)
-            {
-                mkv_retried = true;
-                config.format_args = presets::swap_merge_to_mkv(&config.format_args);
-                let _ = app.emit(
-                    EVENT,
-                    DownloadEvent::Log {
-                        line: "The MP4 container refused these streams — retrying as MKV"
-                            .to_string(),
-                        phase: presets::JobPhase::Merge.as_str().to_string(),
-                    },
-                );
-                continue 'attempts;
-            }
-
-            break 'attempts handle;
-        };
-
-        // F-3: the outcome carries the "saved as MKV" note when the
-        // rescue fired
-        let note = if handle.ok && mkv_retried {
-            let _ = app.emit(
-                EVENT,
-                DownloadEvent::Log {
-                    line: presets::MKV_NOTE.to_string(),
-                    phase: presets::JobPhase::Convert.as_str().to_string(),
-                },
-            );
-            Some(presets::MKV_NOTE.to_string())
-        } else {
-            None
-        };
-
-        let message = if handle.ok {
-            String::new()
-        } else {
-            last_error.clone().unwrap_or_else(|| "download failed".to_string())
-        };
-        // E-1/E-4: classify the failure once — one sentence, one class
-        let classified = if handle.ok {
-            None
-        } else {
-            let text = format!("{}\n{}", message, handle.stderr_tail);
-            Some(errors::classify(&text, platform, errors::Phase::Run))
-        };
-        // F-7: the recorded path is the engine's final file (already the
-        // post-processed one via after_move:filepath); F-8: preset label
-        // + exact selector
-        let mut entry = history_entry(&url, &mode, handle.ok, &message, final_file);
-        entry.preset = Some(preset_label.clone());
-        entry.selector = Some(selector.clone());
-        if let Some(c) = &classified {
-            entry.failure(c.class.as_str(), &c.sentence, &handle.stderr_tail);
-        }
-        record_history(&history, &app, &entry);
-        // E-3: auth/unsupported/not-found failures on a stale engine (older
-        // than 14 days) additionally offer "Update engine"
-        let offer_update_engine = classified.as_ref().is_some_and(|c| {
-            errors::offers_update_engine(c.class, engine_age_days(&config.engine_path))
-        });
-        let _ = app.emit(
-            EVENT,
-            DownloadEvent::Finished {
-                ok: handle.ok,
-                message,
-                sentence: classified
-                    .as_ref()
-                    .map(|c| c.sentence.clone())
-                    .unwrap_or_default(),
-                error_class: classified
-                    .as_ref()
-                    .map(|c| c.class.as_str().to_string())
-                    .unwrap_or_default(),
-                offer_update_engine,
-                stderr_tail: handle.stderr_tail,
-                note,
-            },
-        );
-        running.store(false, Ordering::SeqCst);
-    });
-
-    Ok(StartOutcome::Started {
-        platform: profile.display_name.to_string(),
     })
 }
 
@@ -1730,7 +1191,6 @@ pub fn run() {
             }
             app.manage(AppState {
                 store,
-                running: Arc::new(AtomicBool::new(false)),
                 history,
                 migration,
                 child: Arc::new(Mutex::new(None)),
@@ -1745,7 +1205,6 @@ pub fn run() {
             set_cookie_file,
             get_history,
             migration_status,
-            start_download,
             engine_version,
             health_check,
             update_engine,

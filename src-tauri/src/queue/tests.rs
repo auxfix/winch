@@ -45,7 +45,7 @@ struct FakeHost {
     folder_ok: AtomicBool,
     free: Mutex<Option<u64>>,
     engine_age: AtomicU64,
-    events: Mutex<Vec<(Option<QueueEvent>, Option<LegacyEvent>)>>,
+    events: Mutex<Vec<QueueEvent>>,
     saves: Mutex<Vec<Vec<Job>>>,
     history: Mutex<Vec<HistoryEntry>>,
     loaded: Mutex<Vec<Job>>,
@@ -88,8 +88,8 @@ impl Host for FakeHost {
     fn free_bytes(&self) -> Option<u64> {
         *lock(&self.free)
     }
-    fn emit(&self, ev: Option<QueueEvent>, legacy: Option<LegacyEvent>) {
-        lock(&self.events).push((ev, legacy));
+    fn emit(&self, ev: QueueEvent) {
+        lock(&self.events).push(ev);
     }
     fn write_history(&self, entry: HistoryEntry) {
         lock(&self.history).push(entry);
@@ -268,18 +268,22 @@ impl Harness {
         self.wait(|s| s.jobs.iter().any(|j| j.id == id && j.state == state))
     }
 
-    fn legacy(&self) -> Vec<LegacyEvent> {
+    /// The narrative log lines, with the job ids they were keyed to.
+    fn logs(&self) -> Vec<(String, String)> {
         lock(&self.host.events)
             .iter()
-            .filter_map(|(_, l)| l.clone())
+            .filter_map(|e| match e {
+                QueueEvent::Log { id, line, .. } => Some((id.clone(), line.clone())),
+                _ => None,
+            })
             .collect()
     }
 
     fn job_events(&self) -> Vec<Job> {
         lock(&self.host.events)
             .iter()
-            .filter_map(|(e, _)| match e {
-                Some(QueueEvent::Job(j)) => Some(j.clone()),
+            .filter_map(|e| match e {
+                QueueEvent::Job(j) => Some(j.clone()),
                 _ => None,
             })
             .collect()
@@ -830,11 +834,15 @@ fn a_cookie_failure_retries_once_without_cookies() {
     );
     let id = h.add(YT_URL);
     assert!(h.wait_state(&id, JobState::Completed), "the second attempt succeeds without cookies");
-    let logs = h.legacy();
+    let logs = h.logs();
     assert!(
         logs.iter()
-            .any(|l| matches!(l, LegacyEvent::Log { line, .. } if line.contains("retrying without cookies"))),
+            .any(|(_, line)| line.contains("retrying without cookies")),
         "the chain logs its step"
+    );
+    assert!(
+        logs.iter().all(|(logged, _)| logged == &id),
+        "narrative logs are keyed to their job"
     );
 }
 
@@ -1009,48 +1017,6 @@ fn quit_saves_running_jobs_as_paused_and_holds_waiting_ones() {
     assert!(waiting_job.held, "waiting → queued-but-held in the saved queue");
     drop(saves);
     assert!(h.snapshot().jobs.iter().all(|j| j.state == JobState::Paused || j.state == JobState::Queued));
-}
-
-// ---------------------------------------------------------------------------
-// Legacy event mirror (Q-13 transition)
-// ---------------------------------------------------------------------------
-
-#[test]
-fn the_legacy_mirror_follows_the_most_recently_started_job() {
-    let h = harness();
-    h.tweak(|s| s.parallel_downloads = 1);
-    h.program(YT_URL, vec![vec![Step::Line(PROGRESS.to_string()), Step::Ok]]);
-    h.program(YT_URL2, vec![vec![Step::Ok]]);
-    let a = h.add(YT_URL);
-    let b = h.add(YT_URL2);
-    assert!(h.wait_state(&a, JobState::Completed), "first job finishes");
-    h.queue.tick();
-    assert!(h.wait_state(&b, JobState::Completed), "second job finishes");
-
-    let legacy = h.legacy();
-    let started: Vec<&String> = legacy
-        .iter()
-        .filter_map(|l| match l {
-            LegacyEvent::Started { url } => Some(url),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(
-        started,
-        vec![&YT_URL.to_string(), &YT_URL2.to_string()],
-        "exactly one legacy Started per dispatched job, in start order"
-    );
-    assert!(
-        legacy
-            .iter()
-            .any(|l| matches!(l, LegacyEvent::Progress { phase, .. } if phase == "download")),
-        "progress is mirrored with its phase"
-    );
-    assert_eq!(
-        legacy.iter().filter(|l| matches!(l, LegacyEvent::Finished { ok: true, .. })).count(),
-        2,
-        "each finished job mirrors a legacy Finished"
-    );
 }
 
 #[test]

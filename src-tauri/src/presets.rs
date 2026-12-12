@@ -13,15 +13,6 @@
 //! only offers above-cap streams still downloads instead of failing.
 //! "Best available" (resolution `None`) omits both.
 
-pub const PRESET_IDS: [&str; 6] = [
-    "audio-mp3",
-    "audio-m4a",
-    "audio-original",
-    "video-mp4",
-    "video-best",
-    "custom",
-];
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Preset {
     AudioMp3,
@@ -751,7 +742,16 @@ mod tests {
 
     #[test]
     fn every_preset_id_parses_and_labels() {
-        for id in PRESET_IDS {
+        // the ids the settings UI and the remembered-preset store use
+        const IDS: [&str; 6] = [
+            "audio-mp3",
+            "audio-m4a",
+            "audio-original",
+            "video-mp4",
+            "video-best",
+            "custom",
+        ];
+        for id in IDS {
             let p = parse_preset(id).expect("preset id parses");
             assert!(!p.label().is_empty());
         }

@@ -307,30 +307,8 @@ pub enum QueueEvent {
     /// Full row snapshot — the UI re-renders just this job.
     Job(Job),
     Removed { id: String },
-}
-
-/// The legacy `started`/`progress`/`finished`/`log` event shapes kept for
-/// the pre-queue Download tab during the transition: the queue mirrors the
-/// MOST RECENTLY STARTED job onto them.
-#[derive(Debug, Clone)]
-pub enum LegacyEvent {
-    Started { url: String },
-    Progress {
-        pct: f64,
-        speed: Option<String>,
-        eta: Option<String>,
-        phase: String,
-    },
-    Finished {
-        ok: bool,
-        message: String,
-        sentence: String,
-        error_class: String,
-        offer_update_engine: bool,
-        stderr_tail: String,
-        note: Option<String>,
-    },
-    Log { line: String, phase: String },
+    /// Narrative engine line for one job (the live log, keyed by id).
+    Log { id: String, line: String, phase: String },
 }
 
 /// `get_queue`'s answer: every listed job (finished ones stay until
@@ -373,7 +351,7 @@ pub trait Host: Send + Sync + 'static {
     fn folder_writable(&self) -> Result<(), String>;
     /// N-7 input; `None` = unknown → proceed.
     fn free_bytes(&self) -> Option<u64>;
-    fn emit(&self, ev: Option<QueueEvent>, legacy: Option<LegacyEvent>);
+    fn emit(&self, ev: QueueEvent);
     fn write_history(&self, entry: HistoryEntry);
     /// Atomic write of the unfinished jobs (Q-12).
     fn save_queue(&self, jobs: &[Job]);
@@ -576,8 +554,6 @@ pub struct Queue {
     generations: Mutex<HashMap<String, u64>>,
     /// In-flight metadata probes, so a pause can cancel them.
     md_requests: Mutex<HashMap<String, String>>,
-    /// Q-13 transition: the job id mirrored onto the legacy event shapes.
-    legacy_current: Mutex<Option<String>>,
     seq: AtomicU64,
 }
 
@@ -599,7 +575,6 @@ impl Queue {
             controls: Mutex::new(HashMap::new()),
             generations: Mutex::new(HashMap::new()),
             md_requests: Mutex::new(HashMap::new()),
-            legacy_current: Mutex::new(None),
             seq: AtomicU64::new(0),
         })
     }
@@ -638,14 +613,9 @@ impl Queue {
         self.host.save_queue(&jobs);
     }
 
-    /// Emit a job row; when the payload carries a legacy event it only
-    /// goes out for the most recently started job (Q-13 transition).
-    fn emit_job(&self, job: &Job, legacy: Option<LegacyEvent>) {
-        let mirror = *lock(&self.legacy_current) == Some(job.id.clone());
-        self.host.emit(
-            Some(QueueEvent::Job(job.clone())),
-            if mirror { legacy } else { None },
-        );
+    /// Emit a job row snapshot (Q-13: one event re-renders one row).
+    fn emit_job(&self, job: &Job) {
+        self.host.emit(QueueEvent::Job(job.clone()));
     }
 
     // -- adds ---------------------------------------------------------------
@@ -670,7 +640,7 @@ impl Queue {
             let mut g = lock(&self.inner);
             g.jobs.push(job.clone());
         }
-        self.emit_job(&job, None);
+        self.emit_job(&job);
         self.save_now();
         self.tick();
         self.snapshot()
@@ -735,7 +705,7 @@ impl Queue {
             }
         }
         for job in &created {
-            self.emit_job(job, None);
+            self.emit_job(job);
         }
         self.save_now();
         self.tick();
@@ -780,7 +750,7 @@ impl Queue {
             self.host.cancel_metadata(&request_id);
         }
         if let Some(job) = &changed {
-            self.emit_job(job, None);
+            self.emit_job(job);
         }
         self.save_now();
         Ok(self.snapshot())
@@ -825,7 +795,7 @@ impl Queue {
             }
         }
         if let Some(job) = &changed {
-            self.emit_job(job, None);
+            self.emit_job(job);
         }
         self.save_now();
         self.tick();
@@ -868,7 +838,7 @@ impl Queue {
             self.host.cancel_metadata(&request_id);
         }
         if let Some(job) = &removed {
-            self.host.emit(Some(QueueEvent::Removed { id: job.id.clone() }), None);
+            self.host.emit(QueueEvent::Removed { id: job.id.clone() });
             self.save_now();
         }
         Ok(self.snapshot())
@@ -928,7 +898,7 @@ impl Queue {
             changed = Some(job.clone());
         }
         if let Some(job) = &changed {
-            self.emit_job(job, None);
+            self.emit_job(job);
         }
         self.save_now();
         self.tick();
@@ -968,7 +938,7 @@ impl Queue {
             self.host.cancel_metadata(request_id);
         }
         for job in &changed {
-            self.emit_job(job, None);
+            self.emit_job(job);
         }
         self.save_now();
         self.snapshot()
@@ -1004,7 +974,7 @@ impl Queue {
             }
         }
         for job in &changed {
-            self.emit_job(job, None);
+            self.emit_job(job);
         }
         self.save_now();
         self.tick();
@@ -1023,7 +993,7 @@ impl Queue {
             }
             g.jobs.remove(pos);
         }
-        self.host.emit(Some(QueueEvent::Removed { id: id.to_string() }), None);
+        self.host.emit(QueueEvent::Removed { id: id.to_string() });
         self.save_now();
         Ok(self.snapshot())
     }
@@ -1114,22 +1084,17 @@ impl Queue {
                 };
                 let ctl = Arc::new(RunControl::new(self.clock.clone(), generation));
                 lock(&self.controls).entry(job.id.clone()).or_default().push(Arc::clone(&ctl));
-                *lock(&self.legacy_current) = Some(job.id.clone());
                 dispatches.push((job.id.clone(), job.clone(), ctl));
             }
         }
         for job in &changed {
-            self.emit_job(job, None);
+            self.emit_job(job);
         }
         if !changed.is_empty() {
             self.save_now();
         }
         for (id, job, ctl) in dispatches {
-            // Q-13 transition: the newest job also speaks the legacy shapes
-            self.host.emit(
-                Some(QueueEvent::Job(job.clone())),
-                Some(LegacyEvent::Started { url: job.url.clone() }),
-            );
+            self.host.emit(QueueEvent::Job(job.clone()));
             let queue = Arc::clone(self);
             std::thread::spawn(move || queue.worker(id, ctl));
         }
@@ -1161,7 +1126,7 @@ impl Queue {
             job.clone()
         };
         if !lock(&self.inner).quitting {
-            self.emit_job(&job, None);
+            self.emit_job(&job);
             self.save_now();
         }
         self.release_slot(id);
@@ -1183,7 +1148,7 @@ impl Queue {
         if !keep_partial {
             delete_partials(base.as_deref());
         }
-        self.host.emit(Some(QueueEvent::Removed { id: id.to_string() }), None);
+        self.host.emit(QueueEvent::Removed { id: id.to_string() });
         self.save_now();
         self.release_slot(id);
     }
@@ -1202,18 +1167,7 @@ impl Queue {
             job.phase = Some(JobPhase::Download.as_str().to_string());
             job.clone()
         };
-        self.emit_job(
-            &job,
-            Some(LegacyEvent::Finished {
-                ok: true,
-                message: String::new(),
-                sentence: String::new(),
-                error_class: String::new(),
-                offer_update_engine: false,
-                stderr_tail: String::new(),
-                note: note.clone(),
-            }),
-        );
+        self.emit_job(&job);
         self.host.write_history(history_entry_for(
             &job, true, "", file_path, "", "", "",
         ));
@@ -1249,18 +1203,7 @@ impl Queue {
             job.next_retry_at_ms = None;
             job.clone()
         };
-        self.emit_job(
-            &job,
-            Some(LegacyEvent::Finished {
-                ok: false,
-                message: message.to_string(),
-                sentence: sentence.to_string(),
-                error_class: class.to_string(),
-                offer_update_engine,
-                stderr_tail: tail.to_string(),
-                note: None,
-            }),
-        );
+        self.emit_job(&job);
         self.host.write_history(history_entry_for(
             &job, false, message, job.file_path.clone(), class, sentence, tail,
         ));
@@ -1327,7 +1270,7 @@ impl Queue {
                 job.error_tail = Some(tail.to_string());
                 job.clone()
             };
-            self.emit_job(&job, None);
+            self.emit_job(&job);
             self.save_now();
             self.release_slot(id);
         } else {
@@ -1361,15 +1304,7 @@ impl Queue {
             job.phase = Some(phase.as_str().to_string());
             job.clone()
         };
-        self.emit_job(
-            &job,
-            Some(LegacyEvent::Progress {
-                pct,
-                speed,
-                eta,
-                phase: phase.as_str().to_string(),
-            }),
-        );
+        self.emit_job(&job);
     }
 
     /// Narrative engine lines. Merge/convert narratives flip the row into
@@ -1396,18 +1331,14 @@ impl Queue {
                 g.jobs.iter().find(|j| j.id == id).cloned()
             };
             if let Some(job) = job {
-                self.emit_job(&job, None);
+                self.emit_job(&job);
             }
         }
-        // legacy Log goes only to the mirrored (most recently started) job
-        let mirror = *lock(&self.legacy_current) == Some(id.to_string());
-        self.host.emit(
-            None,
-            mirror.then(|| LegacyEvent::Log {
-                line: line.to_string(),
-                phase: phase.as_str().to_string(),
-            }),
-        );
+        self.host.emit(QueueEvent::Log {
+            id: id.to_string(),
+            line: line.to_string(),
+            phase: phase.as_str().to_string(),
+        });
     }
 
     /// Q-10/Q-11: stop all children (as today's exit does) and save the
@@ -1493,7 +1424,7 @@ impl Queue {
                 g.jobs.iter().find(|j| j.id == id).cloned()
             };
             if let Some(job) = job {
-                self.emit_job(&job, None);
+                self.emit_job(&job);
             }
             self.save_now();
             return self.release_slot(&id);
@@ -1573,7 +1504,7 @@ impl Queue {
                 g.jobs.iter().find(|j| j.id == id).cloned()
             };
             if let Some(job) = job {
-                self.emit_job(&job, None);
+                self.emit_job(&job);
             }
             self.save_now();
             return self.release_slot(&id);
@@ -1666,7 +1597,7 @@ impl Queue {
             g.jobs.iter().find(|j| j.id == id).cloned()
         };
         let Some(job) = job else { return };
-        self.emit_job(&job, None);
+        self.emit_job(&job);
         self.save_now();
 
         // the attempt loop: cookie chain (A-4) + MKV rescue (F-3) inside,

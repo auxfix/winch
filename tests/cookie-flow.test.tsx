@@ -22,6 +22,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import DownloadTab from "../src/components/DownloadTab";
+import type { Job } from "../src/components/queue/types";
 
 function emit(payload: unknown) {
   act(() => {
@@ -29,6 +30,26 @@ function emit(payload: unknown) {
   });
 }
 
+function failed(over: Partial<Job> = {}): Job {
+  return {
+    id: "j1",
+    url: "https://youtu.be/x",
+    mode: "audio",
+    platform: "youtube",
+    title: "A clip",
+    state: "failed",
+    held: false,
+    offerUpdateEngine: false,
+    spaceBypassed: false,
+    retriesUsed: 0,
+    createdAtMs: 0,
+    ...over,
+  };
+}
+
+// The A-4 cookie chain failure, now on a queue row: the plain sentence, the
+// close-Chrome guidance, exactly one primary action (Add cookies.txt), the
+// raw engine output collapsed.
 describe("cookie fallback flow", () => {
   beforeEach(() => {
     invokeMock.mockReset().mockResolvedValue(undefined);
@@ -36,108 +57,94 @@ describe("cookie fallback flow", () => {
     handlers.length = 0;
   });
 
-  it("cookie-issue failure shows guidance banner with pick button and close-chrome hint", () => {
+  it("cookie-issue failure shows the sentence, guidance hint and Add cookies.txt", () => {
     render(<DownloadTab />);
     emit({
-      type: "finished",
-      ok: false,
-      message: "Chrome cookie DB is locked",
-      errorClass: "auth_required",
-      sentence: "YouTube needs you to sign in. Add a cookies.txt file.",
-      stderrTail: "ERROR: could not copy chrome cookie database: locked",
+      type: "queueJob",
+      job: failed({
+        errorClass: "auth_required",
+        errorSentence: "YouTube needs you to sign in. Add a cookies.txt file.",
+        errorTail: "ERROR: could not copy chrome cookie database: locked",
+      }),
     });
     expect(
       screen.getByText(/needs you to sign in. Add a cookies.txt file./i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/close chrome and retry/i)).toBeInTheDocument();
+    expect(screen.getByTestId("cookie-hint")).toHaveTextContent(
+      /close chrome and retry/i
+    );
     expect(
-      screen.getAllByRole("button", { name: /pick cookies.txt/i }).length
+      screen.getAllByRole("button", { name: "Add cookies.txt" }).length
     ).toBeGreaterThan(0);
   });
 
-  it("non-cookie failure does not show banner", () => {
+  it("non-cookie failure does not show the guidance hint", () => {
     render(<DownloadTab />);
     emit({
-      type: "finished",
-      ok: false,
-      message: "HTTP Error 404",
-      errorClass: "not_found",
-      sentence: "This video is unavailable.",
-      stderrTail: "ERROR: HTTP Error 404",
+      type: "queueJob",
+      job: failed({
+        errorClass: "not_found",
+        errorSentence: "This video is unavailable.",
+        errorTail: "ERROR: HTTP Error 404",
+      }),
     });
-    expect(
-      screen.queryByText(/close chrome and retry/i)
-    ).not.toBeInTheDocument();
+    expect(screen.queryByTestId("cookie-hint")).not.toBeInTheDocument();
   });
 
-  it("pick button opens dialog, persists cookie file, dismisses banner", async () => {
+  it("Add cookies.txt opens the dialog and persists the file", async () => {
     openMock.mockResolvedValue("/home/me/cookies.txt");
     render(<DownloadTab />);
     emit({
-      type: "finished",
-      ok: false,
-      message: "",
-      errorClass: "auth_required",
-      sentence: "s",
-      stderrTail: "ERROR: failed to decrypt",
+      type: "queueJob",
+      job: failed({
+        errorClass: "auth_required",
+        errorSentence: "s",
+        errorTail: "ERROR: failed to decrypt",
+      }),
     });
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /pick cookies.txt/i })[0]
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Add cookies.txt" })[0]);
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("set_cookie_file", {
         path: "/home/me/cookies.txt",
       });
     });
-    expect(
-      screen.queryByText(/close chrome and retry/i)
-    ).not.toBeInTheDocument();
   });
 
-  it("cancelled picker keeps banner", async () => {
+  it("a cancelled picker persists nothing", async () => {
     openMock.mockResolvedValue(null);
     render(<DownloadTab />);
     emit({
-      type: "finished",
-      ok: false,
-      message: "",
-      errorClass: "auth_required",
-      sentence: "s",
-      stderrTail: "ERROR: failed to decrypt",
+      type: "queueJob",
+      job: failed({
+        errorClass: "auth_required",
+        errorSentence: "s",
+        errorTail: "ERROR: failed to decrypt",
+      }),
     });
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /pick cookies.txt/i })[0]
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Add cookies.txt" })[0]);
     await waitFor(() => expect(openMock).toHaveBeenCalled());
-    expect(
-      screen.getByText(/close chrome and retry/i)
-    ).toBeInTheDocument();
     expect(invokeMock).not.toHaveBeenCalledWith(
       "set_cookie_file",
       expect.anything()
     );
+    expect(screen.getByTestId("cookie-hint")).toBeInTheDocument();
   });
 
-  it("after picking, dismissal clears banner but keeps the error card", async () => {
+  it("after picking, the raw engine output stays available for post-mortem", async () => {
     openMock.mockResolvedValue("/c.txt");
     render(<DownloadTab />);
     emit({
-      type: "finished",
-      ok: false,
-      message: "",
-      errorClass: "auth_required",
-      sentence: "s",
-      stderrTail: "x",
+      type: "queueJob",
+      job: failed({
+        errorClass: "auth_required",
+        errorSentence: "s",
+        errorTail: "ERROR: failed to decrypt",
+      }),
     });
-    fireEvent.click(
-      screen.getAllByRole("button", { name: /pick cookies.txt/i })[0]
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "Add cookies.txt" })[0]);
     await waitFor(() =>
-      expect(
-        screen.queryByText(/close chrome and retry/i)
-      ).not.toBeInTheDocument()
+      expect(invokeMock).toHaveBeenCalledWith("set_cookie_file", { path: "/c.txt" })
     );
-    // engine full output details should remain visible for post-mortem
     expect(screen.getByText(/technical details/i)).toBeInTheDocument();
   });
 });

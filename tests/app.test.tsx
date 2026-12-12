@@ -207,7 +207,7 @@ describe("Winch tabs shell", () => {
     const banner = await screen.findByTestId("preflight");
     expect(banner).toHaveTextContent(/ffmpeg/i);
     expect(banner).toHaveTextContent(/deno/i);
-    expect(screen.getByRole("button", { name: /download/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /add to queue/i })).toBeDisabled();
   });
 
   it("preflight Recheck re-runs the health check and clears once healthy", async () => {
@@ -259,19 +259,27 @@ describe("Winch tabs shell", () => {
   });
 
   it("settings are refetched when the tab opens, not stale from mount", async () => {
-    // banner pick lands AFTER app mounted; settings tab must see it
+    // row pick lands AFTER app mounted; settings tab must see it
     makeBackend({ save_path: "/some", cookie_file: null, engine_path: null });
     await renderApp();
     emit({
-      type: "finished",
-      ok: false,
-      message: "db locked",
-      errorClass: "auth_required",
-      sentence: "YouTube needs you to sign in. Add a cookies.txt file.",
-      stderrTail: "ERROR: could not copy chrome cookie database",
+      type: "queueJob",
+      job: {
+        id: "j1",
+        url: "https://youtu.be/x",
+        mode: "audio",
+        platform: "youtube",
+        title: "A clip",
+        state: "failed",
+        held: false,
+        errorClass: "auth_required",
+        errorSentence: "YouTube needs you to sign in. Add a cookies.txt file.",
+        errorTail: "ERROR: could not copy chrome cookie database",
+        offerUpdateEngine: false,
+      },
     });
     openMock.mockResolvedValue("/home/me/cookies.txt");
-    fireEvent.click(screen.getByRole("button", { name: /pick cookies.txt/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Add cookies.txt" }));
     await waitFor(() => {
       expect(invokeMock).toHaveBeenCalledWith("set_cookie_file", {
         path: "/home/me/cookies.txt",
@@ -463,7 +471,10 @@ describe("Winch tabs shell", () => {
     await renderApp();
     const toggle = screen.getByRole("button", { name: /color theme/i });
     expect(toggle).toHaveAttribute("aria-label", "Color theme: system");
-    expect(document.documentElement.dataset.theme).toBe("dark"); // jsdom: no light OS preference
+    // the effect applies the theme one tick after the label rendered
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe("dark"); // jsdom: no light OS preference
+    });
 
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-label", "Color theme: light");
@@ -499,7 +510,35 @@ describe("Winch tabs shell", () => {
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /color theme: system/i })).toBeInTheDocument();
     });
-    expect(document.documentElement.dataset.theme).toBe("dark"); // jsdom: no light OS preference
+    await waitFor(() => {
+      expect(document.documentElement.dataset.theme).toBe("dark"); // jsdom: no light OS preference
+    });
+  });
+
+  it("Q-10: closing with unfinished jobs asks — Quit calls confirm_quit, Stay stays", async () => {
+    await renderApp();
+    emit({ type: "quitRequested", unfinished: 2 });
+    const dialog = await screen.findByRole("alertdialog");
+    expect(dialog).toHaveTextContent(
+      "Quit? 2 downloads will be paused and can be resumed next time."
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Quit" }));
+    await waitFor(() => expect(invokeMock).toHaveBeenCalledWith("confirm_quit"));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    emit({ type: "quitRequested", unfinished: 1 });
+    await screen.findByRole("alertdialog");
+    fireEvent.click(screen.getByRole("button", { name: "Stay" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("U-6: Ctrl/Cmd+1/2/3 switch tabs", async () => {
+    await renderApp();
+    fireEvent.keyDown(window, { key: "2", ctrlKey: true });
+    expect(screen.getByRole("tab", { name: /History/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(window, { key: "1", ctrlKey: true });
+    expect(screen.getByRole("tab", { name: /Download/ })).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(window, { key: "3", metaKey: true });
+    expect(screen.getByRole("tab", { name: /Settings/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("a settings file without a theme stays on the system default and persists nothing", async () => {

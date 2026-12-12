@@ -146,11 +146,23 @@ fix.
 
 ## Architecture 30-second map
 
-- `src/App.tsx` — shell (topbar, theme toggle, tabs, preflight banner);
-  `src/components/{DownloadTab,HistoryTab,SettingsTab}.tsx` — the three panels.
-- `src-tauri/src/lib.rs` — commands, `DownloadEvent` enum (started/progress/
-  finished/log over the `download-event` channel), engine resolution
-  (`resolved_engine`), kill-child-on-exit.
+- `src/App.tsx` — shell (topbar, theme toggle, tabs, preflight banner, the
+  quit dialog (Q-10), the Ctrl/Cmd+1/2/3 tab shortcuts);
+  `src/components/{DownloadTab,HistoryTab,SettingsTab}.tsx` — the three
+  panels; `src/components/queue/` — the queue list: memoized `JobRow`
+  (one event snapshot re-renders one row, Q-13), `QueueList` (batch
+  headers, recovery/folder banners), `useQueue` (events + commands);
+  `src/components/{ConfirmDialog,Tooltip}.tsx` — shared prompt and tooltip.
+- Keyboard (U-6): Ctrl/Cmd+V pastes into the link field from anywhere in
+  the Download tab outside a text field (and calls the preview hook),
+  Enter in the field adds to the queue, Esc cancels a preview (no-op
+  hook until the preview PR), Ctrl/Cmd+1/2/3 switch tabs, Space on a
+  focused queue row pauses/resumes. Every icon button carries an
+  accessible label AND a tooltip.
+- `src-tauri/src/lib.rs` — commands, `DownloadEvent` enum (job-keyed:
+  `QueueJob`/`QueueRemoved`/`JobLog`/`QueueRecovered`/`QuitRequested`,
+  plus `AppLog` for store diagnostics, over the `download-event`
+  channel), engine resolution (`resolved_engine`), kill-child-on-exit.
 - `src-tauri/src/file_actions.rs` — open/reveal/copy-path for finished rows
   behind the `SystemBridge` trait (opener + clipboard plugins; a typed
   `NoHandler` outcome so the UI can offer Show in folder).
