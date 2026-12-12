@@ -1174,3 +1174,92 @@ account — what follows is the summary.
   47 → **55** (chips, warnings, how-to, network section, masked proxy,
   E-1/E-3 error card, banner now keyed on `errorClass`). vitest, `npm run
   build`, cargo test, clippy `-D warnings` and check-brand green locally.
+- **CI:** green on the head `9d9b0ca` —
+  [run 48932729111](https://github.com/auxfix/winch/actions/runs/48932729111).
+
+### PR 5 — formats, files, metadata, CSP (M-2, F-1…F-9, N-1…N-7, U-7, V-2)
+
+Branch `feat/formats`, stacked on `feat/auth-network` (`9d9b0ca`). This
+iteration delivers the Rust/core half (items 1–4 below); the UI half
+(picker, phase display, CSP, screenshots, the rest of this entry and
+`docs/context/10_formats_files.context.md`) lands on top. See
+`docs/context/10_formats_files.context.md` for the full account.
+
+- **Metadata command (M-2, `metadata.rs` new).** `fetch_metadata(url,
+  requestId)` (`#[tauri::command(async)]`) runs the engine with
+  `--dump-single-json --flat-playlist --playlist-items 1-100
+  --skip-download` — nothing downloads, nothing is written — plus the
+  platform's resolved cookies/proxy and P-7 impersonate; 25 s hard
+  timeout, `cancel_metadata(requestId)` flips a per-request flag the
+  wait loop polls. Returns camelCase `{platform, title, channel,
+  durationSecs, thumbnail, kind: video|audio|playlist|live, isLive,
+  heights (desc, deduped), playlist {total, entries[≤100]},
+  estimatedBytes, uploadDate, videoId}`; errors carry
+  `{class, sentence, message}` from the one classifier. M-6: a live
+  result is recognisable (`kind: "live"`, `isLive: true`) and
+  `start_download` also refuses live links outright.
+- **Output presets (F-1…F-9, P-7; `presets.rs` new).** Six presets as
+  data (`audio-mp3`, `audio-m4a`, `audio-original`, `video-mp4`,
+  `video-best`, `custom`); `build_format_args(preset, options)` is the
+  pure argv function. F-1: the cap is `-S res:N` plus `[height<=N]`
+  filters with an uncapped last-resort branch (lower wins; "Best
+  available" omits both; resolution 0 = best). F-2: re-encoding exists
+  only on the audio extraction path (`-x`); video presets select and
+  merge with stream copy. F-4: every video selector carries `/b`
+  single-file branches. F-5: `--audio-quality` only on converting
+  audio presets (Auto omits it). F-6: `unsupported_toggles` +
+  `toggle_support` command return toggle + one-line reason; the builder
+  never passes a flag for an unsupported toggle. F-7: `--print
+  after_move:filepath` (unchanged) is the recorded path. F-8: history
+  gained `preset` (label) + `selector` (exact `-f`/extract argv). F-9:
+  `classify_phase` splits engine lines into download/merge/convert and
+  the field rides on Progress and Log (additive — the event shape is
+  otherwise unchanged). P-7: `EngineConfig.impersonate` now wires the
+  profile row through `build_args` (omits the flag when a profile ever
+  turns it off).
+- **F-3, the MKV rescue.** A failed run whose tail matches real
+  container-refusal markers ("unable to merge", "could not find tag
+  for codec", …) is retried ONCE with `--merge-output-format mkv`
+  swapped in; success emits the note "Saved as MKV — the requested MP4
+  container could not hold these streams." as a Log line and carries it
+  on `Finished.note` (additive field). Plain download errors never
+  trigger the retry.
+- **File names, folders, space (N-1…N-7; `filenames.rs` new).** The
+  token engine validates `{title} {channel} {platform} {quality} {year}
+  {date} {index} {id}` (unknown token → error listing the valid ones);
+  the sanitizer replaces forbidden/control characters, suffixes
+  reserved device names (CON…LPT9, case-insensitive, also with an
+  extension), strips trailing dot/space, caps the stem at 200 chars on
+  a character boundary and keeps Unicode/emoji; `free_target` yields
+  `name (2)`, `name (3)`… without overwrite or skip; `partial_siblings`
+  lists `.part`/fragment/`.ytdl`/`.temp` leftovers (consumed by Q-6 in
+  a later PR); `ensure_folder_writable` probes create+delete;
+  `space_requirement` is 1.5× with conversion, 1.1× without;
+  `free_bytes` via `statvfs` (unix) / `GetDiskFreeSpaceExW` (windows) —
+  `libc` and `windows-sys` became direct deps (both were already
+  transitive, both MIT OR Apache-2.0; THIRD-PARTY-LICENSES updated).
+  N-2: platform subfolders (`/YouTube/…/Other/`) default on.
+- **Download start rewired (today's single-download behaviour kept:**
+  same events, throttles, history write, kill-on-exit). New signature
+  `start_download(url, mode, options?, force?)` → typed outcome
+  `{type: "started"| "folderNotWritable" | "needSpace", …}`: folder
+  probe first (N-6), then the metadata pass (failure = fallbacks, M-7),
+  live refusal (M-6), the space check returning `needSpace` with
+  `requiredBytes/freeBytes/message` unless `force` (N-7), then
+  template render → sanitize → collision-free target →
+  `-P <folder> -o <Platform>/<name>.%(ext)s` with the preset's argv.
+  Legacy `{url, mode}` calls reproduce the old argv exactly (mode
+  audio → MP3 preset, mode video → remembered video preset).
+- **What went wrong:** the first "best available" selector concatenated
+  empty height filters into `bv*+ba/b/bv*+ba/b` (test caught it);
+  `resolution: 0` fell through to the remembered 1080 cap instead of
+  meaning best available; the first argv tests inherited
+  `embedMetadata: true` from the defaults table and the exact-argv
+  assertions had stale indices after toggles joined the block — all
+  fixed against the tests (RED → GREEN by habit).
+- **Tests:** cargo 153 → **203** (presets 12 incl. the five required
+  exact-argv examples; filenames 15; metadata 13 incl. cookie/proxy
+  argv and the age-restricted fixture; start-helper tests 7). vitest
+  unchanged this half; `npm run build`, cargo test, clippy `-D
+  warnings` and check-brand green locally (no push from this iteration,
+  so no run exists on this head yet).

@@ -138,6 +138,16 @@ fix.
   PATH) and where its sibling tools live (`sibling_dir`).
 - `src-tauri/src/downloader.rs` — argv builder, `--newline` parsers, subprocess
   runner (`run_engine_tracked` streams stdout+stderr line-by-line).
+- `src-tauri/src/presets.rs` — the six output presets and the pure
+  preset+options → yt-dlp argv function (resolution cap, re-encode rules,
+  toggle capability, the F-9 phase classifier, F-3's MKV rescue helpers).
+  **A new preset is one table row plus argv tests.**
+- `src-tauri/src/filenames.rs` — the `{title}`-style template engine
+  (N-1), the triple-OS sanitizer, collision-free targets (N-4), partial
+  siblings (N-5), the folder probe (N-6) and the space math (N-7).
+- `src-tauri/src/metadata.rs` — the metadata-only preview command (M-2):
+  bounded `--dump-single-json`, 25 s timeout + per-request cancel, pure
+  JSON parsing; `fetch_metadata`/`cancel_metadata` live in `lib.rs`.
 - `src-tauri/src/health.rs` — preflight incl. `--version` identity probe
   (a file that exists but isn't yt-dlp must fail).
 - `src-tauri/src/{settings,history,updater}.rs` — atomic JSON stores and the

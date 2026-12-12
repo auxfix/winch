@@ -20,6 +20,7 @@ session can pick the work up without re-deriving it.
 | 07 | [Brand — Winch](07_brand.context.md) | the name and its evidence, `brand/brand.json` + `brand/logo.svg` + palette, the `check-brand.sh` gate and its allowlist, the 0.0.x data migration with ten temp-dir tests, PLAN v2 — and the four bundler-path assumptions only a real runner can confirm |
 | 08 | [Platforms and settings schema v2](08_platforms_settings.context.md) | the platform profile table and the pure link classifier (P-1…P-7), settings schema v2 with the one migration function and the S-3 defaults table (S-1…S-5), the theme move into settings — and the two classifier bugs the tests caught |
 | 09 | [Per-platform auth, proxy, error classifier](09_auth_network_errors.context.md) | cookie source per platform with the pure A-2 chain, migration and validation (A-1…A-11), proxy validation/masking/test-connection (X-1…X-6), the one error classifier with real-captured phrases and the E-1…E-5 UI/history wiring — plus what the `--simulate` probes could and could not verify (`docs/platforms.md`) |
+| 10 | [Formats, files, metadata — core half](10_formats_files.context.md) | the metadata-only preview command (M-2, 25 s + cancel), six output presets as a pure argv function (F-1…F-9 incl. the MKV rescue and the phase classifier), the template engine and triple-OS sanitizer (N-1…N-7), and the `start_download` rewiring with typed folder/space outcomes — the UI half completes the file |
 
 ## How to add an iteration
 

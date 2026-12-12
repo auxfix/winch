@@ -22,6 +22,13 @@ pub struct HistoryEntry {
     pub error_message: Option<String>,
     /// At most the LAST 2000 characters of raw engine output.
     pub engine_output: Option<String>,
+    // --- F-8: the preset label and the exact selector used, so a repeat
+    // download reproduces itself (missing on pre-PR-5 entries → None) ---
+    /// The preset label verbatim (`presets::Preset::label`).
+    pub preset: Option<String>,
+    /// The exact format selector argv (`presets::selector_string`), or
+    /// `None` for legacy-mode entries.
+    pub selector: Option<String>,
 }
 
 impl HistoryEntry {
@@ -101,6 +108,8 @@ mod tests {
             error_class: None,
             error_message: None,
             engine_output: None,
+            preset: None,
+            selector: None,
         }
     }
 

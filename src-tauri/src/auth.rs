@@ -449,6 +449,8 @@ mod tests {
             error_class: Some("auth_required".into()),
             error_message: Some("YouTube needs you to sign in. Add a cookies.txt file.".into()),
             engine_output: Some("ERROR: Sign in to confirm you're not a bot\nWARNING: retrying".into()),
+            preset: None,
+            selector: None,
         };
         let history_json = serde_json::to_string(&entry).unwrap();
         for text in [settings_json, history_json] {

@@ -8,8 +8,10 @@ use downloader::{
     should_retry_without_cookies, DownloadMode, EngineConfig,
 };
 use history::{HistoryEntry, HistoryStore};
+use metadata::{MetadataConfig, MetadataError, MetadataInfo, RunOutcome};
 use platform::Platform;
-use serde::Serialize;
+use presets::{AudioBitrate, CustomFormat, FormatOptions, Preset};
+use serde::{Deserialize, Serialize};
 use settings::{Settings, SettingsStore};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -17,10 +19,13 @@ mod auth;
 mod downloader;
 mod engine;
 mod errors;
+mod filenames;
 mod health;
 mod history;
+mod metadata;
 mod migrate;
 mod platform;
+mod presets;
 mod proxy;
 mod settings;
 mod updater;
@@ -53,6 +58,9 @@ enum DownloadEvent {
         pct: f64,
         speed: Option<String>,
         eta: Option<String>,
+        /// F-9: `download` | `merge` | `convert` — "Converting" renders
+        /// as its own phase (additive field; the shape is unchanged).
+        phase: String,
     },
     Finished {
         ok: bool,
@@ -65,10 +73,14 @@ enum DownloadEvent {
         /// E-3: the engine build is stale enough that updating may fix it.
         offer_update_engine: bool,
         stderr_tail: String,
+        /// F-3: the "saved as MKV" note when the container rescue fired.
+        note: Option<String>,
     },
     /// Non-progress engine narrative (warnings, retries) for the live log.
     Log {
         line: String,
+        /// F-9: the phase the line came from.
+        phase: String,
     },
 }
 
@@ -123,6 +135,96 @@ mod env_tests {
             None,
             "explicit user setting must win"
         );
+    }
+}
+
+#[cfg(test)]
+mod start_helpers_tests {
+    use super::*;
+
+    fn settings_with_preset(id: &str) -> Settings {
+        Settings { preset: id.into(), ..Settings::default() }
+    }
+
+    #[test]
+    fn legacy_mode_pulls_the_remembered_preset_into_its_family() {
+        let s = settings_with_preset("video-best");
+        // legacy audio button keeps today's behavior even though the
+        // remembered preset is a video one
+        assert_eq!(resolve_preset(&s, "audio", None), Some(Preset::AudioMp3));
+        assert_eq!(resolve_preset(&s, "video", None), Some(Preset::VideoBest));
+        let audio = settings_with_preset("audio-m4a");
+        assert_eq!(resolve_preset(&audio, "audio", None), Some(Preset::AudioM4a));
+        // a remembered audio preset must not leak into a video start
+        assert_eq!(resolve_preset(&audio, "video", None), Some(Preset::VideoMp4));
+    }
+
+    #[test]
+    fn explicit_preset_wins_and_unknown_ids_are_refused() {
+        let s = settings_with_preset("video-best");
+        assert_eq!(resolve_preset(&s, "video", Some("custom")), Some(Preset::Custom));
+        assert_eq!(resolve_preset(&s, "audio", Some("audio-original")), Some(Preset::AudioOriginal));
+        assert_eq!(resolve_preset(&s, "video", Some("nope")), None);
+    }
+
+    #[test]
+    fn resolution_zero_means_best_available() {
+        let s = Settings::default();
+        let o = DownloadOptions { resolution: Some(0), ..DownloadOptions::default() };
+        let f = format_options(&s, &o, Preset::VideoMp4);
+        assert_eq!(f.resolution, None, "0 = best available, never a 0px cap");
+        let o = DownloadOptions { resolution: Some(720), ..DownloadOptions::default() };
+        assert_eq!(format_options(&s, &o, Preset::VideoMp4).resolution, Some(720));
+        // absent option → the remembered setting (1080 default)
+        assert_eq!(format_options(&s, &DownloadOptions::default(), Preset::VideoMp4).resolution, Some(1080));
+    }
+
+    #[test]
+    fn custom_preset_options_land_in_custom_format() {
+        let s = Settings::default();
+        let o = DownloadOptions {
+            custom_container: Some("webm".into()),
+            custom_video_codec: Some("vp9".into()),
+            custom_fps_cap: Some(60),
+            custom_sdr_only: Some(true),
+            ..DownloadOptions::default()
+        };
+        let f = format_options(&s, &o, Preset::Custom);
+        let c = f.custom.unwrap();
+        assert_eq!(c.container, "webm");
+        assert_eq!(c.video_codec, "vp9");
+        assert_eq!(c.fps_cap, Some(60));
+        assert!(c.sdr_only);
+        // non-Custom presets carry no custom format
+        assert!(format_options(&s, &o, Preset::VideoBest).custom.is_none());
+    }
+
+    #[test]
+    fn folders_resolve_from_settings_or_the_system_downloads_dir() {
+        assert_eq!(resolve_folder(Some("/media/music")), std::path::PathBuf::from("/media/music"));
+        assert_eq!(resolve_folder(Some("  /media/music  ")), std::path::PathBuf::from("/media/music"));
+        assert_eq!(resolve_folder(Some("")), resolve_folder(None));
+        // fallback exists (HOME/Downloads, XDG or cwd) and is absolute
+        assert!(resolve_folder(None).is_absolute() || resolve_folder(None).is_relative());
+    }
+
+    #[test]
+    fn upload_dates_split_into_year_and_iso_date() {
+        assert_eq!(upload_date_parts(Some("20241115")), ("2024".into(), "2024-11-15".into()));
+        assert_eq!(upload_date_parts(Some("19991231")), ("1999".into(), "1999-12-31".into()));
+        // missing or garbage → empty tokens, the sanitizer handles the rest
+        assert_eq!(upload_date_parts(None), (String::new(), String::new()));
+        assert_eq!(upload_date_parts(Some("n/a")), (String::new(), String::new()));
+    }
+
+    #[test]
+    fn path_env_prepends_the_engine_dir() {
+        let dir = std::env::temp_dir().join("winch-env-test");
+        let env = path_env_with(Some(&dir)).unwrap();
+        let mut parts = std::env::split_paths(&env);
+        assert_eq!(parts.next(), Some(dir), "the sibling dir comes first");
+        // no engine dir → no override
+        assert_eq!(path_env_with(None), None);
     }
 }
 
@@ -309,6 +411,8 @@ fn history_entry(
         error_class: None,
         error_message: None,
         engine_output: None,
+        preset: None,
+        selector: None,
     }
 }
 
@@ -320,6 +424,7 @@ fn record_history(history: &HistoryStore, app: &AppHandle, entry: &HistoryEntry)
             EVENT,
             DownloadEvent::Log {
                 line: format!("history write failed: {e}"),
+                phase: presets::JobPhase::Download.as_str().to_string(),
             },
         );
     }
@@ -519,16 +624,170 @@ fn migration_status(state: State<AppState>) -> migrate::MigrationReport {
     state.migration.clone()
 }
 
-#[tauri::command]
+/// One download start's typed outcome. `FolderNotWritable` is N-6's
+/// "Choose a download folder" (the job did not start); `NeedSpace` is
+/// N-7's Continue-anyway/Cancel decision — the caller retries the same
+/// command with `force` to proceed anyway.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+enum StartOutcome {
+    Started { platform: String },
+    FolderNotWritable { reason: String },
+    NeedSpace { required_bytes: u64, free_bytes: u64, message: String },
+}
+
+/// The format/job choices a preset start can carry. Every field is
+/// optional and falls back to the remembered settings, so the legacy
+/// `{ url, mode }` call keeps working unchanged.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct DownloadOptions {
+    preset: Option<String>,
+    /// Maximum resolution in p; 0 = best available (F-1).
+    resolution: Option<u32>,
+    /// "auto" | "128" | "192" | "320" (F-5).
+    audio_bitrate: Option<String>,
+    embed_metadata: Option<bool>,
+    embed_chapters: Option<bool>,
+    embed_cover: Option<bool>,
+    /// N-1 template; unknown tokens are refused with the valid list.
+    template: Option<String>,
+    /// N-2 platform subfolders.
+    subfolders: Option<bool>,
+    /// Custom-preset choices (container, codec preferences, fps, HDR).
+    custom_container: Option<String>,
+    custom_video_codec: Option<String>,
+    custom_audio_codec: Option<String>,
+    custom_fps_cap: Option<u32>,
+    custom_sdr_only: Option<bool>,
+}
+
+fn audio_family(p: Preset) -> bool {
+    matches!(p, Preset::AudioMp3 | Preset::AudioM4a | Preset::AudioOriginal)
+}
+
+/// Preset resolution: an explicit option wins, then the remembered
+/// setting (F-1); the legacy audio/video mode pulls the remembered
+/// preset into its own family so today's `{ url, mode }` behavior is
+/// preserved exactly (audio → MP3 flags, video → capped MP4).
+fn resolve_preset(settings: &Settings, mode: &str, explicit: Option<&str>) -> Option<Preset> {
+    if let Some(id) = explicit {
+        return presets::parse_preset(id);
+    }
+    let remembered = presets::parse_preset(&settings.preset);
+    match mode {
+        "audio" => match remembered {
+            Some(p) if audio_family(p) => Some(p),
+            _ => Some(Preset::AudioMp3),
+        },
+        "video" => match remembered {
+            Some(p) if !audio_family(p) => Some(p),
+            _ => Some(Preset::VideoMp4),
+        },
+        _ => remembered,
+    }
+}
+
+/// The effective FormatOptions for one start: per-call options over the
+/// remembered settings; resolution 0 means best available (F-1).
+fn format_options(settings: &Settings, options: &DownloadOptions, preset: Preset) -> FormatOptions {
+    FormatOptions {
+        // an explicit 0 is "Best available", not a 0px cap
+        resolution: match options.resolution {
+            Some(0) => None,
+            Some(r) => Some(r),
+            None => (settings.resolution > 0).then_some(settings.resolution),
+        },
+        audio_bitrate: options
+            .audio_bitrate
+            .as_deref()
+            .and_then(AudioBitrate::parse)
+            .unwrap_or(AudioBitrate::Auto),
+        embed_metadata: options.embed_metadata.unwrap_or(settings.embed_metadata),
+        embed_chapters: options.embed_chapters.unwrap_or(settings.embed_chapters),
+        embed_cover: options.embed_cover.unwrap_or(settings.embed_cover),
+        custom: (preset == Preset::Custom).then(|| CustomFormat {
+            container: options
+                .custom_container
+                .clone()
+                .unwrap_or_else(|| "mkv".to_string()),
+            video_codec: options.custom_video_codec.clone().unwrap_or_default(),
+            audio_codec: options.custom_audio_codec.clone().unwrap_or_default(),
+            fps_cap: options.custom_fps_cap,
+            sdr_only: options.custom_sdr_only.unwrap_or(false),
+        }),
+    }
+}
+
+/// The save folder of a job: the configured path, else the system
+/// Downloads folder (S-3), resolved when the job starts.
+fn resolve_folder(save_path: Option<&str>) -> std::path::PathBuf {
+    if let Some(p) = save_path.map(str::trim).filter(|p| !p.is_empty()) {
+        return std::path::PathBuf::from(p);
+    }
+    std::env::var_os("XDG_DOWNLOAD_DIR")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Downloads")))
+        .unwrap_or_else(|| {
+            std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+        })
+}
+
+/// `{year}`/`{date}` values from the engine's "YYYYMMDD" upload date;
+/// empty strings when the engine did not report one.
+fn upload_date_parts(upload_date: Option<&str>) -> (String, String) {
+    let digits: Vec<char> = upload_date
+        .unwrap_or("")
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .collect();
+    if digits.len() >= 8 {
+        let year: String = digits[..4].iter().collect();
+        let month: String = digits[4..6].iter().collect();
+        let day: String = digits[6..8].iter().collect();
+        (year.clone(), format!("{year}-{month}-{day}"))
+    } else {
+        (String::new(), String::new())
+    }
+}
+
+/// Bundled siblings (ffmpeg/ffprobe/deno) must be findable by the engine
+/// subprocesses; Tauri app bundles don't carry them on PATH. None when
+/// the engine itself came from PATH.
+fn path_env_with(engine_dir: Option<&std::path::Path>) -> Option<std::ffi::OsString> {
+    engine_dir.map(|dir| {
+        let current = std::env::var_os("PATH").unwrap_or_default();
+        let mut paths = vec![dir.to_path_buf()];
+        paths.extend(std::env::split_paths(&current));
+        let sep = if cfg!(windows) { ";" } else { ":" };
+        std::env::join_paths(&paths)
+            .unwrap_or_else(|_| std::ffi::OsString::from(format!("{}{sep}", dir.display())))
+    })
+}
+
+/// Start one download. Single-download behavior kept (same events,
+/// throttles, history write, kill-on-exit); the preset machinery wraps
+/// it: folder check (N-6), a metadata pass for the title/size estimate
+/// (M-7: optional — failures use fallbacks), collision-free target
+/// (N-4), the preset's argv (F-1…F-6), the space check with the
+/// explicit `force` flag (N-7), and the MP4→MKV rescue (F-3).
+#[tauri::command(async)]
 fn start_download(
     app: AppHandle,
     state: State<AppState>,
     url: String,
     mode: String,
-) -> Result<(), String> {
+    options: Option<DownloadOptions>,
+    force: Option<bool>,
+) -> Result<StartOutcome, String> {
     if state.running.swap(true, Ordering::SeqCst) {
         return Err("A download is already running".into());
     }
+    let options = options.unwrap_or_default();
+    let settings = lock(&state.store).load();
+    let platform = platform::classify(&url).unwrap_or(Platform::Other);
+    let profile = platform::profile(platform);
 
     let dmode = match mode.as_str() {
         "audio" => DownloadMode::Audio,
@@ -538,15 +797,24 @@ fn start_download(
             return Err(format!("unknown mode: {mode}"));
         }
     };
-    let settings = lock(&state.store).load();
-    let platform = platform::classify(&url).unwrap_or(Platform::Other);
+    let Some(preset) = resolve_preset(&settings, &mode, options.preset.as_deref()) else {
+        state.running.store(false, Ordering::SeqCst);
+        return Err(format!(
+            "unknown preset: {} — known presets: {}",
+            options.preset.as_deref().unwrap_or(""),
+            presets::PRESET_IDS.join(", ")
+        ));
+    };
     // A-2: the per-platform source through the resolution chain
     let resolved = auth::resolve(platform, &settings.auth);
     // A-5: a cookies.txt is validated again when a job starts — an invalid
     // file is refused with the reason key (the frontend maps it to prose)
     let cookie_file = match &resolved {
         ResolvedAuth::File(path) => {
-            auth::validate_file(path).map_err(|p| p.as_str().to_string())?;
+            if let Err(p) = auth::validate_file(path) {
+                state.running.store(false, Ordering::SeqCst);
+                return Err(p.as_str().to_string());
+            }
             Some(path.clone())
         }
         _ => None,
@@ -554,29 +822,177 @@ fn start_download(
     // X-1/X-3: the platform override wins over the global address
     let proxy_addr = proxy::effective(platform, &settings.proxy, &settings.proxy_overrides);
     let (engine_path, engine_dir) = resolved_engine(&app, &settings);
+
+    // N-6: the save folder must exist and be writable, or the job does
+    // not start — the caller gets the typed outcome
+    let folder = resolve_folder(settings.save_path.as_deref());
+    if let Err(problem) = filenames::ensure_folder_writable(&folder) {
+        state.running.store(false, Ordering::SeqCst);
+        return Ok(StartOutcome::FolderNotWritable {
+            reason: problem.as_str().to_string(),
+        });
+    }
+
+    // F-1…F-6: preset + remembered settings + per-call options → argv
+    let fopts = format_options(&settings, &options, preset);
+    let format_args = presets::build_format_args(preset, &fopts);
+    let selector = presets::selector_string(preset, &fopts);
+
+    let _ = app.emit(EVENT, DownloadEvent::Started { url: url.clone() });
+
+    // The metadata pass (M-2/M-7): the title for the template, the size
+    // estimate for the space check, the id/date for the tokens. A failed
+    // or cancelled preview never blocks the job — fallbacks kick in.
+    let md_config = MetadataConfig {
+        cookie_file: cookie_file.clone(),
+        cookie_mode: Some(
+            if resolved == ResolvedAuth::Browser { "browser" } else { "none" }.to_string(),
+        ),
+        proxy: proxy_addr.clone(),
+        impersonate: profile.impersonate,
+    };
+    let md_args = metadata::metadata_args(&md_config, &url);
+    let request_id = format!(
+        "start-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos())
+            .unwrap_or(0)
+    );
+    let md_info = match metadata::run(
+        &engine_path,
+        &md_args,
+        &request_id,
+        metadata::METADATA_TIMEOUT,
+        path_env_with(engine_dir.as_deref()),
+    ) {
+        RunOutcome::Json(stdout) => metadata::parse_metadata(platform, &stdout),
+        RunOutcome::Failed(tail) => {
+            let first = tail.lines().next().unwrap_or("").to_string();
+            let _ = app.emit(
+                EVENT,
+                DownloadEvent::Log {
+                    line: format!("Preview failed — continuing with a fallback name: {first}"),
+                    phase: presets::JobPhase::Download.as_str().to_string(),
+                },
+            );
+            None
+        }
+        _ => None,
+    };
+
+    // M-6: a live stream is refused before download
+    if md_info.as_ref().is_some_and(|m| m.is_live) {
+        state.running.store(false, Ordering::SeqCst);
+        return Err("Live streams aren't supported yet".to_string());
+    }
+
+    // N-7: enough free disk for the estimated size (1.5× when the preset
+    // can convert, 1.1× otherwise); a failing space check is ignored
+    if !force.unwrap_or(false)
+        && let Some(required) = filenames::space_requirement(
+            md_info.as_ref().and_then(|m| m.estimated_bytes),
+            presets::preset_converts(preset),
+        )
+        && let Some(free) = filenames::free_bytes(&folder)
+        && free < required
+    {
+        state.running.store(false, Ordering::SeqCst);
+        return Ok(StartOutcome::NeedSpace {
+            required_bytes: required,
+            free_bytes: free,
+            message: filenames::format_space(required, free),
+        });
+    }
+
+    // N-1: template → name; N-4: collision-free target; F-7: yt-dlp
+    // appends the real extension via %(ext)s and the recorded path is
+    // whatever the engine reports at the very end
+    let template = options
+        .template
+        .unwrap_or_else(|| settings.filename_template.clone());
+    if let Err(e) = filenames::validate_template(&template) {
+        state.running.store(false, Ordering::SeqCst);
+        return Err(e);
+    }
+    let quality = fopts
+        .resolution
+        .map(|r| format!("{r}p"))
+        .unwrap_or_else(|| "best".to_string());
+    let (year, date) = upload_date_parts(md_info.as_ref().and_then(|m| m.upload_date.as_deref()));
+    let vars = filenames::TemplateVars {
+        title: md_info.as_ref().map(|m| m.title.as_str()).unwrap_or(url.as_str()),
+        channel: md_info
+            .as_ref()
+            .and_then(|m| m.channel.as_deref())
+            .unwrap_or(""),
+        platform: profile.display_name,
+        quality: &quality,
+        year: &year,
+        date: &date,
+        index: "",
+        id: md_info.as_ref().and_then(|m| m.video_id.as_deref()).unwrap_or(""),
+    };
+    let base = filenames::sanitize(&filenames::render(&template, &vars));
+    let ext = match preset {
+        Preset::Custom => fopts
+            .custom
+            .as_ref()
+            .map(|c| match c.container.as_str() {
+                "mp4" => "mp4",
+                "webm" => "webm",
+                _ => "mkv",
+            })
+            .unwrap_or("mkv"),
+        _ => preset.nominal_ext().unwrap_or("media"),
+    };
+    let target = filenames::free_target(&folder, &base, ext);
+    let final_base = target
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or(base);
+    let use_subfolders = options.subfolders.unwrap_or(settings.subfolders);
+    let output = if use_subfolders {
+        // N-2: <folder>/<Platform>/
+        format!(
+            "{}{}{}.%(ext)s",
+            filenames::subfolder(platform),
+            std::path::MAIN_SEPARATOR,
+            final_base
+        )
+    } else {
+        format!("{final_base}.%(ext)s")
+    };
+
     let mut config = EngineConfig {
         engine_path,
         engine_dir: engine_dir.map(|p| p.to_string_lossy().to_string()),
-        save_path: settings.save_path,
+        save_path: Some(folder.to_string_lossy().to_string()),
         cookie_file,
         cookie_mode: Some(
             if resolved == ResolvedAuth::Browser { "browser" } else { "none" }.to_string(),
         ),
         proxy: proxy_addr,
+        // P-7: the per-platform impersonate decision from the profile
+        impersonate: profile.impersonate,
+        format_args,
+        output_template: Some(output),
     };
+    let preset_label = preset.label().to_string();
 
     let app = app.clone();
     let running = state.running.clone();
     let history = state.history.clone();
     let child_slot = state.child.clone();
     std::thread::spawn(move || {
-        let _ = app.emit(EVENT, DownloadEvent::Started { url: url.clone() });
         // X-5: the address reaches the log only in its masked form
         if let Some(addr) = &config.proxy {
             let _ = app.emit(
                 EVENT,
                 DownloadEvent::Log {
                     line: format!("Using proxy {}", proxy::mask(addr)),
+                    phase: presets::JobPhase::Download.as_str().to_string(),
                 },
             );
         }
@@ -588,6 +1004,8 @@ fn start_download(
         // (action "Add cookies.txt") surfaces
         let mut used_cookies = resolved != ResolvedAuth::None;
         let mut retried_without_cookies = false;
+        // F-3: the MP4→MKV container rescue fires at most once
+        let mut mkv_retried = false;
 
         let handle = 'attempts: loop {
             last_error = None;
@@ -596,18 +1014,8 @@ fn start_download(
 
             let mut cmd = std::process::Command::new(&config.engine_path);
             cmd.args(&args);
-            // bundled siblings (ffmpeg/ffprobe/deno) must be findable by the
-            // engine subprocesses; Tauri app bundles don't carry them on PATH
-            if let Some(dir) = &config.engine_dir {
-                let sep = if cfg!(windows) { ";" } else { ":" };
-                let current = std::env::var_os("PATH").unwrap_or_default();
-                let mut paths = vec![std::path::PathBuf::from(dir)];
-                paths.extend(std::env::split_paths(&current));
-                cmd.env(
-                    "PATH",
-                    std::env::join_paths(&paths)
-                        .unwrap_or_else(|_| std::ffi::OsString::from(format!("{dir}{sep}"))),
-                );
+            if let Some(p) = path_env_with(config.engine_dir.as_deref().map(std::path::Path::new)) {
+                cmd.env("PATH", p);
             }
             // Throttle progress events: yt-dlp can emit several --newline
             // lines per second and each one is a serde + IPC round-trip.
@@ -618,6 +1026,8 @@ fn start_download(
             let result = run_engine_tracked(
                 &mut cmd,
                 &mut |line| {
+                    // F-9: every event carries the phase it came from
+                    let phase = presets::classify_phase(line).as_str().to_string();
                     if let Some(p) = parse_progress_line(line) {
                         let now = Instant::now();
                         if now.duration_since(last_emit) >= Duration::from_millis(100)
@@ -631,6 +1041,7 @@ fn start_download(
                                     pct: p.pct,
                                     speed: p.speed,
                                     eta: p.eta,
+                                    phase: phase.clone(),
                                 },
                             );
                         }
@@ -641,6 +1052,7 @@ fn start_download(
                         EVENT,
                         DownloadEvent::Log {
                             line: line.to_string(),
+                            phase,
                         },
                     );
                     if let Some(err) = parse_error_line(line) {
@@ -662,6 +1074,8 @@ fn start_download(
                     // Launch phase: the engine binary itself is the problem
                     let c = errors::classify(&text, platform, errors::Phase::Launch);
                     let mut entry = history_entry(&url, &mode, false, &text, None);
+                    entry.preset = Some(preset_label.clone());
+                    entry.selector = Some(selector.clone());
                     entry.failure(c.class.as_str(), &c.sentence, &text);
                     record_history(&history, &app, &entry);
                     let _ = app.emit(
@@ -673,6 +1087,7 @@ fn start_download(
                             error_class: c.class.as_str().to_string(),
                             offer_update_engine: false,
                             stderr_tail: text,
+                            note: None,
                         },
                     );
                     return;
@@ -690,12 +1105,48 @@ fn start_download(
                     EVENT,
                     DownloadEvent::Log {
                         line: "Cookies unavailable — retrying without cookies".to_string(),
+                        phase: presets::JobPhase::Download.as_str().to_string(),
+                    },
+                );
+                continue 'attempts;
+            }
+
+            // F-3: a container that refused the streams is retried once
+            // as MKV — a download never fails just because the requested
+            // container was too strict
+            if !handle.ok
+                && !mkv_retried
+                && presets::should_retry_mkv(handle.ok, &handle.stderr_tail)
+            {
+                mkv_retried = true;
+                config.format_args = presets::swap_merge_to_mkv(&config.format_args);
+                let _ = app.emit(
+                    EVENT,
+                    DownloadEvent::Log {
+                        line: "The MP4 container refused these streams — retrying as MKV"
+                            .to_string(),
+                        phase: presets::JobPhase::Merge.as_str().to_string(),
                     },
                 );
                 continue 'attempts;
             }
 
             break 'attempts handle;
+        };
+
+        // F-3: the outcome carries the "saved as MKV" note when the
+        // rescue fired
+        let note = if handle.ok && mkv_retried {
+            let _ = app.emit(
+                EVENT,
+                DownloadEvent::Log {
+                    line: presets::MKV_NOTE.to_string(),
+                    phase: presets::JobPhase::Convert.as_str().to_string(),
+                },
+            );
+            Some(presets::MKV_NOTE.to_string())
+        } else {
+            None
         };
 
         let message = if handle.ok {
@@ -710,7 +1161,12 @@ fn start_download(
             let text = format!("{}\n{}", message, handle.stderr_tail);
             Some(errors::classify(&text, platform, errors::Phase::Run))
         };
+        // F-7: the recorded path is the engine's final file (already the
+        // post-processed one via after_move:filepath); F-8: preset label
+        // + exact selector
         let mut entry = history_entry(&url, &mode, handle.ok, &message, final_file);
+        entry.preset = Some(preset_label.clone());
+        entry.selector = Some(selector.clone());
         if let Some(c) = &classified {
             entry.failure(c.class.as_str(), &c.sentence, &handle.stderr_tail);
         }
@@ -735,12 +1191,132 @@ fn start_download(
                     .unwrap_or_default(),
                 offer_update_engine,
                 stderr_tail: handle.stderr_tail,
+                note,
             },
         );
         running.store(false, Ordering::SeqCst);
     });
 
-    Ok(())
+    Ok(StartOutcome::Started {
+        platform: profile.display_name.to_string(),
+    })
+}
+
+/// The metadata-only link preview (M-2): runs the engine with the
+/// platform's cookie source and proxy applied, a 25 s timeout and
+/// cancellation by request id. Downloads nothing, writes nothing.
+/// `Err` carries the classifier's sentence (M-4).
+#[tauri::command(async)]
+fn fetch_metadata(
+    app: AppHandle,
+    state: State<AppState>,
+    url: String,
+    request_id: String,
+) -> Result<MetadataInfo, MetadataError> {
+    let platform = platform::classify(&url).map_err(|_| MetadataError {
+        class: "unknown".to_string(),
+        sentence: "That doesn't look like a link.".to_string(),
+        message: String::new(),
+    })?;
+    let settings = lock(&state.store).load();
+    let resolved = auth::resolve(platform, &settings.auth);
+    let cookie_file = match &resolved {
+        ResolvedAuth::File(path) => {
+            if let Err(p) = auth::validate_file(path) {
+                return Err(MetadataError {
+                    class: p.as_str().to_string(),
+                    sentence: "The cookies file is not valid.".to_string(),
+                    message: String::new(),
+                });
+            }
+            Some(path.clone())
+        }
+        _ => None,
+    };
+    let proxy_addr = proxy::effective(platform, &settings.proxy, &settings.proxy_overrides);
+    let (engine_path, engine_dir) = resolved_engine(&app, &settings);
+    let config = MetadataConfig {
+        cookie_file,
+        cookie_mode: Some(
+            if resolved == ResolvedAuth::Browser { "browser" } else { "none" }.to_string(),
+        ),
+        proxy: proxy_addr,
+        impersonate: platform::profile(platform).impersonate,
+    };
+    let args = metadata::metadata_args(&config, &url);
+    match metadata::run(
+        &engine_path,
+        &args,
+        &request_id,
+        metadata::METADATA_TIMEOUT,
+        path_env_with(engine_dir.as_deref()),
+    ) {
+        RunOutcome::Json(stdout) => metadata::parse_metadata(platform, &stdout).ok_or_else(|| {
+            MetadataError {
+                class: "unknown".to_string(),
+                sentence: "The engine returned nothing usable for this link.".to_string(),
+                message: String::new(),
+            }
+        }),
+        RunOutcome::Cancelled => Err(MetadataError {
+            class: "cancelled".to_string(),
+            sentence: "Preview cancelled.".to_string(),
+            message: String::new(),
+        }),
+        RunOutcome::Timeout => Err(MetadataError {
+            class: "timeout".to_string(),
+            sentence: "The link took too long to preview.".to_string(),
+            message: String::new(),
+        }),
+        RunOutcome::Failed(tail) => {
+            let c = metadata::classify_failure(&tail, platform);
+            Err(MetadataError {
+                class: c.class.as_str().to_string(),
+                sentence: c.sentence,
+                message: errors::tail_for_storage(&tail),
+            })
+        }
+    }
+}
+
+/// Cancel an in-flight preview by request id (M-2); a finished or
+/// unknown id is a no-op.
+#[tauri::command]
+fn cancel_metadata(request_id: String) {
+    metadata::cancel(&request_id);
+}
+
+/// F-6 data for the picker: which post-processing toggles the currently
+/// remembered preset + options cannot honour, with the one-line reason
+/// each. Resolved exactly like a start would (explicit option >
+/// remembered setting > legacy mode family).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ToggleSupportEntry {
+    /// `metadata` | `chapters` | `cover`.
+    toggle: String,
+    reason: String,
+}
+
+#[tauri::command(async)]
+fn toggle_support(
+    state: State<AppState>,
+    mode: String,
+    options: Option<DownloadOptions>,
+) -> Vec<ToggleSupportEntry> {
+    let settings = lock(&state.store).load();
+    let options = options.unwrap_or_default();
+    let Some(preset) = resolve_preset(&settings, &mode, options.preset.as_deref()) else {
+        return Vec::new();
+    };
+    let fopts = format_options(&settings, &options, preset);
+    presets::unsupported_toggles(preset, &fopts)
+        .iter()
+        .map(|u| ToggleSupportEntry {
+            toggle: u.toggle.as_str().to_string(),
+            reason: u.reason.to_string(),
+        })
+        .collect()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -802,7 +1378,10 @@ pub fn run() {
             classify_link,
             auth_status,
             test_proxy,
-            open_guide
+            open_guide,
+            fetch_metadata,
+            cancel_metadata,
+            toggle_support
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

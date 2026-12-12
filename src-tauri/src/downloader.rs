@@ -133,6 +133,17 @@ pub struct EngineConfig {
     /// X-1/X-3: the effective proxy address (platform override, else
     /// global); None = direct.
     pub proxy: Option<String>,
+    /// P-7: the per-platform `--impersonate` choice from the profile
+    /// table (false = omit the flag; verification may turn it off per
+    /// platform).
+    pub impersonate: bool,
+    /// PR 5: the preset-derived argv block (selector/sort/merge/
+    /// extract/embed). Non-empty replaces the DownloadMode flags so a
+    /// preset fully owns the format selection (F-1…F-6).
+    pub format_args: Vec<String>,
+    /// The `-o` value for a preset job (folder rides on save_path via
+    /// -P); None keeps the engine's default naming.
+    pub output_template: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -238,11 +249,14 @@ pub fn build_args(config: &EngineConfig, url: &str, mode: DownloadMode) -> Vec<S
     let mut args = vec![
         "--newline".to_string(),
         "--progress".to_string(),
-        "--impersonate".to_string(),
-        "chrome".to_string(),
         "--print".to_string(),
         "after_move:filepath".to_string(),
     ];
+    // P-7: `--impersonate chrome` is the per-platform profile decision,
+    // not a constant
+    if config.impersonate {
+        args.extend(["--impersonate".to_string(), "chrome".to_string()]);
+    }
     if let Some(dir) = &config.engine_dir {
         // bundled ffmpeg/ffprobe/deno live next to the engine; Tauri resource
         // dirs are not on the PATH yt-dlp would search
@@ -262,13 +276,21 @@ pub fn build_args(config: &EngineConfig, url: &str, mode: DownloadMode) -> Vec<S
     if let Some(dir) = &config.save_path {
         args.extend(["-P".to_string(), dir.clone()]);
     }
-    match mode {
-        DownloadMode::Audio => args.extend([
-            "-x".to_string(),
-            "--audio-format".to_string(),
-            "mp3".to_string(),
-        ]),
-        DownloadMode::Video => args.extend(["-S".to_string(), "res:1080".to_string()]),
+    if config.format_args.is_empty() {
+        match mode {
+            DownloadMode::Audio => args.extend([
+                "-x".to_string(),
+                "--audio-format".to_string(),
+                "mp3".to_string(),
+            ]),
+            DownloadMode::Video => args.extend(["-S".to_string(), "res:1080".to_string()]),
+        }
+    } else {
+        // F-1…F-6: the preset's own format argv replaces the legacy flags
+        args.extend(config.format_args.iter().cloned());
+    }
+    if let Some(template) = &config.output_template {
+        args.extend(["-o".to_string(), template.clone()]);
     }
     args.push("--".to_string());
     args.push(url.to_string());
@@ -287,6 +309,9 @@ mod final_file_tests {
             cookie_file: None,
             cookie_mode: None,
             proxy: None,
+            impersonate: true,
+            format_args: Vec::new(),
+            output_template: None,
         }
     }
 
@@ -570,6 +595,9 @@ mod args_tests {
             cookie_file: cookie.map(|s| s.to_string()),
             cookie_mode: None,
             proxy: None,
+            impersonate: true,
+            format_args: Vec::new(),
+            output_template: None,
         }
     }
 
@@ -581,6 +609,9 @@ mod args_tests {
             cookie_file: cookie.map(|s| s.to_string()),
             cookie_mode: mode.map(|s| s.to_string()),
             proxy: None,
+            impersonate: true,
+            format_args: Vec::new(),
+            output_template: None,
         }
     }
 
@@ -605,6 +636,70 @@ mod args_tests {
     }
 
     #[test]
+    fn impersonate_off_omits_the_flag() {
+        let cfg = EngineConfig {
+            engine_path: PathBuf::from("/fake/engine"),
+            engine_dir: None,
+            save_path: None,
+            cookie_file: None,
+            cookie_mode: None,
+            proxy: None,
+            impersonate: false,
+            format_args: Vec::new(),
+            output_template: None,
+        };
+        let args = build_args(&cfg, "u", DownloadMode::Video);
+        assert!(!args.contains(&"--impersonate".to_string()));
+    }
+
+    #[test]
+    fn preset_format_args_replace_mode_flags() {
+        let cfg = EngineConfig {
+            engine_path: PathBuf::from("/fake/engine"),
+            engine_dir: None,
+            save_path: None,
+            cookie_file: None,
+            cookie_mode: None,
+            proxy: None,
+            impersonate: true,
+            format_args: vec![
+                "-f".into(),
+                "bv*+ba/b".into(),
+                "--merge-output-format".into(),
+                "mp4".into(),
+            ],
+            output_template: None,
+        };
+        let args = build_args(&cfg, "u", DownloadMode::Video);
+        assert!(args.contains(&"-f".to_string()));
+        assert!(args.contains(&"--merge-output-format".to_string()));
+        // the legacy mode flags are gone when a preset owns the format
+        assert!(!args.contains(&"-S".to_string()));
+        assert!(!args.contains(&"-x".to_string()));
+    }
+
+    #[test]
+    fn output_template_sets_the_o_flag() {
+        let cfg = EngineConfig {
+            engine_path: PathBuf::from("/fake/engine"),
+            engine_dir: None,
+            save_path: Some("/media/music".into()),
+            cookie_file: None,
+            cookie_mode: None,
+            proxy: None,
+            impersonate: true,
+            format_args: Vec::new(),
+            output_template: Some("/media/music/YouTube/song.%(ext)s".into()),
+        };
+        let args = build_args(&cfg, "u", DownloadMode::Audio);
+        let i = args.iter().position(|a| a == "-o").unwrap();
+        assert_eq!(args[i + 1], "/media/music/YouTube/song.%(ext)s");
+        // -P keeps the base folder for yt-dlp's relative subpaths
+        let p = args.iter().position(|a| a == "-P").unwrap();
+        assert_eq!(args[p + 1], "/media/music");
+    }
+
+    #[test]
     fn engine_dir_wires_ffmpeg_location() {
         let cfg = EngineConfig {
             engine_path: PathBuf::from("/bundle/engine/yt-dlp"),
@@ -613,6 +708,9 @@ mod args_tests {
             cookie_file: None,
             cookie_mode: None,
             proxy: None,
+            impersonate: true,
+            format_args: Vec::new(),
+            output_template: None,
         };
         let args = build_args(&cfg, "u", DownloadMode::Video);
         let i = args.iter().position(|a| a == "--ffmpeg-location").unwrap();
@@ -628,6 +726,9 @@ mod args_tests {
             cookie_file: None,
             cookie_mode: None,
             proxy: None,
+            impersonate: true,
+            format_args: Vec::new(),
+            output_template: None,
         };
         let args = build_args(&cfg, "u", DownloadMode::Video);
         assert!(!args.contains(&"--ffmpeg-location".to_string()));

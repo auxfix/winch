@@ -126,7 +126,11 @@ MPL-2.0 files are published crate sources, available from their upstream
 repositories listed in `Cargo.lock`. Added in PR 4: `tauri-plugin-opener`
 (MIT OR Apache-2.0 — the cookies-guide opener, capability-scoped to the
 website host) and the `socks` feature of `reqwest` (same crate, permissive,
-TLS backend unchanged).
+TLS backend unchanged). Added in PR 5 as direct dependencies (both were
+already in the tree as transitive crates of Tauri): `libc` (MIT OR
+Apache-2.0 — the Unix `statvfs` free-space query) and `windows-sys`
+(MIT OR Apache-2.0, `Win32_Storage` feature only — the Windows
+`GetDiskFreeSpaceExW` query).
 
 ## Frontend & tooling
 
