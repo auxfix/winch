@@ -1916,5 +1916,12 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   default was applied in an effect that runs after the list is already on
   screen, so a "Select none" in that window was overwritten. The default is
   now set by the owner of the selection during its render.
+- **The manifest's front-matter parser took a colon for a `key: value`
+  pair.** The real notes' first highlight ("A persistent download queue: add
+  many links…") crashed it — found by running `release-manifest.mjs front`
+  on the real file locally, before the rehearsal could; the Release rehearsal
+  would have failed. Only `- word: …` is a map now; a scalar that merely
+  contains a colon stays a scalar (RED → GREEN, `tests/release-manifest.test.ts`).
+- **Counts:** vitest 154.
 - **CI:** pending — link added once green.
 

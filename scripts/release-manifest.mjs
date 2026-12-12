@@ -99,7 +99,9 @@ function parseFrontBlockValue(block, parentWidth) {
     while (i < items.length) {
       const first = /^(\s*)-\s+(.*)$/.exec(items[i]);
       if (!first) throw new Error(`front matter: bad list item: ${JSON.stringify(items[i])}`);
-      if (first[2].includes(':')) {
+      // `- key: value` is a one-level map; a scalar that merely contains a
+      // colon ("A queue: pause, resume") stays a scalar
+      if (/^[\w-]+\s*:/.test(first[2])) {
         const entry = {};
         const baseIndent = first[1].length;
         const kv = /^([\w-]+)\s*:\s*(.*)$/.exec(first[2]);

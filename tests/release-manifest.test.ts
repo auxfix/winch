@@ -90,6 +90,30 @@ describe('parseFrontMatter', () => {
     expect(body).toBe('# Winch v0.1.0\n\n<!-- pipelines -->');
   });
 
+  it('keeps a highlight that merely contains a colon as one scalar', () => {
+    // found while writing the real v0.1.0 notes: "A persistent download
+    // queue: add many links…" was taken for a `- key: value` pair and
+    // crashed the list parser — the Release rehearsal would have failed
+    const text = [
+      '---',
+      'title: Winch v0.1.0',
+      'highlights:',
+      '  - A persistent download queue: pause, resume, retry',
+      '  - Six output presets',
+      'screenshots:',
+      '  - asset: a.png',
+      '    alt: The A tab',
+      '---',
+      '# Winch v0.1.0',
+    ].join('\n');
+    const { front } = parseFrontMatter(text);
+    expect(front.highlights).toEqual([
+      'A persistent download queue: pause, resume, retry',
+      'Six output presets',
+    ]);
+    expect(front.screenshots).toEqual([{ asset: 'a.png', alt: 'The A tab' }]);
+  });
+
   it('passes notes without front matter through untouched', () => {
     const { front, body, hasFront } = parseFrontMatter('# just notes\n');
     expect(hasFront).toBe(false);
