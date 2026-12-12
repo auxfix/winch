@@ -151,6 +151,12 @@ fix.
 - `src-tauri/src/lib.rs` — commands, `DownloadEvent` enum (started/progress/
   finished/log over the `download-event` channel), engine resolution
   (`resolved_engine`), kill-child-on-exit.
+- `src-tauri/src/file_actions.rs` — open/reveal/copy-path for finished rows
+  behind the `SystemBridge` trait (opener + clipboard plugins; a typed
+  `NoHandler` outcome so the UI can offer Show in folder).
+- `src-tauri/src/quit_guard.rs` — Q-10's pure `decide` (unfinished > 0 →
+  ask, else quit) and the managed `QuitGuard` flag (default off); the
+  close-request interception is in `lib.rs`'s run loop.
 - `src-tauri/src/engine.rs` — which yt-dlp runs (override > app-data > bundle >
   PATH) and where its sibling tools live (`sibling_dir`).
 - `src-tauri/src/downloader.rs` — argv builder, `--newline` parsers, subprocess

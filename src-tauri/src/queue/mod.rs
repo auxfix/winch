@@ -1,7 +1,8 @@
 //! The persistent download queue (assignment §6.5, Q-1…Q-13): the job
 //! model, the FIFO scheduler with its concurrency and per-platform
 //! limits (Q-3), pause/resume/cancel/retry (Q-4…Q-7), automatic retries
-//! for transient classes with the 15 s / 60 s backoff (Q-8), the stall
+//! for the transient classes with the 15 s / 60 s backoff plus exactly one
+//! retry for postprocessing failures (Q-8 + §6.8), the stall
 //! watchdog (Q-9), quit + recovery via `queue.json` (Q-10…Q-12), and
 //! per-job events on the `download-event` channel (Q-13).
 //!
@@ -49,6 +50,20 @@ use runner::{Clock, RunControl, RunRequest, Runner};
 /// later one.
 pub const RETRY_FIRST_DELAY_MS: u64 = 15_000;
 pub const RETRY_LATER_DELAY_MS: u64 = 60_000;
+
+/// §6.8: the automatic-retry budget for one failure class. The transient
+/// classes (network, rate_limited, stall) follow the setting (Q-8, 0–5);
+/// `postprocess_failed` gets exactly ONE, independent of the setting (the
+/// table's Auto-retry "once", same 15 s first delay); everything else none.
+pub fn auto_retry_budget(class: &str, transient: bool, setting: u32) -> u32 {
+    if class == crate::errors::ErrorClass::PostprocessFailed.as_str() {
+        1
+    } else if transient {
+        setting.clamp(0, 5)
+    } else {
+        0
+    }
+}
 
 /// Q-9: the watchdog-detected stall is its own transient class (it is not
 /// an engine class; `errors::classify` never produces it).
@@ -1253,8 +1268,19 @@ impl Queue {
         self.release_slot(id);
     }
 
-    /// Q-8: schedule the next automatic retry or fail for good. Only the
-    /// transient classes (network, rate_limited, stall) get here.
+    /// Q-10: how many jobs are not in a terminal state — the quit guard's
+    /// count of unfinished work (running, waiting, paused).
+    pub fn unfinished_count(&self) -> usize {
+        lock(&self.inner)
+            .jobs
+            .iter()
+            .filter(|j| !j.state.is_terminal())
+            .count()
+    }
+
+    /// Q-8: schedule the next automatic retry or fail for good. The
+    /// transient classes (network, rate_limited, stall) and
+    /// postprocess_failed (§6.8: exactly one) get here.
     #[allow(clippy::too_many_arguments)]
     fn schedule_retry_or_fail(
         self: &Arc<Self>,
@@ -1267,7 +1293,7 @@ impl Queue {
         offer_update_engine: bool,
         settings: &Settings,
     ) {
-        let max_retries = settings.retries.clamp(0, 5);
+        let max_retries = auto_retry_budget(class, transient, settings.retries);
         let used = {
             let g = lock(&self.inner);
             g.jobs
@@ -1276,7 +1302,7 @@ impl Queue {
                 .map(|j| j.retries_used)
                 .unwrap_or(0)
         };
-        if transient && used < max_retries {
+        if used < max_retries {
             let attempt = used + 1;
             let delay = if attempt == 1 { RETRY_FIRST_DELAY_MS } else { RETRY_LATER_DELAY_MS };
             let job = {

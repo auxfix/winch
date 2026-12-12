@@ -1352,9 +1352,11 @@ note at the top of this work log.
   clears the percentage until the engine reports one (Q-5); cancel kills
   and deletes partials unless `keep_partial`, removes the job and never
   writes history (Q-6/H-1); retry re-queues in place reusing partials,
-  restart deletes them first (Q-7). Automatic retries only for
-  `network`/`rate_limited`/`stall`, at most the setting, 15 s then 60 s,
-  countdown exposed as `retryInSecs` + `retryAttempt`/`retryTotal`
+  restart deletes them first (Q-7). Automatic retries for
+  `network`/`rate_limited`/`stall`, at most the setting, 15 s then 60 s —
+  in THIS PR for the three transient classes only ("only" was the PR
+  brief's deviation from §6.8's table; PR 8 gave `postprocess_failed`
+  its exactly-one retry) — countdown exposed as `retryInSecs` + `retryAttempt`/`retryTotal`
   (Q-8); the stall watchdog turns a no-output window into a transient
   failure (Q-9), the engine's own retries untouched. The per-job checks
   of PR 5 run inside each job: folder (N-6 — the failure HOLDS the whole
@@ -1390,5 +1392,56 @@ note at the top of this work log.
   attempts.
 - **Tests:** cargo 208 → **234** (+26 queue tests listed in the context
   file); vitest unchanged; `npm run build`, cargo test, clippy `-D
-  warnings`, check-brand green locally. The CI run on this head is
-  linked in the pull request.
+  warnings`, check-brand green locally. **CI:** green on this head —
+  run `48942067285` (https://github.com/auxfix/winch/actions/runs/48942067285).
+
+### PR 8 — queue UI (Q-14, Q-10/Q-11 UI, U-6, L-1…L-5)
+
+Branch `feat/queue-ui`, stacked on `feat/queue` (`255ef5c`). The Rust half
+is this entry; the UI half appends below when it lands.
+
+- **§6.8's `postprocess_failed` retry is real now.** PR 7 followed the PR
+  brief (transient = the three classes only) and left the table's
+  Auto-retry "once" unimplemented; PR 8 replaces the retry condition with
+  `queue::auto_retry_budget(class, transient, setting)`: the transient
+  classes keep the setting's 0–5 budget (Q-8), `postprocess_failed` gets
+  exactly ONE retry — the same 15 s first delay — independent of the
+  setting. Test: `postprocess_failed_gets_exactly_one_retry_regardless_of_the_setting`
+  (schedules 2 of 2, exhausts into failure with one history row); the
+  class-table test no longer lists postprocess as "never retries".
+- **File actions (L-1…L-5).** New `src-tauri/src/file_actions.rs`: the
+  `SystemBridge` trait keeps every system call behind a seam (tests drive a
+  fake, launch nothing); production `RealBridge` uses the opener plugin
+  (`open_path`, `reveal_item_in_dir` — Explorer/Finder/the D-Bus
+  `org.freedesktop.FileManager1` interface) and the clipboard-manager
+  plugin (`write_text`). Commands (all `#[tauri::command(async)]`, thin
+  wrappers in `lib.rs`, logic in the module):
+  - `open_file(path: PathBuf) -> OpenOutcome | FileActionError`;
+    `OpenOutcome` serializes as `"opened" | "noHandler"` — `noHandler` is
+    the UI's cue to offer Show in folder (detected from SE_ERR_NOASSOC /
+    the `open` crate's launcher failure, see `no_default_handler`);
+  - `show_in_folder(path) -> RevealOutcome` (`"revealed" | "folderOpened"`)
+    — selection where the system supports it, the parent folder as the
+    fallback;
+  - `copy_file_path(path) -> ()` — the full path on the clipboard.
+  All three validate first: relative path →
+  `{"error":"relativePath","path":…}`, missing file →
+  `{"error":"notFound","path":…}` (L-5: `PathBuf` in, `Path::parent`,
+  no hand-made joins). Capability: `opener:allow-open-path` +
+  `opener:allow-reveal-item-in-dir` scoped to `$HOME/**` and `$DOWNLOAD/**`,
+  `clipboard-manager:allow-write-text` (the JS never calls the plugins —
+  it calls these commands).
+- **Quit guard (Q-10, Rust half).** New `src-tauri/src/quit_guard.rs`: the
+  pure `decide(guard_enabled, unfinished)` (unfinished > 0 → ask, 0 →
+  quit) + the managed `QuitGuard` flag (OFF by default — behaviour is
+  exactly the pre-guard exit path until the UI opts in). Commands
+  `set_quit_guard(enabled)` and `confirm_quit()` (both async; the latter
+  is `app.exit(0)` — `RunEvent::Exit` still runs `shutdown_quit()` and
+  kills the live children). The run loop intercepts `CloseRequested`: with
+  the guard on and unfinished jobs it calls `api.prevent_close()` and
+  emits `quitRequested { unfinished: usize }` on `download-event`;
+  `queue.unfinished_count()` feeds the count.
+- **Tests:** cargo 234 → **245** (+1 retry policy, +5 quit guard,
+  +5 file actions); vitest unchanged (no `src/` file touched); clippy
+  `-D warnings` green. **CI:** pending — filled by the next commit per
+  the work-log convention.

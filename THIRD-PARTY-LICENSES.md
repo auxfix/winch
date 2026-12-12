@@ -130,7 +130,12 @@ TLS backend unchanged). Added in PR 5 as direct dependencies (both were
 already in the tree as transitive crates of Tauri): `libc` (MIT OR
 Apache-2.0 — the Unix `statvfs` free-space query) and `windows-sys`
 (MIT OR Apache-2.0, `Win32_Storage` feature only — the Windows
-`GetDiskFreeSpaceExW` query).
+`GetDiskFreeSpaceExW` query). Added in PR 8: `tauri-plugin-clipboard-manager`
+(MIT OR Apache-2.0 — the copy-path clipboard behind the Rust
+`copy_file_path` command; capability `clipboard-manager:allow-write-text`),
+and `tauri-plugin-opener` (PR 4) gains the path permissions
+`opener:allow-open-path` and `opener:allow-reveal-item-in-dir`, scoped to
+`$HOME/**` and `$DOWNLOAD/**`.
 
 ## Frontend & tooling
 

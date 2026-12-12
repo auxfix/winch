@@ -19,6 +19,7 @@ mod auth;
 mod downloader;
 mod engine;
 mod errors;
+mod file_actions;
 mod filenames;
 mod health;
 mod history;
@@ -28,6 +29,7 @@ mod platform;
 mod presets;
 mod proxy;
 mod queue;
+mod quit_guard;
 #[cfg(test)]
 mod async_gate;
 mod settings;
@@ -46,6 +48,9 @@ struct AppState {
     child: Arc<Mutex<Option<std::process::Child>>>,
     /// The persistent download queue (PR 7): scheduler, workers, recovery.
     queue: Arc<queue::Queue>,
+    /// Q-10: the quit guard — off until the UI enables it, so the exit
+    /// path stays exactly the pre-guard one until then.
+    quit_guard: quit_guard::QuitGuard,
 }
 
 /// Mutex lock that survives poisoning: one panic under the store lock must
@@ -101,6 +106,9 @@ enum DownloadEvent {
     QueueRemoved { id: String },
     /// Startup recovery found paused downloads (Q-11's banner count).
     QueueRecovered { paused: usize },
+    /// Q-10: the quit guard intercepted the window close with unfinished
+    /// jobs — the UI must ask and call `confirm_quit` to really exit.
+    QuitRequested { unfinished: usize },
 }
 
 const EVENT: &str = "download-event";
@@ -1602,12 +1610,64 @@ fn get_queue(state: State<AppState>) -> queue::QueueSnapshot {
     state.queue.get_queue()
 }
 
+// ---------------------------------------------------------------------------
+// PR 8: local file actions (L-1…L-5) and the quit guard (Q-10). The commands
+// are thin wrappers (the async-command gate reads their attributes here);
+// all logic lives behind file_actions::SystemBridge / quit_guard::decide.
+// ---------------------------------------------------------------------------
+
+/// L-1: start the file with the system's default handler. `noHandler`
+/// means none is registered — the UI offers Show in folder instead.
+#[tauri::command(async)]
+fn open_file(
+    app: AppHandle,
+    path: std::path::PathBuf,
+) -> Result<file_actions::OpenOutcome, file_actions::FileActionError> {
+    file_actions::open_with(&file_actions::RealBridge { app }, &path)
+}
+
+/// L-2: file manager with the file selected where the system supports it
+/// (Explorer, Finder, D-Bus), otherwise the parent folder.
+#[tauri::command(async)]
+fn show_in_folder(
+    app: AppHandle,
+    path: std::path::PathBuf,
+) -> Result<file_actions::RevealOutcome, file_actions::FileActionError> {
+    file_actions::show_in_folder_with(&file_actions::RealBridge { app }, &path)
+}
+
+/// L-3: the full path on the clipboard.
+#[tauri::command(async)]
+fn copy_file_path(
+    app: AppHandle,
+    path: std::path::PathBuf,
+) -> Result<(), file_actions::FileActionError> {
+    file_actions::copy_path_with(&file_actions::RealBridge { app }, &path)
+}
+
+/// Q-10: the UI enables the guard once it can handle `quitRequested`.
+#[tauri::command(async)]
+fn set_quit_guard(state: State<'_, AppState>, enabled: bool) -> Result<(), String> {
+    state.quit_guard.set(enabled);
+    Ok(())
+}
+
+/// Q-10: the user confirmed — exit exactly the way a native quit does:
+/// `RunEvent::Exit` below runs `shutdown_quit()` (queue saved) and kills
+/// the live children.
+#[tauri::command(async)]
+fn confirm_quit(app: AppHandle) -> Result<(), String> {
+    app.exit(0);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     apply_linux_webkit_defaults();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             let config_dir = app
                 .path()
@@ -1675,6 +1735,7 @@ pub fn run() {
                 migration,
                 child: Arc::new(Mutex::new(None)),
                 queue,
+                quit_guard: quit_guard::QuitGuard::default(),
             });
             Ok(())
         })
@@ -1706,24 +1767,45 @@ pub fn run() {
             pause_all,
             resume_all,
             dismiss_job,
-            get_queue
+            get_queue,
+            open_file,
+            show_in_folder,
+            copy_file_path,
+            set_quit_guard,
+            confirm_quit
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
+        .run(|app, event| match event {
             // kill live download children on exit so quitting doesn't orphan
             // yt-dlp/ffmpeg to keep writing files after the window is gone;
             // the queue stops its own children and saves itself first (Q-10)
-            if let tauri::RunEvent::Exit = event
-                && let Some(state) = app.try_state::<AppState>()
-            {
-                state.queue.shutdown_quit();
-                if let Ok(mut guard) = state.child.lock()
-                    && let Some(child) = guard.as_mut()
-                {
-                    let _ = child.kill();
-                    let _ = child.wait();
+            tauri::RunEvent::Exit => {
+                if let Some(state) = app.try_state::<AppState>() {
+                    state.queue.shutdown_quit();
+                    if let Ok(mut guard) = state.child.lock()
+                        && let Some(child) = guard.as_mut()
+                    {
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
                 }
             }
+            // Q-10: with the quit guard enabled and unfinished jobs, the
+            // close is prevented and `quitRequested { unfinished }` goes to
+            // the UI; guard off (the default) closes exactly as before.
+            tauri::RunEvent::WindowEvent {
+                event: tauri::WindowEvent::CloseRequested { api, .. },
+                ..
+            } => {
+                if let Some(state) = app.try_state::<AppState>()
+                    && let quit_guard::QuitDecision::Ask { unfinished } =
+                        quit_guard::decide(state.quit_guard.enabled(), state.queue.unfinished_count())
+                {
+                    api.prevent_close();
+                    let _ = app.emit(EVENT, DownloadEvent::QuitRequested { unfinished });
+                }
+            }
+            _ => {}
         });
 }

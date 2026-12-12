@@ -60,8 +60,10 @@ history). All of it testable without an engine or network.
     15 s then 60 s; the countdown ("Retrying in 12 s (2 of 3)") is
     `retry_in_secs` + `retry_attempt` + `retry_total`, refreshed per
     tick. §6.8's table says `postprocess_failed` retries "once" — this
-    PR follows the PR brief instead (transient = the three classes
-    only); noted as a deliberate deviation.
+    PR followed the PR brief instead (transient = the three classes
+    only). PR 8 closed the deviation: `postprocess_failed` now gets
+    exactly ONE automatic retry (`queue::auto_retry_budget`), with the
+    same 15 s first delay, independent of the `retries` setting.
   - Stall (Q-9): a per-run watchdog thread checks the no-output window
     against `stall_timeout_secs` and turns it into a transient failure;
     the engine's own retries stay enabled (they are just engine argv).

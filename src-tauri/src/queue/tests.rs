@@ -677,7 +677,8 @@ fn automatic_retries_follow_the_error_class_table() {
             false,
         ),
         ("not_found", vec![vec![Step::Fail("ERROR: Video unavailable".to_string())]], false),
-        ("postprocess_failed", vec![vec![Step::Fail("ERROR: Conversion failed!".to_string())]], false),
+        // postprocess_failed is NOT in the "never retries" set any more —
+        // §6.8 gives it exactly one automatic retry, tested right below.
         ("unknown", vec![vec![Step::Fail("ERROR: Something else entirely".to_string())]], false),
     ];
     for (class, attempts, transient) in cases {
@@ -705,6 +706,32 @@ fn automatic_retries_follow_the_error_class_table() {
             assert_eq!(h.host.history.lock().unwrap().len(), 1, "{class}: failed job writes history");
         }
     }
+}
+
+#[test]
+fn postprocess_failed_gets_exactly_one_retry_regardless_of_the_setting() {
+    // §6.8's Auto-retry "once": one retry even with the setting at 0, and
+    // only one even though more would be possible — the same 15 s first
+    // delay as the transient classes (Q-8).
+    let h = harness();
+    h.tweak(|s| s.retries = 0);
+    let conv = || vec![Step::Fail("ERROR: Conversion failed!".to_string())];
+    h.program(YT_URL, vec![conv(), conv(), conv()]);
+    let id = h.add(YT_URL);
+    assert!(
+        h.wait(|s| s.jobs.iter().any(|j| j.id == id && j.retry_in_secs.is_some())),
+        "the first (and only) retry is scheduled"
+    );
+    let job = h.job(&id);
+    assert_eq!(job.error_class.as_deref(), Some("postprocess_failed"));
+    assert_eq!(job.retry_in_secs, Some(15), "same first delay as the transient classes");
+    assert_eq!(job.retry_attempt, Some(2), "'2 of 2'");
+    assert_eq!(job.retry_total, Some(2), "the setting's budget does not apply");
+    assert!(h.host.history.lock().unwrap().is_empty(), "retrying writes no history yet");
+    h.advance_ms(RETRY_FIRST_DELAY_MS);
+    h.queue.tick();
+    assert!(h.wait_state(&id, JobState::Failed), "the single retry exhausts");
+    assert_eq!(h.host.history.lock().unwrap().len(), 1, "one history entry for the final failure");
 }
 
 #[test]

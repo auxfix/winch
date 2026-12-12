@@ -9,6 +9,15 @@
     {
       "identifier": "opener:allow-open-url",
       "allow": [{ "url": "https://auxfix.github.io/*" }]
-    }
+    },
+    {
+      "identifier": "opener:allow-open-path",
+      "allow": [{ "path": "$HOME/**" }, { "path": "$DOWNLOAD/**" }]
+    },
+    {
+      "identifier": "opener:allow-reveal-item-in-dir",
+      "allow": [{ "path": "$HOME/**" }, { "path": "$DOWNLOAD/**" }]
+    },
+    "clipboard-manager:allow-write-text"
   ]
 }
