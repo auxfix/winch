@@ -28,6 +28,7 @@ session can pick the work up without re-deriving it.
 | 16 | [The history store: capacity, cached thumbnails, safe deletion](16_history.context.md) | the PR 9 Rust half: the full H-2 entry model over ONE JSON array (0.0.x entries load with a `legacy-<index>` id, the platform inferred by the offline classifier, status/times derived), the 1,000-entry cap whose eviction deletes the app-data `thumbnails/<id>` cache files it was written to keep, `fetch_bytes` behind the allowlisted thumbnail door plus the fire-and-forget cache on job completion, the four async commands (batched `check_history_files`, records-only remove/clear, `delete_history_file` with the `TrashBridge` trait, the `trash` crate, permanent-only-with-`confirmed` and the typed `DeleteFileError`s) — and the honest gaps: platform-trash behaviour verified through the fake, not on real Windows/macOS desktops |
 | 17 | [The live run before the tag and its five fixes](17_live_run_fixes.context.md) | the built AppImage driven on Xvfb against rutube.ru and youtube.com before the tag: a missing browser cookie store, a stale command snapshot, a finished row labelled Downloading, a recovered row without Resume, the wrong file size and proxy-less thumbnails — all fixed in PR #37 and re-run live; the record of what was and was not verified is `docs/verification.md` |
 | 18 | [The v0.1.0 release: tag, publish, verification, handoff](18_release_v0.1.0.context.md) | the release prep (PR #39: version, notes with manifest front matter, three live screenshots, `docs/verification.md`, the 563-crate licence re-read), the two defects found on the way (a real playlist-selection ordering bug behind a Windows-only test failure; the front-matter parser crashing on a highlight with a colon), the local dry-run proof of the release path, the green tag run that published, and the C-12/C-13/C-14 verification with every result |
+| 19 | [The README, rewritten for humans](19_readable_readme.context.md) | the owner's post-release request: plainer English, eye candy, the four stale facts the PR 12 refresh missed (87/36 test counts, 480 crates, "Personal-use MVP", the wrong "no playlists in v1" claim) fixed, the technical half folded into `<details>` sections |
 
 ## How to add an iteration
 
@@ -55,4 +56,5 @@ session can pick the work up without re-deriving it.
 
 Only verified statements belong here. Where something could not be verified,
 the file says so instead of guessing.
+
 
