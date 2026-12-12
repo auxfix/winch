@@ -1923,5 +1923,36 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   would have failed. Only `- word: …` is a map now; a scalar that merely
   contains a colon stays a scalar (RED → GREEN, `tests/release-manifest.test.ts`).
 - **Counts:** vitest 154.
-- **CI:** pending — link added once green.
+- **CI:** [run 48980736935](https://github.com/auxfix/winch/actions/runs/48980736935)
+  green on Frontend, Rust, the three bundles and the Release rehearsal on
+  `c6e4b82` (the first head, `c65fc98`, failed only in the Windows frontend
+  tests — the playlist-selection ordering bug, fixed in `50fb562`).
+
+### The release — tag, publish, verification (C-10…C-14, iteration 18)
+
+- **Tag:** `v0.1.0` (annotated) pushed on `c6e4b82` — the same commit `main`
+  fast-forwarded to, whose own run
+  [48980736935](https://github.com/auxfix/winch/actions/runs/48980736935)
+  was green (Frontend, Rust, three bundles, rehearsal green, macOS completed).
+- **Tag run:**
+  [48995772451](https://github.com/auxfix/winch/actions/runs/48995772451) —
+  every job success; the Release job published at 2026-12-12T16:20:20Z.
+- **Assets:** AppImage 296,237,560 B, .deb 237,212,574 B, universal.dmg
+  254,912,598 B, x64-setup.exe 156,846,663 B, SHA256SUMS, latest.json
+  (3,502 B), three screenshot PNGs.
+- **C-12 verified:** the four installers were **downloaded** (~945 MB) and
+  `sha256sum -c SHA256SUMS` matched 4/4; the manifest is schema 1 with
+  `latest: v0.1.0` and all four assets carrying the right os/bytes/kind; the
+  `releases`-branch copy of `latest.json` is **byte-identical** (same
+  SHA-256) to the one attached to the release; every asset URL answers 206.
+- **C-13 verified:** the published v0.0.1 release notes end with
+  "Superseded by Winch v0.1.0 …" (a first `gh release edit` did not stick;
+  the retry was confirmed by reading the body back).
+- **C-14 verified:** the landing deploy ([run 48997287090](https://github.com/auxfix/winch-site/actions/runs/48997287090),
+  `workflow_dispatch`) built from the manifest — its log reads "release
+  manifest loaded (1 release(s)), latest v0.1.0" and its post-build check
+  answered ok for all four download URLs; the live page shows the four
+  v0.1.0 links and the tag link.
+- **Counts (final):** vitest 154, cargo 270.
+- Full record: `docs/context/18_release_v0.1.0.context.md`.
 
