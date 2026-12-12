@@ -510,8 +510,10 @@ impl queue::Host for QueueHost {
             )
         {
             let id = entry.id.clone();
+            // the same proxy the platform's downloads use (X-1)
+            let proxy = thumbnail::proxy_for(&url, &lock(&self.store).load());
             tauri::async_runtime::spawn(async move {
-                let _ = history::cache_thumbnail(&dir, &id, &url).await;
+                let _ = history::cache_thumbnail(&dir, &id, &url, proxy.as_deref()).await;
             });
         }
     }
@@ -1043,8 +1045,9 @@ fn cancel_metadata(request_id: String) {
 /// has no remote `img-src`). Preview (PR 6) and history (PR 9) both go
 /// through here. Async: the fetch is network I/O.
 #[tauri::command(async)]
-async fn fetch_thumbnail(url: String) -> Result<String, String> {
-    thumbnail::fetch(&url).await
+async fn fetch_thumbnail(state: State<'_, AppState>, url: String) -> Result<String, String> {
+    let proxy = thumbnail::proxy_for(&url, &lock(&state.store).load());
+    thumbnail::fetch(&url, proxy.as_deref()).await
 }
 
 /// F-6 data for the picker: which post-processing toggles the currently

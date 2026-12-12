@@ -134,8 +134,13 @@ pub fn thumb_path(dir: &Path, id: &str) -> Option<PathBuf> {
 /// H-2: fetch a thumbnail through the allowlisted door and cache it under
 /// `dir/<id>` (atomic .part → rename). A failure returns Err and is
 /// IGNORED by the caller — caching never blocks or fails a job.
-pub async fn cache_thumbnail(dir: &Path, id: &str, url: &str) -> Result<(), String> {
-    let (_content_type, bytes) = crate::thumbnail::fetch_bytes(url).await?;
+pub async fn cache_thumbnail(
+    dir: &Path,
+    id: &str,
+    url: &str,
+    proxy: Option<&str>,
+) -> Result<(), String> {
+    let (_content_type, bytes) = crate::thumbnail::fetch_bytes(url, proxy).await?;
     let Some(path) = thumb_path(dir, id) else {
         return Err("bad_thumbnail_id".into());
     };

@@ -76,7 +76,39 @@ fn base64(data: &[u8]) -> String {
 /// webview; the history thumbnail cache (PR 9) calls it directly. Runs on
 /// the blocking thread pool — this is I/O and must never sit on the main
 /// thread (U-7, rule 4).
-pub async fn fetch_bytes(url: &str) -> Result<(String, Vec<u8>), String> {
+/// The platform a thumbnail host belongs to. The fetch goes through the
+/// same proxy that platform's downloads use: found live on 2026-12-12 — on
+/// a network where `i.ytimg.com` only answers through the proxy, YouTube
+/// thumbnails never loaded although the downloads worked.
+pub fn platform_for_host(host: &str) -> crate::platform::Platform {
+    use crate::platform::Platform;
+    let under = |suffix: &str| host == suffix || host.ends_with(&format!(".{suffix}"));
+    const TABLE: &[(&[&str], Platform)] = &[
+        (&["ytimg.com", "ggpht.com", "googleusercontent.com"], Platform::Youtube),
+        (&["cdninstagram.com", "fbcdn.net"], Platform::Instagram),
+        (&["userapi.com", "vk.com", "vk.ru"], Platform::Vk),
+        (&["rtbcdn.ru", "rutubelist.ru", "rutube.ru"], Platform::Rutube),
+    ];
+    for (suffixes, platform) in TABLE {
+        if suffixes.iter().any(|s| under(s)) {
+            return *platform;
+        }
+    }
+    Platform::Other
+}
+
+/// X-1 for thumbnails: the host's platform override when set, else the
+/// global proxy; `None` when neither is (direct connection).
+pub fn proxy_for(url: &str, settings: &crate::settings::Settings) -> Option<String> {
+    let host = https_host(url)?;
+    crate::proxy::effective(
+        platform_for_host(&host),
+        &settings.proxy,
+        &settings.proxy_overrides,
+    )
+}
+
+pub async fn fetch_bytes(url: &str, proxy: Option<&str>) -> Result<(String, Vec<u8>), String> {
     let Some(host) = https_host(url) else {
         return Err("not_https_url".into());
     };
@@ -84,11 +116,15 @@ pub async fn fetch_bytes(url: &str) -> Result<(String, Vec<u8>), String> {
         return Err("host_not_allowed".into());
     }
     let url = url.to_string();
+    let proxy = proxy.map(str::to_string).filter(|a| !a.trim().is_empty());
     tauri::async_runtime::spawn_blocking(move || {
-        let client = reqwest::blocking::Client::builder()
-            .timeout(std::time::Duration::from_secs(TIMEOUT_SECS))
-            .build()
-            .map_err(|e| e.to_string())?;
+        let mut builder = reqwest::blocking::Client::builder()
+            .timeout(std::time::Duration::from_secs(TIMEOUT_SECS));
+        if let Some(addr) = proxy.as_deref() {
+            builder = builder
+                .proxy(reqwest::Proxy::all(addr).map_err(|e| format!("bad_proxy: {e}"))?);
+        }
+        let client = builder.build().map_err(|e| e.to_string())?;
         let response = client.get(&url).send().map_err(|e| e.to_string())?;
         let status = response.status();
         if !status.is_success() {
@@ -115,8 +151,8 @@ pub async fn fetch_bytes(url: &str) -> Result<(String, Vec<u8>), String> {
 
 /// Fetch one thumbnail URL and answer with a `data:` URL, or the reason
 /// it was refused.
-pub async fn fetch(url: &str) -> Result<String, String> {
-    let (content_type, bytes) = fetch_bytes(url).await?;
+pub async fn fetch(url: &str, proxy: Option<&str>) -> Result<String, String> {
+    let (content_type, bytes) = fetch_bytes(url, proxy).await?;
     Ok(format!("data:{content_type};base64,{}", base64(&bytes)))
 }
 
@@ -200,5 +236,66 @@ mod tests {
         assert_eq!(base64(b"f"), "Zg==");
         assert_eq!(base64(b"fo"), "Zm8=");
         assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+}
+
+#[cfg(test)]
+mod proxy_tests {
+    use super::*;
+    use crate::platform::Platform;
+    use crate::settings::Settings;
+
+    const YT: &str = "https://i.ytimg.com/vi/abc/hqdefault.jpg";
+    const IG: &str = "https://scontent-arn2-1.cdninstagram.com/x.jpg";
+
+    fn settings(global: &str, youtube: &str) -> Settings {
+        Settings {
+            proxy: global.to_string(),
+            proxy_overrides: crate::settings::ProxyOverrides {
+                youtube: youtube.to_string(),
+                ..Default::default()
+            },
+            ..Settings::default()
+        }
+    }
+
+    #[test]
+    fn thumbnail_hosts_map_to_their_platform() {
+        for (host, platform) in [
+            ("i.ytimg.com", Platform::Youtube),
+            ("yt3.googleusercontent.com", Platform::Youtube),
+            ("scontent-arn2-1.cdninstagram.com", Platform::Instagram),
+            ("sun9-60.userapi.com", Platform::Vk),
+            ("pic.rtbcdn.ru", Platform::Rutube),
+            ("cdn.example-cdninstagram.com", Platform::Other), // whole-label match only
+            ("example.com", Platform::Other),
+        ] {
+            assert_eq!(platform_for_host(host), platform, "{host}");
+        }
+    }
+
+    #[test]
+    fn a_thumbnail_uses_the_platform_override_before_the_global_proxy() {
+        // X-1: the platform's override wins
+        assert_eq!(
+            proxy_for(YT, &settings("http://10.0.0.1:8080", "socks5h://127.0.0.1:1080")),
+            Some("socks5h://127.0.0.1:1080".to_string())
+        );
+        // no override for this platform → the global proxy
+        assert_eq!(
+            proxy_for(IG, &settings("socks5h://127.0.0.1:1080", "http://10.0.0.1:8080")),
+            Some("socks5h://127.0.0.1:1080".to_string())
+        );
+    }
+
+    #[test]
+    fn a_thumbnail_goes_direct_without_any_proxy_or_from_a_non_https_url() {
+        assert_eq!(proxy_for(YT, &Settings::default()), None);
+        assert_eq!(proxy_for("http://i.ytimg.com/a.jpg", &settings("http://10.0.0.1:8080", "")), None);
+        // an invalid override is ignored in favour of the global address
+        assert_eq!(
+            proxy_for(YT, &settings("http://10.0.0.1:8080", "not a proxy")),
+            Some("http://10.0.0.1:8080".to_string())
+        );
     }
 }

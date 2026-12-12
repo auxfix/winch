@@ -1866,6 +1866,15 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   after the URL and no thumbnail was cached. It now goes through the same
   `metadata::run_with_browser_fallback`. Verified by the live run only —
   the wiring in `lib.rs` has no unit test of its own.
-- **Counts.** vitest 145 → 153, cargo 257 → 267 across the four fix
+- **Thumbnails ignored the proxy.** On this network `i.ytimg.com` answers
+  only through the proxy: a YouTube download worked (the engine got the
+  proxy) but its row in History had no thumbnail — `thumbnail::fetch_bytes`
+  always connected directly. A thumbnail fetch now goes through the same
+  proxy resolution as that platform's downloads (`proxy::effective`: the
+  platform override, else the global proxy; the platform is read from the
+  image host). Pure tests for the host table and the resolution; the live
+  check of the cached YouTube thumbnail is recorded in
+  `docs/verification.md`.
+- **Counts.** vitest 145 → 153, cargo 257 → 270 across the five fix
   commits on this branch.
 
