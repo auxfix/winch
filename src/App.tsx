@@ -9,6 +9,7 @@ import {
   BRAND_NAME,
   FOOTER,
   QUEUE,
+  SHELL,
   TAGLINE,
   THEME_ORDER,
   migrationBanner,
@@ -197,7 +198,7 @@ export default function App() {
         </button>
       </header>
 
-      <nav className="tabs" role="tablist" aria-label="Sections">
+      <nav className="tabs" role="tablist" aria-label={SHELL.sections}>
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -215,7 +216,7 @@ export default function App() {
         <section className="card preflight-card" role="status" data-testid="migration">
           <p>{migrationBanner(migration.downloads)}</p>
           <div className="settings-actions">
-            <button onClick={() => setMigration(null)}>Dismiss</button>
+            <button onClick={() => setMigration(null)}>{SHELL.dismiss}</button>
           </div>
         </section>
       )}
@@ -224,14 +225,14 @@ export default function App() {
         <section className="card preflight-card" role="status" data-testid="settings-notice">
           <p>{settingsNotice}</p>
           <div className="settings-actions">
-            <button onClick={() => setSettingsNotice(null)}>Dismiss</button>
+            <button onClick={() => setSettingsNotice(null)}>{SHELL.dismiss}</button>
           </div>
         </section>
       )}
 
       {blocked && (
         <section className="card preflight-card" role="alert" data-testid="preflight">
-          <h2>Missing components</h2>
+          <h2>{SHELL.missingTitle}</h2>
           <ul className="preflight-list">
             {missing.map((c) => (
               <li key={c.name}>
@@ -240,12 +241,12 @@ export default function App() {
             ))}
           </ul>
           <p className="hint">
-            Downloads are disabled until this is fixed. Fetch the engine set with{" "}
-            <code>scripts/fetch-engine.sh</code>, point Settings → Engine at a
-            working binary, or use Update engine there.
+            {SHELL.missingHint}{" "}
+            <code>scripts/fetch-engine.sh</code>
+            {SHELL.missingHintTail}
           </p>
           <div className="settings-actions">
-            <button onClick={checkHealth}>Recheck</button>
+            <button onClick={checkHealth}>{SHELL.recheck}</button>
           </div>
         </section>
       )}

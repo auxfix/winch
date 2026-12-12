@@ -1,14 +1,25 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import QueueList from "./queue/QueueList";
 import { useQueue } from "./queue/useQueue";
-import { NOT_A_LINK_HINT, QUEUE, URL_PLACEHOLDER } from "../strings";
+import PreviewCard from "./preview/PreviewCard";
+import { usePreview } from "./preview/usePreview";
+import {
+  DOWNLOAD,
+  NOT_A_LINK_HINT,
+  PREVIEW,
+  QUEUE,
+  RESOLUTION_OPTIONS,
+  URL_PLACEHOLDER,
+} from "../strings";
 
 type Mode = "audio" | "video";
 
-// The tab: link field → "Add to queue" → the queue list (U-2). The single-
-// download path is gone; every download is a queue job (Q-1).
+// U-2, top to bottom: the link field with its paste button; the preview card
+// with the format controls on its right; the primary "Add to queue" button;
+// the queue list (the live engine log for the selected job is the collapsible
+// log inside its row); an empty state explaining the three steps.
 export default function DownloadTab({
   blocked = false,
   onOpenSettings,
@@ -17,8 +28,7 @@ export default function DownloadTab({
 }: {
   blocked?: boolean;
   onOpenSettings?: () => void;
-  // U-6 hooks the preview PR fills in: a paste previews the link, Esc
-  // cancels that preview. No-ops until then.
+  // kept for the U-6 keyboard contract: a paste previews, Esc cancels
   onLinkPasted?: (url: string) => void;
   onCancelPreview?: () => void;
 }) {
@@ -28,6 +38,29 @@ export default function DownloadTab({
   const [platform, setPlatform] = useState<string | null>(null);
   const [linkHint, setLinkHint] = useState<string | null>(null);
   const { jobs, recoveredPaused, hold, logs, actions } = useQueue();
+  const preview = usePreview();
+  // M-5: the playlist checklist selection
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  // M-8: the remembered video resolution cap, and what the picker picked
+  const [cap, setCap] = useState(0);
+  const [pickedHeight, setPickedHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    Promise.resolve(
+      invoke<{ settings: { resolution?: number } }>("get_settings"),
+    )
+      .then((r) => {
+        if (r?.settings && typeof r.settings.resolution === "number") {
+          setCap(r.settings.resolution);
+        }
+      })
+      .catch(() => {}); // dev/no-backend: the picker works with "best"
+  }, []);
+
+  // a new preview resets the picker override
+  useEffect(() => {
+    setPickedHeight(null);
+  }, [preview.info]);
 
   // offline classify per keystroke — a pure command, no network, and the
   // dev/no-backend double may resolve to nothing (guard against that)
@@ -50,16 +83,76 @@ export default function DownloadTab({
       .catch(() => {}); // classifier unavailable: the badge is optional
   };
 
-  // Q-1: Enter in the field or the primary button adds immediately
+  const onUrlChange = (value: string) => {
+    setUrl(value);
+    classify(value);
+    preview.request(value); // M-1: debounced 500 ms
+  };
+
+  // M-1: a paste previews immediately; Enter keeps adding without waiting
+  const pasteLink = (text: string) => {
+    const link = text.trim();
+    if (!link) return;
+    setUrl(link);
+    classify(link);
+    preview.fetchNow(link);
+    onLinkPasted?.(link);
+  };
+
+  const pasteFromClipboard = () => {
+    navigator.clipboard
+      .readText()
+      .then(pasteLink)
+      .catch(() => {}); // clipboard unavailable in this environment
+  };
+
+  // M-8: the heights the video actually offers; when the remembered preset
+  // cap asks for more, the picker shows the real maximum as best available.
+  const heights: number[] = preview.info?.heights ?? [];
+  const maxHeight = heights.length > 0 ? heights[0] : 0;
+  const capped = cap > 0 && maxHeight > 0 && cap > maxHeight;
+  const effHeight =
+    cap === 0 || pickedHeight !== null
+      ? (pickedHeight ?? 0)
+      : heights.find((h) => h <= cap) ?? maxHeight;
+  const heightOptions = [
+    { value: 0, label: RESOLUTION_OPTIONS[0].label },
+    ...heights.map((h) => ({
+      value: h,
+      label: capped && h === maxHeight ? PREVIEW.bestAvailable(h) : `${h}p`,
+    })),
+  ];
+
+  const live =
+    preview.info !== null &&
+    (preview.info.isLive || preview.info.kind === "live");
+  const playlist =
+    preview.state === "ready" ? (preview.info?.playlist ?? null) : null;
+
+  // Q-1 / M-7: Enter in the field or the primary button adds immediately;
+  // a ready playlist result goes through add_playlist with the selection.
   const add = () => {
     const link = url.trim();
-    if (!link || blocked) {
+    if (!link || blocked || live) {
       return;
     }
-    actions.add(link, mode);
+    if (playlist) {
+      if (selected.size > 0) {
+        actions.addPlaylist(link, [...selected], mode);
+      }
+    } else {
+      const extra: Record<string, unknown> = {};
+      if (mode === "video" && heights.length > 0) {
+        const h = pickedHeight ?? effHeight;
+        if (h > 0) extra.resolution = h;
+      }
+      actions.add(link, mode, extra);
+    }
     setUrl("");
     setPlatform(null);
     setLinkHint(null);
+    setSelected(new Set());
+    preview.cancel();
   };
 
   // N-6: choose a folder right here; the queue hold lifts itself after the
@@ -102,7 +195,7 @@ export default function DownloadTab({
   };
 
   // U-6: Ctrl/Cmd+V anywhere in the tab outside a text field pastes into
-  // the link field and calls the preview hook
+  // the link field and previews it
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== "v") {
       return;
@@ -114,42 +207,53 @@ export default function DownloadTab({
       return;
     }
     e.preventDefault();
-    navigator.clipboard
-      .readText()
-      .then((text) => {
-        const link = text.trim();
-        if (!link) {
-          return;
-        }
-        setUrl(link);
-        classify(link);
-        onLinkPasted?.(link);
-      })
-      .catch(() => {}); // clipboard unavailable in this environment
+    pasteFromClipboard();
   };
+
+  const onSelectedChange = useCallback((ids: Set<string>) => setSelected(ids), []);
+  const retryPreview = () => preview.fetchNow(url);
+
+  const showEmpty =
+    jobs.length === 0 && preview.state === "idle" && url.trim() === "";
 
   return (
     <div className="download" data-testid="download-root" onKeyDown={onKeyDown}>
       <div className="card">
-        <input
-          className="url-input"
-          aria-label="URL"
-          value={url}
-          onChange={(e) => {
-            setUrl(e.target.value);
-            classify(e.target.value);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              add();
-            } else if (e.key === "Escape") {
-              onCancelPreview?.();
-            }
-          }}
-          placeholder={URL_PLACEHOLDER}
-          spellCheck={false}
-        />
+        <div className="link-row">
+          <input
+            className="url-input"
+            aria-label={DOWNLOAD.urlField}
+            value={url}
+            onChange={(e) => onUrlChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                add(); // M-7: no waiting for the preview
+              } else if (e.key === "Escape") {
+                onCancelPreview?.();
+                preview.cancel();
+              }
+            }}
+            placeholder={URL_PLACEHOLDER}
+            spellCheck={false}
+          />
+          <button
+            className="pill"
+            onClick={pasteFromClipboard}
+            aria-label={DOWNLOAD.pasteTip}
+            title={DOWNLOAD.pasteTip}
+          >
+            {DOWNLOAD.pasteBtn}
+          </button>
+          <button
+            className="pill"
+            onClick={retryPreview}
+            disabled={!url.trim()}
+            data-testid="fetch-btn"
+          >
+            {preview.state === "loading" ? DOWNLOAD.fetching : DOWNLOAD.fetchBtn}
+          </button>
+        </div>
 
         {(platform || linkHint) && (
           <div className="url-meta" aria-live="polite">
@@ -165,37 +269,83 @@ export default function DownloadTab({
             )}
           </div>
         )}
-
-        <div className="mode-toggle" role="radiogroup" aria-label="Mode">
-          <button
-            className={mode === "audio" ? "pill active" : "pill"}
-            aria-label="mp3"
-            aria-pressed={mode === "audio"}
-            onClick={() => setMode("audio")}
-          >
-            🎵 mp3
-          </button>
-          <button
-            className={mode === "video" ? "pill active" : "pill"}
-            aria-label="video"
-            aria-pressed={mode === "video"}
-            onClick={() => setMode("video")}
-          >
-            🎬 video
-          </button>
-        </div>
-
-        <button
-          className="primary download-btn"
-          onClick={add}
-          disabled={!url.trim() || blocked}
-        >
-          <span aria-hidden>⬇</span> {QUEUE.addBtn}
-        </button>
-        {blocked && (
-          <p className="hint">Fix the missing components above to enable downloading.</p>
-        )}
       </div>
+
+      <div className="preview-row">
+        <PreviewCard
+          preview={preview}
+          selected={selected}
+          onSelectedChange={onSelectedChange}
+          onRetry={retryPreview}
+        />
+
+        <div className="card format-controls">
+          <p className="hint">{DOWNLOAD.modeLabel}</p>
+          <div className="mode-toggle" role="radiogroup" aria-label={DOWNLOAD.modeLabel}>
+            <button
+              className={mode === "audio" ? "pill active" : "pill"}
+              aria-label={DOWNLOAD.mp3}
+              aria-pressed={mode === "audio"}
+              onClick={() => setMode("audio")}
+            >
+              {DOWNLOAD.mp3}
+            </button>
+            <button
+              className={mode === "video" ? "pill active" : "pill"}
+              aria-label={DOWNLOAD.video}
+              aria-pressed={mode === "video"}
+              onClick={() => setMode("video")}
+            >
+              {DOWNLOAD.video}
+            </button>
+          </div>
+          {mode === "video" && heights.length > 0 && (
+            <>
+              <p className="hint">{DOWNLOAD.resolutionLabel}</p>
+              <select
+                className="url-input"
+                aria-label={DOWNLOAD.resolutionLabel}
+                data-testid="resolution-picker"
+                value={pickedHeight ?? effHeight}
+                onChange={(e) => setPickedHeight(Number(e.target.value))}
+              >
+                {heightOptions.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
+        </div>
+      </div>
+
+      <button
+        className="primary download-btn"
+        onClick={add}
+        disabled={
+          !url.trim() ||
+          blocked ||
+          live ||
+          (playlist !== null && selected.size === 0)
+        }
+        data-testid="add-btn"
+      >
+        <span aria-hidden>⬇</span>{" "}
+        {playlist ? PREVIEW.addSelected(selected.size) : QUEUE.addBtn}
+      </button>
+      {blocked && <p className="hint">{DOWNLOAD.blockedPreflight}</p>}
+
+      {showEmpty && (
+        <div className="card empty-state" data-testid="download-empty">
+          <p className="preview-title">{DOWNLOAD.emptyTitle}</p>
+          <ol>
+            {DOWNLOAD.steps.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+        </div>
+      )}
 
       <QueueList
         jobs={jobs}

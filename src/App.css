@@ -1052,3 +1052,36 @@ pre::-webkit-scrollbar {
 .dialog { max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
 .dialog-title { margin: 0; font-weight: 600; }
 .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; }
+
+/* --- PR 6: Download tab layout (U-2) and the preview card (M-1…M-9).
+   Static skeleton blocks only — no animations here (U-5). --- */
+.link-row { display: flex; gap: 8px; align-items: center; }
+.link-row .url-input { flex: 1 1 auto; }
+.preview-row { display: flex; gap: 12px; align-items: stretch; }
+.preview-row > .preview-card,
+.preview-row > .preview-error,
+.preview-row > .preview-skeleton { flex: 1 1 auto; min-width: 0; }
+.preview-card, .preview-error, .preview-skeleton { display: flex; flex-direction: column; gap: 10px; }
+.preview-media { display: flex; gap: 12px; align-items: flex-start; }
+.preview-thumb {
+  width: 168px; height: 94px; border-radius: 8px;
+  object-fit: cover; background: var(--surface-2); flex: 0 0 auto;
+}
+.preview-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.preview-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.preview-error p { margin: 0; }
+.playlist-picker { display: flex; flex-direction: column; gap: 8px; }
+.playlist-entries {
+  list-style: none; margin: 0; padding: 0; max-height: 220px;
+  overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
+}
+.playlist-entries label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.format-controls { flex: 0 0 200px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.format-controls .hint { margin: 0; }
+.preview-skeleton { flex-direction: row; }
+.sk-thumb { width: 168px; height: 94px; border-radius: 8px; background: var(--surface-2); flex: 0 0 auto; }
+.sk-lines { flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; justify-content: center; }
+.sk-line { height: 14px; border-radius: 7px; background: var(--surface-2); }
+.sk-line.short { width: 55%; }
+.empty-state { display: flex; flex-direction: column; gap: 6px; }
+.empty-state ol { margin: 0; padding-left: 20px; }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { HISTORY_EMPTY } from "../strings";
 
 export interface HistoryEntry {
   url: string;
@@ -37,9 +38,9 @@ export default function HistoryTab({ active = true }: { active?: boolean }) {
 
   return (
     <div className={entries !== null && entries.length > 0 ? "history" : undefined}>
-      {entries === null && <div className="history-empty">Loading…</div>}
+      {entries === null && <div className="history-empty">{HISTORY_EMPTY.loading}</div>}
       {entries !== null && entries.length === 0 && (
-        <div className="history-empty">No downloads yet</div>
+        <div className="history-empty">{HISTORY_EMPTY.empty}</div>
       )}
       {entries !== null && entries.length > 0 && (
         <ul className="history-list" data-testid="history-list">

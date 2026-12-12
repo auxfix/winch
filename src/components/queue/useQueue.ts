@@ -24,7 +24,8 @@ type Payload =
   | { type: "jobLog"; id: string; line: string; phase?: string };
 
 export interface QueueActions {
-  add(url: string, mode: "audio" | "video"): void;
+  add(url: string, mode: "audio" | "video", extra?: Record<string, unknown>): void;
+  addPlaylist(url: string, entryIds: string[], mode: "audio" | "video"): void;
   pause(id: string): void;
   resume(id: string, force?: boolean): void;
   cancel(id: string): void;
@@ -177,8 +178,20 @@ export function useQueue() {
   );
 
   const actions: QueueActions = {
-    add: (url, mode) => {
-      invoke<QueueSnapshot>("add_to_queue", { url, options: optionsFor(mode) })
+    add: (url, mode, extra) => {
+      invoke<QueueSnapshot>("add_to_queue", {
+        url,
+        options: { ...optionsFor(mode), ...(extra ?? {}) },
+      })
+        .then(applySnapshot)
+        .catch(() => {});
+    },
+    addPlaylist: (url, entryIds, mode) => {
+      invoke<QueueSnapshot>("add_playlist", {
+        url,
+        entryIds,
+        options: optionsFor(mode),
+      })
         .then(applySnapshot)
         .catch(() => {});
     },

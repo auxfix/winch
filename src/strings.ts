@@ -368,7 +368,76 @@ export const QUEUE = {
   bytesOf: (done: string, total: string | null) =>
     total ? `${done} of ${total}` : done,
   engineLog: "Engine log",
+  eta: "ETA",
   starting: "starting…",
+} as const;
+
+// --- Download tab layout (U-2) and the link preview (M-1…M-9) --------------
+export const DOWNLOAD = {
+  urlField: "URL",
+  pasteBtn: "Paste",
+  pasteTip: "Paste a link from the clipboard",
+  fetchBtn: "Fetch",
+  fetching: "Fetching…",
+  modeLabel: "Format",
+  resolutionLabel: "Resolution",
+  mp3: "mp3",
+  video: "video",
+  blockedPreflight: "Fix the missing components above to enable downloading.",
+  emptyTitle: "Three steps to a download",
+  steps: ["Paste a link.", "Choose a format.", "Add it to the queue."],
+} as const;
+
+// The preview card (M-3, M-4, M-5, M-6, M-8, A-11).
+export const PREVIEW = {
+  thumbAlt: "Thumbnail",
+  skeleton: "Loading preview…",
+  kindLabels: {
+    video: "Video",
+    audio: "Audio only",
+    playlist: "Playlist",
+    live: "Live",
+  } as Record<string, string>,
+  liveRefusal: "Live streams aren't supported yet",
+  bestAvailable: (h: number) => `${h}p — best available`,
+  loginWarning: (platform: string) =>
+    `${platform} usually requires a login — set up a cookie source in Settings, or the download may fail.`,
+  playlistLoaded: (loaded: number, total: number) =>
+    `${loaded} of ${total} entries loaded`,
+  selectAll: "Select all",
+  selectNone: "Select none",
+  selectedCount: (n: number, m: number) => `${n} of ${m} selected`,
+  bigPlaylist:
+    "This playlist has more than 200 entries — adding them all takes a while and fills the queue.",
+  addSelected: (n: number) => `Add ${n} to queue`,
+  retryFetch: "Try again",
+  duration: "Duration",
+} as const;
+
+// --- S-5: shell, history and engine prose moved out of the components -----
+export const SHELL = {
+  sections: "Sections",
+  dismiss: "Dismiss",
+  missingTitle: "Missing components",
+  missingHint:
+    "Downloads are disabled until this is fixed. Fetch the engine set with",
+  missingHintTail:
+    ", point Settings → Engine at a working binary, or use Update engine there.",
+  recheck: "Recheck",
+} as const;
+
+export const HISTORY_EMPTY = {
+  loading: "Loading…",
+  empty: "No downloads yet",
+} as const;
+
+export const ENGINE_HINTS = {
+  browseSavePath: "Browse save path",
+  browseEngine: "Browse engine",
+  clearEngine: "Clear engine",
+  engineLabel: "Engine:",
+  updateFailed: (msg: string) => `Engine update failed: ${msg}`,
+  saveFailed: (msg: string) => `Save failed: ${msg}`,
 } as const;
 
 // bytes → "1.4 GB" (row sizes; the backend formats the N-7 prompt itself)

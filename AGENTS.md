@@ -152,11 +152,20 @@ fix.
   panels; `src/components/queue/` — the queue list: memoized `JobRow`
   (one event snapshot re-renders one row, Q-13), `QueueList` (batch
   headers, recovery/folder banners), `useQueue` (events + commands);
+  `src/components/preview/` — the link preview (M-1…M-9): exactly one
+  `fetch_metadata` request in flight (a newer link cancels the older via
+  `cancel_metadata` and stale answers are dropped by requestId), the last
+  50 previews cached in a module-level Map for the session (never on
+  disk), remote thumbnails only through `fetch_thumbnail` (rule 17);
   `src/components/{ConfirmDialog,Tooltip}.tsx` — shared prompt and tooltip.
+- The strings lint (S-5) is a gate: `tests/strings-lint.test.tsx` fails
+  when prose appears as a JSX text node or as a visible attribute
+  (`aria-label`, `title`, `placeholder`, `alt`) in `src/App.tsx` or
+  `src/components/**` — every user-visible word lives in `src/strings.ts`.
 - Keyboard (U-6): Ctrl/Cmd+V pastes into the link field from anywhere in
   the Download tab outside a text field (and calls the preview hook),
-  Enter in the field adds to the queue, Esc cancels a preview (no-op
-  hook until the preview PR), Ctrl/Cmd+1/2/3 switch tabs, Space on a
+  Enter in the field adds to the queue, Esc cancels a preview,
+  Ctrl/Cmd+1/2/3 switch tabs, Space on a
   focused queue row pauses/resumes. Every icon button carries an
   accessible label AND a tooltip.
 - `src-tauri/src/lib.rs` — commands, `DownloadEvent` enum (job-keyed:

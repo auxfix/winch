@@ -1326,6 +1326,62 @@ follow them.
   this head (pushes and `gh` writes are out of scope for this
   iteration).
 
+### PR 6 — download tab: preview, playlist checklist, layout, strings lint (M-1, M-3…M-9, U-2, S-5)
+
+Branch `feat/download-ui`, one commit on `main` @ `9dc323c`. Built after
+the queue PRs by decision — the primary action was already "Add to
+queue" — and it fills the three hooks the queue-UI PR left
+(`onLinkPasted`, `onCancelPreview`, `renderThumbnail`'s slot). Full
+account: `docs/context/15_download_ui.context.md`.
+
+- **Layout (U-2):** link field + Paste + Fetch in one row; the preview
+  row (card left, format controls right); "Add to queue"; the queue
+  list (the live engine log stays the collapsible log inside the active
+  row); a three-step empty state.
+- **Preview (M-1, M-7):** `src/components/preview/usePreview.ts` —
+  500 ms debounce for typed links, immediate fetch on paste/Fetch,
+  exactly one request in flight: a newer link calls `cancel_metadata`
+  on the older requestId and a late stale answer is dropped by
+  requestId; Enter adds without waiting; Esc cancels.
+- **Card (M-3, M-8):** thumbnail through `fetch_thumbnail` only (V-2),
+  title/channel/duration/platform/kind, the heights that really exist;
+  a remembered cap above the video's maximum selects the real maximum
+  labelled "720p — best available"; the chosen height rides as
+  `options.resolution`.
+- **States (M-4, E-1):** idle / static skeleton / ready / error — the
+  error card shows the classifier's sentence with one primary action
+  and the raw line under Technical details.
+- **Playlists (M-5, M-6):** entry checklist (first 100 loaded, select
+  all/none, "N of M selected"), a >200 warning, adding through
+  `add_playlist` with exactly the selected ids; live streams refused
+  before download ("Live streams aren't supported yet"), finished
+  recordings download normally.
+- **A-11** proactive login warning from `auth_status` before adding.
+  **M-9** the last 50 previews cached in a module-level Map — session
+  memory only, never disk.
+- **S-5 lint is a gate:** `tests/strings-lint.test.tsx` parses
+  `src/App.tsx` + `src/components/**` with the TypeScript compiler API
+  and fails on JSX text nodes and visible attributes (`aria-label`,
+  `title`, `placeholder`, `alt`) containing words; allowlist: the file
+  name `scripts/fetch-engine.sh` and `ETA`. Proven RED on a hard-coded
+  sentinel sentence, GREEN on the real tree. It flushed 16 pieces of
+  existing prose into `src/strings.ts`: the preflight banner
+  ("Missing components", hint around the `scripts/fetch-engine.sh`
+  code element, "Recheck"), both "Dismiss" buttons, the "Sections"
+  aria-label, "Loading…" / "No downloads yet", "ETA", the engine-row
+  prose and the Browse/Clear engine aria-labels, "Engine:",
+  "Engine update failed:", "Save failed:", the blocked-preflight
+  sentence.
+- **Tests:** vitest 88 → **107** (download-ui.test.tsx: debounce,
+  paste, Enter-without-waiting, single-flight + stale drop, Esc, the
+  four states, checklist count/all/none, add_playlist selection, the
+  >200 warning, live refusal, finished recording, the real-maximum
+  picker, the 50-link cache, the login warning, empty state; plus the
+  lint). `npm run build`, check-brand green. No Rust change. Screenshots:
+  `docs/context/shots/15-download-{dark,light}.png` (a live Rutube
+  ready-card shot was attempted and abandoned — under Xvfb the XTEST
+  driver corrupts the typed link, see the context file's left-open).
+
 ### PR 7 — queue engine (Q-1…Q-13)
 
 Branch `feat/queue`, stacked on `feat/formats` (`d3acf5d`), one commit.
@@ -1443,8 +1499,8 @@ is this entry; the UI half appends below when it lands.
   `queue.unfinished_count()` feeds the count.
 - **Tests:** cargo 234 → **245** (+1 retry policy, +5 quit guard,
   +5 file actions); vitest unchanged (no `src/` file touched); clippy
-  `-D warnings` green. **CI:** pending — filled by the next commit per
-  the work-log convention.
+  `-D warnings` green. **CI:** green on the head `9dc323c` —
+  [run 48962864872](https://github.com/auxfix/winch/actions/runs/48962864872).
 - **UI half (this commit).** The Download tab is queue-first; the legacy
   single-download path is gone end to end. Full account:
   `docs/context/13_queue_ui.context.md`.
@@ -1495,13 +1551,12 @@ is this entry; the UI half appends below when it lands.
     on a slow macOS runner because the effect applies the theme one tick
     after the label). cargo 245 → **243** (the mirror test and the
     mask-argv test went with their features); clippy `-D warnings`
-    green. **CI:** linked in the pull request (no push from this
-    iteration, per the ground rules).
+    green. **CI:** green on the head `9dc323c` — [run 48962864872](https://github.com/auxfix/winch/actions/runs/48962864872).
 
 ### PR 11 — release job: manifest, mirror, notification (C-5…C-7, S3-1…S3-6)
 
 Branch `ci/release`. Details in `docs/context/14_release_job.context.md`;
-the CI run on this head is linked in the pull request.
+**CI:** green on the head `6c050f1` — [run 48964523144](https://github.com/auxfix/winch/actions/runs/48964523144) (the rehearsal built and validated the manifest from this run's real artifacts).
 
 - **The manifest (R-5, R-6).** `scripts/release-manifest.mjs` (plain
   node 22, no dependencies) builds the schema-1 document from the verified

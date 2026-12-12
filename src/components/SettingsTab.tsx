@@ -7,6 +7,7 @@ import {
   AUDIO_QUALITY_PRESETS,
   CONTAINER_OPTIONS,
   COOKIE_REASONS,
+  ENGINE_HINTS,
   FPS_CAP_OPTIONS,
   NETWORK_LABELS,
   OUTPUT_LABELS,
@@ -479,7 +480,7 @@ export default function SettingsTab({
             value={draft.save_path ?? ""}
             onChange={(e) => change({ save_path: e.target.value })}
           />
-          <button aria-label="Browse save path" onClick={browseFolder}>
+          <button aria-label={ENGINE_HINTS.browseSavePath} onClick={browseFolder}>
             {SETTINGS_LABELS.browse}
           </button>
         </label>
@@ -740,11 +741,11 @@ export default function SettingsTab({
             placeholder={SETTINGS_LABELS.enginePlaceholder}
             onChange={(e) => change({ engine_path: e.target.value })}
           />
-          <button aria-label="Browse engine" onClick={browseEngine}>
+          <button aria-label={ENGINE_HINTS.browseEngine} onClick={browseEngine}>
             {SETTINGS_LABELS.browse}
           </button>
           <button
-            aria-label="Clear engine"
+            aria-label={ENGINE_HINTS.clearEngine}
             onClick={() => change({ engine_path: null })}
           >
             {SETTINGS_LABELS.engineClear}
@@ -752,7 +753,7 @@ export default function SettingsTab({
         </label>
         <section data-testid="engine-info" className="engine-row">
           <span>
-            Engine: {engine?.version ?? "unknown"} ({engine?.origin ?? "?"})
+            {ENGINE_HINTS.engineLabel} {engine?.version ?? "unknown"} ({engine?.origin ?? "?"})
           </span>
           <button onClick={updateEngine} disabled={updateBusy}>
             {updateBusy ? SETTINGS_LABELS.updatingEngine : SETTINGS_LABELS.updateEngine}
@@ -760,7 +761,7 @@ export default function SettingsTab({
         </section>
         {updateError && (
           <p className="error-line" role="alert">
-            Engine update failed: {updateError}
+            {ENGINE_HINTS.updateFailed(updateError)}
           </p>
         )}
       </div>
@@ -773,7 +774,7 @@ export default function SettingsTab({
       {saveError && (
         <div className="settings-actions">
           <p className="error-line" role="alert">
-            Save failed: {saveError}
+            {ENGINE_HINTS.saveFailed(saveError)}
           </p>
         </div>
       )}

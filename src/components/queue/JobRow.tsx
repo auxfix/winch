@@ -176,7 +176,7 @@ function JobRowInner({
               <span className="pct">{pct === null ? QUEUE.starting : `${pct.toFixed(1)}%`}</span>
               {done && <span>{QUEUE.bytesOf(done, total)}</span>}
               {job.speed && <span>{job.speed}</span>}
-              {job.eta && <span>ETA {job.eta}</span>}
+              {job.eta && <span>{QUEUE.eta} {job.eta}</span>}
             </div>
           </>
         )}
