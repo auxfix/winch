@@ -1718,3 +1718,58 @@ Branch `ci/release`. Details in `docs/context/14_release_job.context.md`;
   against a stub `gh` in a scratch repo (previous release v0.0.1, not the
   childless v0.0.2). The real mirror and dispatch run only when the owner
   adds the secrets — stub-verified, not proven against Selectel.
+
+### fix — missing browser cookie store
+
+Branch `fix/cookie-store`, stacked on `feat/history` @ `98d24e4`.
+
+- **Found by the live end-to-end run on 2026-12-12.** A fresh profile with
+  default settings (cookie source = the browser) on a machine WITHOUT a
+  Chrome profile: pasting a public Rutube link failed the preview with
+  `ERROR: could not find chrome cookies database in "/home/u/.config/google-chrome"`
+  behind the generic "Something went wrong. Try again" card — the phrase
+  sat in no phrase table, so `errors::classify` returned `unknown`, A-4's
+  retry-once-without-cookies chain never fired, and the metadata preview
+  had no fallback at all. Every preview (and most likely every download)
+  failed for that user, and nothing the user could do would fix it.
+- **Classification (E-1…E-3).** New family in the ONE phrase table
+  (`errors.rs`): `could not find <browser> cookies database`,
+  `failed to copy … cookies database`, `could not copy … cookie` —
+  two-fragment rows matched with the new `has_all` helper, so every
+  browser name the engine prints lands in the family. Checked BEFORE the
+  io-shaped buckets: a copy failure carries "permission denied"/"os
+  error" fragments that belong to the store, not to the download folder
+  (the first GREEN run caught exactly that — `PermissionDenied` won).
+  The result KEEPS class `AuthRequired` — that class is precisely what
+  arms A-4's fallback in the queue (and history's E-3 update-engine
+  offer); a dedicated class would duplicate the frontend's class map for
+  no user-visible gain — but carries its own sentence ("The configured
+  browser's cookie store was not found on this computer.") and the
+  `OpenSettings` action, because signing in cannot fix a store that is
+  not there. A present-but-busy store ("cookie database is locked") is
+  NOT the family: it keeps the generic sign-in sentence.
+- **Download path (A-4).** The existing retry chain fires for this case
+  and logs a line the user can read in the live engine log: "Browser
+  cookie store not found on this computer — the job continues without
+  cookies" (the generic "Cookies unavailable — …" line stays for other
+  auth-shaped failures).
+- **Preview path.** `fetch_metadata` probes through the new
+  `metadata::run_with_browser_fallback`: a browser cookie source that
+  fails in this family is probed EXACTLY ONCE more without the browser
+  flag — same request id, same 25 s timeout, same cancel rules, so a
+  cancelled or timed-out first attempt never retries. Any other failure,
+  and a cookies.txt/"none" source, never retry. If the retry fails too,
+  the preview shows the classified plain sentence; the raw line stays in
+  the technical details (`MetadataError` shape unchanged — backward
+  compatible with `usePreview`/`PreviewCard`).
+- **Tests:** cargo 257 → **266** (+4 classifier tests, incl. the
+  store-exists-but-locked negative and the `is_cookie_store_missing`
+  predicate; +3 preview fallback tests with a scripted probe that counts
+  attempts and inspects argv; +2 queue state-machine tests with the fake
+  runner now recording each attempt's argv — attempt 1 carries
+  `--cookies-from-browser chrome`, attempt 2 does not; the negative case
+  fails after exactly two attempts with the AuthRequired sentence in
+  history). vitest unchanged at 145 (no frontend change needed). RED
+  first: 6 unresolved-symbol errors from the new tests, then the
+  placement bug above, then all green. `downloader::should_retry_without_cookies`
+  untouched — its legacy unit tests stay green.

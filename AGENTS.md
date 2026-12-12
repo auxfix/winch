@@ -246,7 +246,11 @@ fix.
   (`classify(output, platform, phase)`): phrase tables → class + sentence
   + one action + retry flag. **Every new engine error gets a table row
   and a test; phrase tables live here and only here** (the old YouTube
-  cookie detector was absorbed by it).
+  cookie detector was absorbed by it). The browser-cookie-store-missing
+  family (`could not find … cookies database`) is `AuthRequired` — that
+  class arms A-4's retry-once-without-cookies — but carries its own
+  sentence and the `OpenSettings` action; it is matched before the
+  io-shaped buckets and is also the preview's one fallback trigger.
 - Every settings read goes through the ONE migration function
   (`settings::migrate`) — schema version in the file, 0.0.x format migrates
   forward, unknown keys preserved, invalid value → default + one notice.

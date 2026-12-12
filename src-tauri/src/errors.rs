@@ -158,6 +158,49 @@ const SPECIFIC_AUTH: &[&str] = &[
     "rate-limit reached or login required",
 ];
 
+/// A-2/A-4: the CONFIGURED browser's cookie store does not exist (or
+/// cannot be opened) on this machine. Live run 2026-12-12: a fresh
+/// profile without Chrome failed every Rutube preview with
+/// "ERROR: could not find chrome cookies database in …" — the engine
+/// names the browser, so the family is two fragments per row, matched
+/// with [`has_all`]. A copy failure ("failed to copy … cookies
+/// database") is the same user situation: no usable store, and no
+/// amount of signing in fixes it.
+const COOKIE_STORE_MISSING: &[&[&str]] = &[
+    &["could not find ", " cookies database"],
+    &["failed to copy", " cookies database"],
+    &["could not copy", "cookie"],
+];
+
+/// Every needle of one row present (order-free) — for families that
+/// span two fragments of one engine sentence.
+fn has_all(lower: &str, rows: &[&[&str]]) -> bool {
+    rows.iter().any(|row| row.iter().all(|needle| lower.contains(needle)))
+}
+
+/// True when the output is the cookie-store-missing family; the queue
+/// logs its A-4 fallback differently for this case.
+pub fn is_cookie_store_missing(output: &str) -> bool {
+    let lower = output.to_ascii_lowercase();
+    has_all(&lower, COOKIE_STORE_MISSING)
+}
+
+/// The missing-store result. It KEEPS class `AuthRequired` — that class
+/// is exactly what arms A-4's retry-once-without-cookies chain in the
+/// queue (and history's E-3 update-engine offer), and a dedicated class
+/// would leak into the frontend's class map for no user-visible gain —
+/// but it carries its own sentence and action: the store simply is not
+/// on this computer, so "sign in / add a cookies.txt" would mislead;
+/// the fix is picking another cookie source (or None) in Settings.
+fn cookie_store_missing_error() -> ClassifiedError {
+    ClassifiedError {
+        class: ErrorClass::AuthRequired,
+        sentence: "The configured browser's cookie store was not found on this computer.".into(),
+        action: Action::OpenSettings,
+        retry: Retry::Never,
+    }
+}
+
 const RATE_LIMITED: &[&str] = &["http error 429", "too many requests"];
 
 const GEO_BLOCKED: &[&str] = &[
@@ -339,6 +382,13 @@ pub fn classify(output: &str, platform: Platform, phase: Phase) -> ClassifiedErr
     }
     if has(&lower, PATH_TOO_LONG) {
         return classified(ErrorClass::PathTooLong, platform);
+    }
+    // the configured browser's cookie store is missing or cannot be
+    // opened — before every io-shaped bucket: the copy failures carry
+    // "permission denied"/"os error" fragments that belong to the
+    // store, not to the download folder (A-2/A-4)
+    if has_all(&lower, COOKIE_STORE_MISSING) {
+        return cookie_store_missing_error();
     }
     if phase == Phase::Run && has(&lower, PERMISSION) {
         return classified(ErrorClass::PermissionDenied, platform);
@@ -636,6 +686,63 @@ mod tests {
             generic.sentence,
             "This link isn't supported yet. Sites change often — update the engine."
         );
+    }
+
+    // --- the browser cookie-store-missing family (A-2/A-4; live run
+    // 2026-12-12: a fresh profile without Chrome made every Rutube
+    // preview fail with "could not find chrome cookies database",
+    // which used to fall through to Unknown and its generic card) ---
+
+    #[test]
+    fn missing_cookie_store_is_auth_required_with_its_own_sentence() {
+        for browser in ["chrome", "firefox", "edge", "chromium", "opera", "brave", "vivaldi", "safari"] {
+            let line = format!("ERROR: could not find {browser} cookies database in \"/home/u/.config\"");
+            let c = classify(&line, Platform::Youtube, Phase::Run);
+            assert_eq!(c.class, ErrorClass::AuthRequired, "{browser}");
+            assert_eq!(
+                c.sentence,
+                "The configured browser's cookie store was not found on this computer.",
+                "{browser}"
+            );
+            assert_eq!(c.action, Action::OpenSettings, "{browser}");
+            assert_eq!(c.retry, Retry::Never, "{browser}");
+        }
+    }
+
+    #[test]
+    fn cookie_store_copy_failures_are_in_the_missing_family() {
+        for line in [
+            "ERROR: failed to copy firefox cookies database: [Errno 13] Permission denied",
+            "ERROR: could not copy chrome cookie database: database is locked",
+        ] {
+            let c = classify(line, Platform::Youtube, Phase::Run);
+            assert_eq!(c.class, ErrorClass::AuthRequired, "{line}");
+            assert_eq!(
+                c.sentence,
+                "The configured browser's cookie store was not found on this computer.",
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_store_that_exists_but_is_locked_keeps_the_generic_auth_sentence() {
+        let c = classify("ERROR: cookie database is locked", Platform::Youtube, Phase::Run);
+        assert_eq!(c.class, ErrorClass::AuthRequired);
+        assert_eq!(
+            c.sentence,
+            "YouTube needs you to sign in. Add a cookies.txt file.",
+            "a present-but-busy store is a sign-in problem, not a missing one"
+        );
+    }
+
+    #[test]
+    fn is_cookie_store_missing_matches_the_family_only() {
+        assert!(super::is_cookie_store_missing(
+            "ERROR: could not find chrome cookies database in \"/home/u/.config/google-chrome\""
+        ));
+        assert!(super::is_cookie_store_missing("ERROR: failed to copy vivaldi cookies database: busy"));
+        assert!(!super::is_cookie_store_missing("ERROR: Sign in to confirm you're not a bot"));
     }
 
     // --- E-5 -----------------------------------------------------------------

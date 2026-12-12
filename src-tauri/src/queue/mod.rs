@@ -1781,7 +1781,19 @@ impl Queue {
                 cookie_used = false;
                 config.cookie_file = None;
                 config.cookie_mode = Some("none".to_string());
-                self.push_log(&id, "Cookies unavailable — retrying without cookies", JobPhase::Download);
+                // the missing-store family gets its own words (live run
+                // 2026-12-12): the user must learn the browser store was
+                // not there, not that "cookies" generically failed
+                let store_missing = crate::errors::is_cookie_store_missing(&stderr_tail);
+                self.push_log(
+                    &id,
+                    if store_missing {
+                        "Browser cookie store not found on this computer — the job continues without cookies"
+                    } else {
+                        "Cookies unavailable — retrying without cookies"
+                    },
+                    JobPhase::Download,
+                );
                 continue 'attempts;
             }
             // F-3: a refusing container retries once as MKV

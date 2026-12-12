@@ -256,6 +256,44 @@ pub fn classify_failure(tail: &str, platform: Platform) -> ClassifiedError {
     errors::classify(tail, platform, Phase::Run)
 }
 
+/// Whether this config reads the browser's cookie store: no cookies.txt
+/// file and a mode that is not "none" (`None` behaves as browser for
+/// back-compat, exactly as in [`metadata_args`]).
+fn uses_browser_cookies(config: &MetadataConfig) -> bool {
+    config.cookie_file.is_none() && !matches!(config.cookie_mode.as_deref(), Some("none"))
+}
+
+/// The fallback probe config: the same run, signed out (A-4).
+fn without_browser_cookies(config: &MetadataConfig) -> MetadataConfig {
+    let mut config = config.clone();
+    config.cookie_mode = Some("none".to_string());
+    config
+}
+
+/// A-4 for the preview: run the metadata probe; when a BROWSER cookie
+/// source was configured and the first attempt fails in the
+/// cookie-store-missing family ("could not find chrome cookies
+/// database in …"), retry EXACTLY ONCE without the browser flag — same
+/// request id, same timeout, same cancel rules, so a cancelled or
+/// timed-out first attempt never retries. `probe` is the engine runner
+/// (the real [`run`] in lib.rs, a scripted stub in tests); returns the
+/// final outcome and how many attempts ran.
+pub fn run_with_browser_fallback(
+    config: &MetadataConfig,
+    url: &str,
+    probe: &mut dyn FnMut(&[String]) -> RunOutcome,
+) -> (RunOutcome, usize) {
+    let first = probe(&metadata_args(config, url));
+    if let RunOutcome::Failed(tail) = &first
+        && uses_browser_cookies(config)
+        && errors::is_cookie_store_missing(tail)
+    {
+        let second = probe(&metadata_args(&without_browser_cookies(config), url));
+        return (second, 2);
+    }
+    (first, 1)
+}
+
 // --- cancellation registry (M-2: a 25 s timeout that can be cancelled) ---
 
 fn registry() -> &'static Mutex<HashMap<String, Arc<AtomicBool>>> {
@@ -584,5 +622,103 @@ mod tests {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .remove(&id);
+    }
+
+    // --- A-4 for the preview: the cookie-store-missing fallback ---------------
+
+    const ERR_NO_STORE: &str =
+        "ERROR: could not find chrome cookies database in \"/home/u/.config/google-chrome\"";
+
+    fn browser_config() -> MetadataConfig {
+        MetadataConfig { cookie_mode: Some("browser".into()), ..Default::default() }
+    }
+
+    #[test]
+    fn preview_retries_exactly_once_without_the_browser_flag() {
+        let seen: Mutex<Vec<Vec<String>>> = Mutex::new(Vec::new());
+        let mut attempt = 0;
+        let probe = &mut |args: &[String]| -> RunOutcome {
+            seen.lock().unwrap().push(args.to_vec());
+            attempt += 1;
+            if attempt == 1 {
+                RunOutcome::Failed(ERR_NO_STORE.to_string())
+            } else {
+                RunOutcome::Json(VIDEO_JSON.to_string())
+            }
+        };
+        let (outcome, attempts) = run_with_browser_fallback(
+            &browser_config(),
+            "https://www.youtube.com/watch?v=abc123",
+            probe,
+        );
+        assert_eq!(attempts, 2, "the fallback runs exactly one extra attempt");
+        assert!(matches!(outcome, RunOutcome::Json(_)), "the cookie-less retry succeeds");
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2);
+        assert!(
+            seen[0].iter().any(|a| a == "--cookies-from-browser"),
+            "the first attempt reads the browser store"
+        );
+        assert!(
+            !seen[1].iter().any(|a| a == "--cookies-from-browser"),
+            "the retry runs signed out: {:?}",
+            seen[1]
+        );
+    }
+
+    #[test]
+    fn preview_without_a_browser_source_never_retries() {
+        let configs = vec![
+            MetadataConfig { cookie_mode: Some("none".into()), ..Default::default() },
+            MetadataConfig {
+                cookie_file: Some("c.txt".into()),
+                cookie_mode: Some("file".into()),
+                ..Default::default()
+            },
+        ];
+        for config in configs {
+            let mut calls = 0;
+            let probe = &mut |_args: &[String]| -> RunOutcome {
+                calls += 1;
+                RunOutcome::Failed(ERR_NO_STORE.to_string())
+            };
+            let (_, attempts) = run_with_browser_fallback(
+                &config,
+                "https://www.youtube.com/watch?v=abc123",
+                probe,
+            );
+            assert_eq!(attempts, 1, "no browser source, no retry ({config:?})");
+            assert_eq!(calls, 1, "no browser source, no retry ({config:?})");
+        }
+    }
+
+    #[test]
+    fn preview_other_failures_and_non_failures_never_retry() {
+        let config = browser_config();
+        let firsts = vec![
+            RunOutcome::Failed("ERROR: Sign in to confirm you're not a bot".to_string()),
+            RunOutcome::Timeout,
+            RunOutcome::Cancelled,
+            RunOutcome::Json(VIDEO_JSON.to_string()),
+        ];
+        for first in firsts {
+            let mut calls = 0;
+            let probe = &mut |_args: &[String]| -> RunOutcome {
+                calls += 1;
+                if calls == 1 {
+                    first.clone()
+                } else {
+                    panic!("a {first:?} first attempt must not retry")
+                }
+            };
+            let (outcome, attempts) = run_with_browser_fallback(
+                &config,
+                "https://www.youtube.com/watch?v=abc123",
+                probe,
+            );
+            assert_eq!(attempts, 1, "no retry after {first:?}");
+            assert_eq!(calls, 1, "no retry after {first:?}");
+            assert_eq!(outcome, first);
+        }
     }
 }

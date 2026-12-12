@@ -116,6 +116,8 @@ enum Step {
 struct FakeRunner {
     clock: Arc<dyn Clock>,
     scripts: Mutex<HashMap<String, Vec<Vec<Step>>>>,
+    /// Every run()'s argv, in order — the cookie-chain tests read it.
+    seen_args: Mutex<Vec<Vec<String>>>,
 }
 
 impl FakeRunner {
@@ -131,6 +133,7 @@ impl Runner for FakeRunner {
         on_line: &mut (dyn FnMut(&str) + Send),
         ctl: &RunControl,
     ) -> std::io::Result<RunOutcome> {
+        lock(&self.seen_args).push(req.args.clone());
         // the URL is the first http-shaped argv entry
         let key = req
             .args
@@ -221,7 +224,7 @@ fn harness() -> Harness {
         loaded: Mutex::new(Vec::new()),
     });
     let clock = Arc::new(FakeClock(Mutex::new(1_000_000)));
-    let runner = Arc::new(FakeRunner { clock: Arc::clone(&clock) as Arc<dyn Clock>, scripts: Mutex::new(HashMap::new()) });
+    let runner = Arc::new(FakeRunner { clock: Arc::clone(&clock) as Arc<dyn Clock>, scripts: Mutex::new(HashMap::new()), seen_args: Mutex::new(Vec::new()) });
     let queue = Queue::new(Arc::clone(&host) as Arc<dyn Host>, Arc::clone(&clock) as Arc<dyn Clock>, Arc::clone(&runner) as Arc<dyn Runner>);
     Harness { queue, host, clock, runner, dir }
 }
@@ -860,6 +863,76 @@ fn a_cookie_failure_retries_once_without_cookies() {
     assert!(
         logs.iter().all(|(logged, _)| logged == &id),
         "narrative logs are keyed to their job"
+    );
+}
+
+/// Live run 2026-12-12: a fresh profile without Chrome made yt-dlp fail
+/// every job with "ERROR: could not find chrome cookies database in …".
+/// That family now classifies AuthRequired, so the A-4 chain must give
+/// the job a second, cookie-less attempt (with a log line that says so).
+const ERR_NO_STORE: &str =
+    "ERROR: could not find chrome cookies database in \"/home/u/.config/google-chrome\"";
+
+#[test]
+fn a_missing_cookie_store_retries_once_without_the_browser_flag() {
+    let h = harness();
+    h.tweak(|s| {
+        s.auth.youtube = crate::settings::CookieSource { mode: "browser".into(), path: None };
+    });
+    h.program(YT_URL, vec![vec![Step::Fail(ERR_NO_STORE.to_string())], vec![Step::Ok]]);
+    let id = h.add(YT_URL);
+    assert!(
+        h.wait_state(&id, JobState::Completed),
+        "the job continues without cookies and completes"
+    );
+    let args = lock(&h.runner.seen_args);
+    assert_eq!(args.len(), 2, "exactly two attempts, no third");
+    assert!(
+        args[0].windows(2).any(|w| w[0] == "--cookies-from-browser" && w[1] == "chrome"),
+        "attempt 1 asks for the browser store: {:?}",
+        args[0]
+    );
+    assert!(
+        !args[1].windows(2).any(|w| w[0] == "--cookies-from-browser"),
+        "attempt 2 runs without the browser flag: {:?}",
+        args[1]
+    );
+    let logs = h.logs();
+    assert!(
+        logs.iter().any(|(_, line)| {
+            line.contains("cookie store") && line.contains("without cookies")
+        }),
+        "the live log explains the fallback in words: {logs:?}"
+    );
+    let history = lock(&h.host.history);
+    assert_eq!(history.len(), 1, "the completed job writes history");
+    assert!(history[0].ok);
+}
+
+#[test]
+fn a_missing_store_that_fails_cookieless_fails_as_auth_required() {
+    let h = harness();
+    h.tweak(|s| {
+        s.auth.youtube = crate::settings::CookieSource { mode: "browser".into(), path: None };
+    });
+    h.program(
+        YT_URL,
+        vec![
+            vec![Step::Fail(ERR_NO_STORE.to_string())],
+            vec![Step::Fail(ERR_AUTH.to_string())],
+        ],
+    );
+    let id = h.add(YT_URL);
+    assert!(h.wait_state(&id, JobState::Failed), "the cookie-less login wall fails the job");
+    let args = lock(&h.runner.seen_args);
+    assert_eq!(args.len(), 2, "no third attempt");
+    let history = lock(&h.host.history);
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].error_class.as_deref(), Some("auth_required"));
+    assert_eq!(
+        history[0].error_message.as_deref(),
+        Some("YouTube needs you to sign in. Add a cookies.txt file."),
+        "E-1/E-4: the user reads the AuthRequired sentence"
     );
 }
 

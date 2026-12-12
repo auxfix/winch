@@ -971,14 +971,25 @@ fn fetch_metadata(
         proxy: proxy_addr,
         impersonate: platform::profile(platform).impersonate,
     };
-    let args = metadata::metadata_args(&config, &url);
-    match metadata::run(
-        &engine_path,
-        &args,
-        &request_id,
-        metadata::METADATA_TIMEOUT,
-        path_env_with(engine_dir.as_deref()),
-    ) {
+    // A-4: a browser cookie source that hits the missing-store family
+    // gets exactly one more probe without the browser flag; every other
+    // failure surfaces as-is. The sentence the caller sees is the
+    // classifier's plain language either way.
+    let env_path = path_env_with(engine_dir.as_deref());
+    let (outcome, _attempts) = metadata::run_with_browser_fallback(
+        &config,
+        &url,
+        &mut |args| {
+            metadata::run(
+                &engine_path,
+                args,
+                &request_id,
+                metadata::METADATA_TIMEOUT,
+                env_path.clone(),
+            )
+        },
+    );
+    match outcome {
         RunOutcome::Json(stdout) => metadata::parse_metadata(platform, &stdout).ok_or_else(|| {
             MetadataError {
                 class: "unknown".to_string(),
