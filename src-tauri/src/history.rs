@@ -29,6 +29,9 @@ pub struct HistoryEntry {
     /// The exact format selector argv (`presets::selector_string`), or
     /// `None` for legacy-mode entries.
     pub selector: Option<String>,
+    /// H-2: the playlist batch the job belonged to (PR 7 queue batches;
+    /// `None` for pre-queue entries).
+    pub batch: Option<String>,
 }
 
 impl HistoryEntry {
@@ -98,19 +101,20 @@ mod tests {
     }
 
     fn entry(title: &str, ok: bool) -> HistoryEntry {
-        HistoryEntry {
-            url: "https://youtu.be/x".into(),
-            title: title.into(),
-            mode: "audio".into(),
-            ok,
-            ts: 1_760_800_000_000,
-            file_path: Some("/media/music/song.mp3".into()),
-            error_class: None,
-            error_message: None,
-            engine_output: None,
-            preset: None,
-            selector: None,
-        }
+    HistoryEntry {
+        url: "https://youtu.be/x".into(),
+        title: title.into(),
+        mode: "audio".into(),
+        ok,
+        ts: 1_760_800_000_000,
+        file_path: Some("/media/music/song.mp3".into()),
+        error_class: None,
+        error_message: None,
+        engine_output: None,
+        preset: None,
+        selector: None,
+        batch: None,
+    }
     }
 
     #[test]

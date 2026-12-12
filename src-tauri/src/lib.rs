@@ -27,6 +27,7 @@ mod migrate;
 mod platform;
 mod presets;
 mod proxy;
+mod queue;
 #[cfg(test)]
 mod async_gate;
 mod settings;
@@ -34,7 +35,7 @@ mod thumbnail;
 mod updater;
 
 struct AppState {
-    store: Mutex<SettingsStore>,
+    store: Arc<Mutex<SettingsStore>>,
     running: Arc<AtomicBool>,
     history: Arc<HistoryStore>,
     /// Outcome of the one-time 0.0.x data import (ran during setup, before
@@ -43,6 +44,8 @@ struct AppState {
     /// The live download child process, kept so app exit can kill it instead
     /// of orphaning yt-dlp/ffmpeg to keep writing after the window closes.
     child: Arc<Mutex<Option<std::process::Child>>>,
+    /// The persistent download queue (PR 7): scheduler, workers, recovery.
+    queue: Arc<queue::Queue>,
 }
 
 /// Mutex lock that survives poisoning: one panic under the store lock must
@@ -51,6 +54,9 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+/// The queue variants carry a full row on purpose (one event re-renders
+/// one row); the legacy shapes stay small, hence the clippy allow.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
 enum DownloadEvent {
@@ -85,6 +91,16 @@ enum DownloadEvent {
         /// F-9: the phase the line came from.
         phase: String,
     },
+    // --- PR 7: the queue speaks on the same channel, every event keyed by
+    // the job id (Q-13). During the transition the LEGACY shapes above are
+    // ALSO emitted for the most recently started queue job, so today's
+    // Download tab keeps working unchanged. ---
+    /// Full row snapshot for one job (add/pause/resume/progress/retry…).
+    QueueJob { job: queue::Job },
+    /// The job left the queue (cancelled or dismissed).
+    QueueRemoved { id: String },
+    /// Startup recovery found paused downloads (Q-11's banner count).
+    QueueRecovered { paused: usize },
 }
 
 const EVENT: &str = "download-event";
@@ -271,7 +287,7 @@ struct EngineInfo {
 /// its sibling tools — which is *not* necessarily the engine's own directory
 /// (an updated or overridden yt-dlp keeps using the bundled ffmpeg/ffprobe/
 /// deno; see `engine::sibling_dir`).
-fn resolved_engine(
+pub(crate) fn resolved_engine(
     app: &AppHandle,
     settings: &Settings,
 ) -> (std::path::PathBuf, Option<std::path::PathBuf>) {
@@ -416,6 +432,7 @@ fn history_entry(
         engine_output: None,
         preset: None,
         selector: None,
+        batch: None,
     }
 }
 
@@ -431,6 +448,163 @@ fn record_history(history: &HistoryStore, app: &AppHandle, entry: &HistoryEntry)
             },
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// PR 7 — the queue's app-side seam, persistence and commands
+// ---------------------------------------------------------------------------
+
+/// queue.json lives in app-data, written atomically (Q-12), holding only
+/// unfinished jobs and what is needed to resume them.
+struct QueueHost {
+    app: AppHandle,
+    store: Arc<Mutex<SettingsStore>>,
+    history: Arc<HistoryStore>,
+    queue_path: std::path::PathBuf,
+}
+
+impl queue::Host for QueueHost {
+    fn settings(&self) -> Settings {
+        lock(&self.store).load()
+    }
+
+    fn engine(&self) -> Option<(std::path::PathBuf, Option<std::path::PathBuf>)> {
+        let settings = lock(&self.store).load();
+        Some(resolved_engine(&self.app, &settings))
+    }
+
+    fn engine_age_days(&self) -> u64 {
+        let settings = lock(&self.store).load();
+        let (path, _) = resolved_engine(&self.app, &settings);
+        engine_age_days(&path)
+    }
+
+    fn probe_metadata(
+        &self,
+        url: &str,
+        platform: Platform,
+        cookie_file: Option<String>,
+        cookie_browser: bool,
+        proxy_addr: Option<String>,
+        impersonate: bool,
+        request_id: &str,
+    ) -> Option<queue::Meta> {
+        let (engine_path, engine_dir) = self.engine()?;
+        let config = MetadataConfig {
+            cookie_file,
+            cookie_mode: Some(if cookie_browser { "browser" } else { "none" }.to_string()),
+            proxy: proxy_addr,
+            impersonate,
+        };
+        match metadata::run(
+            &engine_path,
+            &metadata::metadata_args(&config, url),
+            request_id,
+            metadata::METADATA_TIMEOUT,
+            path_env_with(engine_dir.as_deref()),
+        ) {
+            RunOutcome::Json(stdout) => metadata::parse_metadata(platform, &stdout).map(|m| queue::Meta {
+                title: Some(m.title).filter(|t| !t.is_empty()),
+                channel: m.channel,
+                estimated_bytes: m.estimated_bytes,
+                is_live: m.is_live,
+                upload_date: m.upload_date,
+                video_id: m.video_id,
+            }),
+            _ => None,
+        }
+    }
+
+    fn cancel_metadata(&self, request_id: &str) {
+        metadata::cancel(request_id);
+    }
+
+    fn download_folder(&self) -> std::path::PathBuf {
+        let settings = lock(&self.store).load();
+        resolve_folder(settings.save_path.as_deref())
+    }
+
+    fn folder_writable(&self) -> Result<(), String> {
+        filenames::ensure_folder_writable(&self.download_folder())
+            .map_err(|problem| problem.as_str().to_string())
+    }
+
+    fn free_bytes(&self) -> Option<u64> {
+        filenames::free_bytes(&self.download_folder())
+    }
+
+    fn emit(&self, ev: Option<queue::QueueEvent>, legacy: Option<queue::LegacyEvent>) {
+        if let Some(ev) = ev {
+            let event = match ev {
+                queue::QueueEvent::Job(job) => DownloadEvent::QueueJob { job },
+                queue::QueueEvent::Removed { id } => DownloadEvent::QueueRemoved { id },
+            };
+            let _ = self.app.emit(EVENT, event);
+        }
+        if let Some(legacy) = legacy {
+            // the transition mirror: the legacy shapes for the newest job
+            let event = match legacy {
+                queue::LegacyEvent::Started { url } => DownloadEvent::Started { url },
+                queue::LegacyEvent::Progress { pct, speed, eta, phase } => {
+                    DownloadEvent::Progress { pct, speed, eta, phase }
+                }
+                queue::LegacyEvent::Finished {
+                    ok, message, sentence, error_class, offer_update_engine, stderr_tail, note,
+                } => DownloadEvent::Finished {
+                    ok,
+                    message,
+                    sentence,
+                    error_class,
+                    offer_update_engine,
+                    stderr_tail,
+                    note,
+                },
+                queue::LegacyEvent::Log { line, phase } => DownloadEvent::Log { line, phase },
+            };
+            let _ = self.app.emit(EVENT, event);
+        }
+    }
+
+    fn write_history(&self, entry: HistoryEntry) {
+        record_history(&self.history, &self.app, &entry);
+    }
+
+    fn save_queue(&self, jobs: &[queue::Job]) {
+        if let Err(e) = write_json_atomic(
+            &self.queue_path,
+            &serde_json::json!({ "version": 1, "jobs": jobs }),
+        ) {
+            let _ = self.app.emit(
+                EVENT,
+                DownloadEvent::Log {
+                    line: format!("queue save failed: {e}"),
+                    phase: presets::JobPhase::Download.as_str().to_string(),
+                },
+            );
+        }
+    }
+
+    fn load_queue(&self) -> Vec<queue::Job> {
+        let Ok(bytes) = std::fs::read(&self.queue_path) else {
+            return Vec::new();
+        };
+        serde_json::from_slice::<serde_json::Value>(&bytes)
+            .ok()
+            .and_then(|v| v.get("jobs").cloned())
+            .and_then(|jobs| serde_json::from_value::<Vec<queue::Job>>(jobs).ok())
+            .unwrap_or_default()
+    }
+}
+
+/// Atomic JSON write (tmp file + rename) for queue.json.
+fn write_json_atomic(path: &std::path::Path, value: &serde_json::Value) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp = path.with_extension("json.tmp");
+    let bytes = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
 }
 
 /// Settings plus the at-most-one migration notice; the UI shows the notice
@@ -642,9 +816,9 @@ enum StartOutcome {
 /// The format/job choices a preset start can carry. Every field is
 /// optional and falls back to the remembered settings, so the legacy
 /// `{ url, mode }` call keeps working unchanged.
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-struct DownloadOptions {
+pub(crate) struct DownloadOptions {
     preset: Option<String>,
     /// Maximum resolution in p; 0 = best available (F-1).
     resolution: Option<u32>,
@@ -665,7 +839,7 @@ struct DownloadOptions {
     custom_sdr_only: Option<bool>,
 }
 
-fn audio_family(p: Preset) -> bool {
+pub(crate) fn audio_family(p: Preset) -> bool {
     matches!(p, Preset::AudioMp3 | Preset::AudioM4a | Preset::AudioOriginal)
 }
 
@@ -673,7 +847,7 @@ fn audio_family(p: Preset) -> bool {
 /// setting (F-1); the legacy audio/video mode pulls the remembered
 /// preset into its own family so today's `{ url, mode }` behavior is
 /// preserved exactly (audio → MP3 flags, video → capped MP4).
-fn resolve_preset(settings: &Settings, mode: &str, explicit: Option<&str>) -> Option<Preset> {
+pub(crate) fn resolve_preset(settings: &Settings, mode: &str, explicit: Option<&str>) -> Option<Preset> {
     if let Some(id) = explicit {
         return presets::parse_preset(id);
     }
@@ -693,7 +867,7 @@ fn resolve_preset(settings: &Settings, mode: &str, explicit: Option<&str>) -> Op
 
 /// The effective FormatOptions for one start: per-call options over the
 /// remembered settings; resolution 0 means best available (F-1).
-fn format_options(settings: &Settings, options: &DownloadOptions, preset: Preset) -> FormatOptions {
+pub(crate) fn format_options(settings: &Settings, options: &DownloadOptions, preset: Preset) -> FormatOptions {
     FormatOptions {
         // an explicit 0 is "Best available", not a 0px cap
         resolution: match options.resolution {
@@ -749,7 +923,7 @@ fn resolve_folder(save_path: Option<&str>) -> std::path::PathBuf {
 
 /// `{year}`/`{date}` values from the engine's "YYYYMMDD" upload date;
 /// empty strings when the engine did not report one.
-fn upload_date_parts(upload_date: Option<&str>) -> (String, String) {
+pub(crate) fn upload_date_parts(upload_date: Option<&str>) -> (String, String) {
     let digits: Vec<char> = upload_date
         .unwrap_or("")
         .chars()
@@ -768,7 +942,7 @@ fn upload_date_parts(upload_date: Option<&str>) -> (String, String) {
 /// Bundled siblings (ffmpeg/ffprobe/deno) must be findable by the engine
 /// subprocesses; Tauri app bundles don't carry them on PATH. None when
 /// the engine itself came from PATH.
-fn path_env_with(engine_dir: Option<&std::path::Path>) -> Option<std::ffi::OsString> {
+pub(crate) fn path_env_with(engine_dir: Option<&std::path::Path>) -> Option<std::ffi::OsString> {
     engine_dir.map(|dir| {
         let current = std::env::var_os("PATH").unwrap_or_default();
         let mut paths = vec![dir.to_path_buf()];
@@ -1341,6 +1515,93 @@ fn toggle_support(
         .collect()
 }
 
+// --- Queue commands (Q-1…Q-13). All async: they read the store, probe
+// the folder/space or dispatch workers, so none may sit on the main
+// thread. The confirmation dialogs are the UI's business. ---
+
+/// Q-1/M-7: add a link; the same link twice is allowed and metadata
+/// resolves inside the job. Returns the whole snapshot so a caller can
+/// refresh its list in one round trip.
+#[tauri::command(async)]
+fn add_to_queue(
+    state: State<AppState>,
+    url: String,
+    options: Option<DownloadOptions>,
+) -> Result<queue::QueueSnapshot, String> {
+    Ok(state.queue.add_to_queue(url, options.unwrap_or_default()))
+}
+
+/// Q-2: one job per selected entry, all under one batch.
+#[tauri::command(async)]
+fn add_playlist(
+    state: State<AppState>,
+    url: String,
+    entry_ids: Vec<String>,
+    options: Option<DownloadOptions>,
+) -> Result<queue::QueueSnapshot, String> {
+    state.queue.add_playlist(url, entry_ids, options.unwrap_or_default())
+}
+
+/// Q-4: pause an active job (process stopped, partial files kept) or mark
+/// a waiting one.
+#[tauri::command(async)]
+fn pause_job(state: State<AppState>, id: String) -> Result<queue::QueueSnapshot, String> {
+    state.queue.pause_job(&id)
+}
+
+/// Q-4/Q-5/N-7: resume; `force` is N-7's "Continue anyway" for a job
+/// waiting for disk space.
+#[tauri::command(async)]
+fn resume_job(
+    state: State<AppState>,
+    id: String,
+    force: Option<bool>,
+) -> Result<queue::QueueSnapshot, String> {
+    state.queue.resume_job(&id, force.unwrap_or(false))
+}
+
+/// Q-6: cancel; the confirmation dialog is the UI's.
+#[tauri::command(async)]
+fn cancel_job(state: State<AppState>, id: String) -> Result<queue::QueueSnapshot, String> {
+    state.queue.cancel_job(&id)
+}
+
+/// Q-7: re-queue a failed job in place, reusing partial files.
+#[tauri::command(async)]
+fn retry_job(state: State<AppState>, id: String) -> Result<queue::QueueSnapshot, String> {
+    state.queue.retry_job(&id)
+}
+
+/// Q-7: "Restart from scratch" — deletes the partial files first.
+#[tauri::command(async)]
+fn restart_job(state: State<AppState>, id: String) -> Result<queue::QueueSnapshot, String> {
+    state.queue.restart_job(&id)
+}
+
+/// Q-4: pause every active job and mark waiting ones.
+#[tauri::command(async)]
+fn pause_all(state: State<AppState>) -> queue::QueueSnapshot {
+    state.queue.pause_all()
+}
+
+/// Q-4/Q-11: release everything held (recovery banner's "Resume all").
+#[tauri::command(async)]
+fn resume_all(state: State<AppState>) -> queue::QueueSnapshot {
+    state.queue.resume_all()
+}
+
+/// Q-14: finished jobs stay listed until dismissed.
+#[tauri::command(async)]
+fn dismiss_job(state: State<AppState>, id: String) -> Result<queue::QueueSnapshot, String> {
+    state.queue.dismiss_job(&id)
+}
+
+/// The queue list + the recovery banner count + the queue-level hold.
+#[tauri::command(async)]
+fn get_queue(state: State<AppState>) -> queue::QueueSnapshot {
+    state.queue.get_queue()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     apply_linux_webkit_defaults();
@@ -1377,13 +1638,43 @@ pub fn run() {
                 },
                 &marker,
             );
-            let store = SettingsStore::new(&config_dir.join("settings.json"));
+            let store = Arc::new(Mutex::new(SettingsStore::new(&config_dir.join("settings.json"))));
+            let history = Arc::new(HistoryStore::new(&data_dir.join("history.json")));
+            // The persistent queue (Q-12): loads and recovers queue.json
+            // right here — running jobs come back paused, waiting jobs come
+            // back queued-but-held (Q-11).
+            let host = Arc::new(QueueHost {
+                app: app.handle().clone(),
+                store: Arc::clone(&store),
+                history: Arc::clone(&history),
+                queue_path: data_dir.join(queue::QUEUE_FILE),
+            });
+            let queue = queue::Queue::new(
+                host,
+                Arc::new(queue::runner::SystemClock),
+                Arc::new(queue::runner::RealRunner),
+            );
+            // Q-11: the recovery banner — "N downloads were paused"
+            let recovered = queue.get_queue().recovered_paused;
+            if recovered > 0 {
+                let _ = app.emit(EVENT, DownloadEvent::QueueRecovered { paused: recovered });
+            }
+            // The scheduler runs off the UI thread (rule 4); workers live in
+            // their own threads too.
+            {
+                let queue = Arc::clone(&queue);
+                std::thread::spawn(move || loop {
+                    std::thread::sleep(Duration::from_millis(250));
+                    queue.tick();
+                });
+            }
             app.manage(AppState {
-                store: Mutex::new(store),
+                store,
                 running: Arc::new(AtomicBool::new(false)),
-                history: Arc::new(HistoryStore::new(&data_dir.join("history.json"))),
+                history,
                 migration,
                 child: Arc::new(Mutex::new(None)),
+                queue,
             });
             Ok(())
         })
@@ -1404,20 +1695,35 @@ pub fn run() {
             fetch_metadata,
             cancel_metadata,
             fetch_thumbnail,
-            toggle_support
+            toggle_support,
+            add_to_queue,
+            add_playlist,
+            pause_job,
+            resume_job,
+            cancel_job,
+            retry_job,
+            restart_job,
+            pause_all,
+            resume_all,
+            dismiss_job,
+            get_queue
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
-            // kill a live download child on exit so quitting doesn't orphan
-            // yt-dlp/ffmpeg to keep writing files after the window is gone
+            // kill live download children on exit so quitting doesn't orphan
+            // yt-dlp/ffmpeg to keep writing files after the window is gone;
+            // the queue stops its own children and saves itself first (Q-10)
             if let tauri::RunEvent::Exit = event
                 && let Some(state) = app.try_state::<AppState>()
-                && let Ok(mut guard) = state.child.lock()
-                && let Some(child) = guard.as_mut()
             {
-                let _ = child.kill();
-                let _ = child.wait();
+                state.queue.shutdown_quit();
+                if let Ok(mut guard) = state.child.lock()
+                    && let Some(child) = guard.as_mut()
+                {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
             }
         });
 }

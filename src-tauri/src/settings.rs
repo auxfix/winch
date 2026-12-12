@@ -25,7 +25,7 @@ pub enum Theme {
     Dark,
 }
 
-#[derive(Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     #[serde(rename = "schemaVersion")]

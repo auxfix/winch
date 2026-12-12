@@ -165,6 +165,18 @@ fix.
 - `src-tauri/src/metadata.rs` — the metadata-only preview command (M-2):
   bounded `--dump-single-json`, 25 s timeout + per-request cancel, pure
   JSON parsing; `fetch_metadata`/`cancel_metadata` live in `lib.rs`.
+- `src-tauri/src/queue/` — the persistent job queue (§6.5, Q-1…Q-13):
+  `mod.rs` holds the `Job` model, the scheduler, and the whole lifecycle —
+  queued → preparing → downloading → postprocessing → completed/failed
+  (paused and cancelled are states too; illegal transitions are rejected,
+  never guessed); `runner.rs` is the seam (`Runner` = real yt-dlp vs
+  scripted fake, `Clock` = wall time vs a virtual clock), which is why
+  every queue rule has a state-machine test without an engine or network.
+  Persistence is app-data `queue.json` (unfinished jobs only), recovery
+  maps running → paused and waiting → queued-but-held, and progress/state
+  ride the `download-event` channel keyed by job id. **A new engine
+  outcome gets a queue test: add a scripted `Step` case in
+  `queue/tests.rs` — never the real engine.**
 - `src-tauri/src/thumbnail.rs` — the ONE allowlisted remote-image door
   (V-2): host allowlist → https fetch → `data:` URL for `fetch_thumbnail`.
 - `src-tauri/src/async_gate.rs` — the U-7 test: no sync Tauri command does

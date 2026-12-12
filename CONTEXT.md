@@ -890,6 +890,12 @@ Pull request [#7](https://github.com/auxfix/yt-dlp-ui/pull/7) (head `pr/4-licens
 One entry per pull request of [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md):
 branch, what, why, evidence, CI link. Rule IDs are the assignment's.
 
+**Order of the remaining PRs (delivery plan §9).** The queue engine (the
+plan's PR 7, `feat/queue`) is being built BEFORE the download-tab UI (the
+plan's PR 6): the UI's primary button is "Add to queue", so it needs the
+queue's commands and events to exist first. PR 6 will be numbered PR 6 in
+`docs/context/` even though it lands after this iteration.
+
 ### PR 1 — CI hygiene (C-1, C-2, C-3)
 
 Branch `ci/hygiene`, stacked on the context-folder commit (pull request #9).
@@ -1261,8 +1267,10 @@ follow them.
   exact-argv examples; filenames 15; metadata 13 incl. cookie/proxy
   argv and the age-restricted fixture; start-helper tests 7). vitest
   unchanged this half; `npm run build`, cargo test, clippy `-D
-  warnings` and check-brand green locally (no push from this iteration,
-  so no run exists on this head yet).
+  warnings` and check-brand green locally. CI on this head:
+  run [48937319084](https://github.com/auxfix/winch/actions/runs/48937319084)
+  (id read back with `gh run list --branch feat/formats` after the push,
+  filled in by the PR 7 commit as planned).
 - **UI half (second commit).** Settings → Downloads: filename template
   with the three one-click choices and a live example rendered in TS
   token-for-token like `filenames::render`, unknown tokens refused
@@ -1317,3 +1325,70 @@ follow them.
   clippy `-D warnings`, check-brand green locally. No CI run exists on
   this head (pushes and `gh` writes are out of scope for this
   iteration).
+
+### PR 7 — queue engine (Q-1…Q-13)
+
+Branch `feat/queue`, stacked on `feat/formats` (`d3acf5d`), one commit.
+The queue engine is built BEFORE the download-tab UI (the plan's PR 6)
+because that UI's primary button is "Add to queue" — see the ordering
+note at the top of this work log.
+
+- **Model + state machine.** `queue/mod.rs` owns the eight §6.5 states
+  with a tested transition table (`legal_transition`); commands on a job
+  in the wrong state are `Err`, never silent mutations. A job stopped by
+  the app is never an error (E-2): pause/cancel/quit speak through
+  `RunControl` stop reasons, and a run superseded by a pause-races-resume
+  is fenced off by a generation number so only the current run finalizes
+  state. `queue/runner.rs` holds the seams: `Runner` (real yt-dlp vs a
+  scripted fake) and `Clock` (wall time vs a virtual clock) — which is
+  why the 15 s/60 s backoff and the 180 s stall are tested in
+  milliseconds.
+- **Scheduler (Q-3).** FIFO; `parallel_downloads` clamped 1–5;
+  `parallel_per_platform` active jobs per platform; a held-back job
+  carries `hold_reason = "waiting_for_platform"` (the UI composes the
+  "waiting for another {Platform} download" prose, S-5). `tick()` runs on
+  a 250 ms timer thread off the UI thread and whenever a slot frees.
+- **Lifecycle (Q-4…Q-9).** Pause keeps partials; resume reuses them and
+  clears the percentage until the engine reports one (Q-5); cancel kills
+  and deletes partials unless `keep_partial`, removes the job and never
+  writes history (Q-6/H-1); retry re-queues in place reusing partials,
+  restart deletes them first (Q-7). Automatic retries only for
+  `network`/`rate_limited`/`stall`, at most the setting, 15 s then 60 s,
+  countdown exposed as `retryInSecs` + `retryAttempt`/`retryTotal`
+  (Q-8); the stall watchdog turns a no-output window into a transient
+  failure (Q-9), the engine's own retries untouched. The per-job checks
+  of PR 5 run inside each job: folder (N-6 — the failure HOLDS the whole
+  queue and lifts itself when the folder is writable again), space
+  (N-7 — waits with required/free bytes; `resume_job(force)` continues),
+  live refusal (M-6), the cookie chain (A-4), the stale-engine update
+  offer (E-3), the MKV note (F-3) and the history write with the PR 4/5
+  fields plus the new `batch` id (H-2).
+- **Quit + recovery (Q-10…Q-12).** `RunEvent::Exit` calls
+  `queue.shutdown_quit()` (children killed as before, then the queue
+  saved: running → paused, waiting → held). `queue.json` (app-data,
+  atomic tmp+rename) holds unfinished jobs only; startup recovers,
+  counts `recoveredPaused` for the "N downloads were paused — Resume
+  all" banner, and starts NOTHING until an explicit action.
+- **Events (Q-13).** `queueJob` (full row snapshot) / `queueRemoved` /
+  `queueRecovered` on `download-event`, keyed by job id; the Rust
+  throttle stays (≥100 ms / ≥1 %, per job). During the transition the
+  queue ALSO mirrors the legacy `started`/`progress`/`finished`/`log`
+  shapes for the most recently STARTED job so today's Download tab and
+  its tests keep working; the mirror dies with the queue-UI PR.
+- **Commands.** Eleven new `#[tauri::command(async)]` commands
+  (`add_to_queue`, `add_playlist`, `pause_job`, `resume_job`,
+  `cancel_job`, `retry_job`, `restart_job`, `pause_all`, `resume_all`,
+  `dismiss_job`, `get_queue`) — the async gate stays green. Full
+  interface for the UI PR documented in
+  `docs/context/12_queue_engine.context.md`.
+- **What went wrong:** the stall watchdog joined forever after a normal
+  run (every attempt "stalled") — fixed with a finish signal; the
+  recovery test hung on fixture jobs sharing one id, which exposed the
+  real pause-races-resume finalize race — fixed with run generations;
+  the default `browser` cookie profile made auth failures take the A-4
+  no-cookie detour in tests — the affected tests now script both
+  attempts.
+- **Tests:** cargo 208 → **234** (+26 queue tests listed in the context
+  file); vitest unchanged; `npm run build`, cargo test, clippy `-D
+  warnings`, check-brand green locally. The CI run on this head is
+  linked in the pull request.

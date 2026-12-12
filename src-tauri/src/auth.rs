@@ -451,6 +451,7 @@ mod tests {
             engine_output: Some("ERROR: Sign in to confirm you're not a bot\nWARNING: retrying".into()),
             preset: None,
             selector: None,
+            batch: None,
         };
         let history_json = serde_json::to_string(&entry).unwrap();
         for text in [settings_json, history_json] {
