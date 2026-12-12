@@ -196,6 +196,13 @@ pub struct Job {
     pub options: DownloadOptions,
     pub platform: Platform,
     pub title: Option<String>,
+    /// H-2 metadata-pass facts carried to the history entry.
+    #[serde(default)]
+    pub channel: Option<String>,
+    #[serde(default)]
+    pub duration_secs: Option<u64>,
+    #[serde(default)]
+    pub thumbnail_url: Option<String>,
     pub batch: Option<BatchInfo>,
     pub state: JobState,
     pub held: bool,
@@ -253,6 +260,9 @@ impl Job {
             options,
             platform,
             title: None,
+            channel: None,
+            duration_secs: None,
+            thumbnail_url: None,
             batch,
             state: JobState::Queued,
             held: false,
@@ -296,6 +306,10 @@ pub struct Meta {
     pub is_live: bool,
     pub upload_date: Option<String>,
     pub video_id: Option<String>,
+    /// H-2: the cover art URL, cached into history when the job completes.
+    pub thumbnail: Option<String>,
+    /// H-2: media duration in seconds.
+    pub duration_secs: Option<u64>,
 }
 
 /// Queue events carrying the job id (Q-13). The host maps them onto the
@@ -468,6 +482,9 @@ fn history_entry_for(
     sentence: &str,
     tail: &str,
 ) -> HistoryEntry {
+    let container = file_path
+        .as_deref()
+        .and_then(|p| p.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()));
     let mut entry = HistoryEntry {
         url: job.url.clone(),
         title: job.title.clone().unwrap_or_else(|| {
@@ -488,6 +505,25 @@ fn history_entry_for(
         preset: job.preset_label.clone(),
         selector: job.selector.clone(),
         batch: job.batch.as_ref().map(|b| b.id.clone()),
+        // --- H-2/H-10 (PR 9) ---
+        id: job.id.clone(),
+        platform: Some(crate::history::platform_slug(job.platform).to_string()),
+        channel: job.channel.clone(),
+        duration_secs: job.duration_secs,
+        thumbnail_url: job.thumbnail_url.clone(),
+        thumb_path: None, // filled by load() once the cache file exists
+        quality: Some(
+            job.options
+                .resolution
+                .filter(|r| *r > 0)
+                .map(|r| format!("{r}p"))
+                .unwrap_or_else(|| "best".to_string()),
+        ),
+        container,
+        file_size: job.bytes_total,
+        status: Some(if ok { "completed" } else { "failed" }.to_string()),
+        started_at_ms: Some(job.created_at_ms as i64),
+        finished_at_ms: Some(now_ms() as i64),
     };
     if !ok {
         entry.failure(class, sentence, tail);
@@ -1578,8 +1614,13 @@ impl Queue {
             let mut g = lock(&self.inner);
             let mut marked = false;
             if let Some(gj) = g.jobs.iter_mut().find(|j| j.id == id) {
-                if meta.as_ref().and_then(|m| m.title.clone()).is_some() {
-                    gj.title = meta.as_ref().and_then(|m| m.title.clone());
+                if let Some(m) = meta.as_ref() {
+                    if m.title.is_some() {
+                        gj.title = m.title.clone();
+                    }
+                    gj.channel = m.channel.clone();
+                    gj.duration_secs = m.duration_secs;
+                    gj.thumbnail_url = m.thumbnail.clone();
                 }
                 gj.selector = Some(selector.clone());
                 gj.preset_label = Some(preset.label().to_string());

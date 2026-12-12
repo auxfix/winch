@@ -1381,6 +1381,8 @@ account: `docs/context/15_download_ui.context.md`.
   `docs/context/shots/15-download-{dark,light}.png` (a live Rutube
   ready-card shot was attempted and abandoned — under Xvfb the XTEST
   driver corrupts the typed link, see the context file's left-open).
+- **CI:** green on the head `7b40756` —
+  [run 48968388517](https://github.com/auxfix/winch/actions/runs/48968388517).
 
 ### PR 7 — queue engine (Q-1…Q-13)
 
@@ -1552,6 +1554,65 @@ is this entry; the UI half appends below when it lands.
     after the label). cargo 245 → **243** (the mirror test and the
     mask-argv test went with their features); clippy `-D warnings`
     green. **CI:** green on the head `9dc323c` — [run 48962864872](https://github.com/auxfix/winch/actions/runs/48962864872).
+
+### PR 9 — history (H-1…H-12, L-1…L-5)
+
+Branch `feat/history`, stacked on `feat/download-ui` (`7b40756`). The Rust
+half is this entry; the UI half appends below when it lands. Full account:
+`docs/context/16_history.context.md`.
+
+- **Entry model (H-2, H-10).** `HistoryEntry` gained the H-2 fields —
+  `id`, `platform` ("youtube"/"instagram"/"vk"/"rutube"/"other"),
+  `channel`, `durationSecs`, `thumbnailUrl`, `thumbPath`, `quality`
+  ("1080p"…/"best"), `container` (the real file extension),
+  `fileSize`, `status` ("completed"/"failed"), `startedAtMs`,
+  `finishedAtMs` — beside the E-4/F-8/batch fields. The file stays ONE
+  JSON array; everything `#[serde(default)]`. `load()` derives what
+  0.0.x-shaped entries lack: a stable `legacy-<index>` id, the platform
+  via the pure `infer_platform` (the offline `platform::classify`;
+  unclassifiable → "other"), the status from `ok`, both times from the
+  legacy `ts`. Test:
+  `legacy_00x_entries_load_with_defaults_and_inferred_platform`
+  (YouTube + VK links + a non-link).
+- **Queue wiring (H-1, H-2).** `queue::Meta` and `Job` carry `channel`,
+  `duration_secs` and the thumbnail URL from the metadata pass;
+  `history_entry_for` fills the new fields (start = job creation ms,
+  finish = the write moment, quality recomputed from the options,
+  size = the engine's reported total). H-1 stays structural: only
+  `finalize_completion`/`finalize_failure` call `write_history`;
+  `cancelled_jobs_never_write_history` existed, added
+  `paused_jobs_never_write_history`.
+- **Capacity + thumbnail cache (H-3, H-2).** `HISTORY_MAX` 200 →
+  **1000**; append evicts oldest first and deletes each evicted entry's
+  cached thumbnail with it. A completed job's thumbnail is cached under
+  app-data `thumbnails/<job id>` — fire-and-forget from the queue host's
+  `write_history` through the ONE allowlisted door (`thumbnail.rs` grew
+  `fetch_bytes`; `fetch` is a thin data:-URL wrapper over it with the
+  same https + host allowlist + size cap). `load()` fills `thumbPath`
+  from one `read_dir` when the cache file exists, so the tab works
+  offline without rewriting the file. Ids are sanitized before they
+  become paths (`thumb_path` refuses "", ".", "..", separators, NUL).
+- **Commands (H-6…H-9), all `#[tauri::command(async)]`:**
+  `check_history_files(ids)` → `[{ id, exists }]` in input order (H-6);
+  `remove_history_entries(ids)` → removed count, records only (H-7/H-9);
+  `clear_history()` → removed count, records only, files and cached
+  thumbnails stay (H-9); `delete_history_file(id, mode, confirmed)` —
+  "trash" moves the file to the system trash, "permanent" is refused
+  with a typed error unless `confirmed: true`, the entry goes only after
+  the file does. Typed errors (`DeleteFileError`, serde `tag = "error"`):
+  `entryNotFound`, `noFile`, `fileMissing`, `noTrash`,
+  `confirmationRequired`, `deleteFailed`, each carrying the path for the
+  dialog. System calls sit behind the `TrashBridge` trait — production
+  `RealTrash` is the `trash` crate (Recycle Bin / macOS Trash /
+  freedesktop trash, so `has_trash` is true on all three first-class
+  platforms), tests drive `FakeTrash`, including the no-trash platform.
+- **Tests:** cargo 243 → **253** (history: legacy defaults + inference,
+  eviction at 1,000, batched existence, remove/clear keep files, trash
+  vs permanent behind the fake, permanent refused without confirmation,
+  no-trash typed error, negative matrix, thumbPath fill; queue: the
+  paused H-1 test). Frontend untouched (vitest 123). clippy
+  `-D warnings` green. Not pushed at the time of writing — the UI half
+  lands on this same branch and its run is the CI evidence for both.
 
 ### PR 11 — release job: manifest, mirror, notification (C-5…C-7, S3-1…S3-6)
 

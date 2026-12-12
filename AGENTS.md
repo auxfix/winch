@@ -212,6 +212,16 @@ fix.
   (a file that exists but isn't yt-dlp must fail).
 - `src-tauri/src/{settings,history,updater}.rs` — atomic JSON stores and the
   nightly updater (`.part` → verify → rename).
+- `src-tauri/src/history.rs` — the history store (PR 9): ONE JSON array,
+  1,000-entry cap, oldest evicted first with its cached thumbnail under
+  app-data `thumbnails/<id>` (filled at `load()` from one `read_dir`, so
+  the tab works offline); 0.0.x entries load with a `legacy-<index>` id,
+  the platform inferred by the offline classifier and derived
+  status/times; records-only `remove`/`clear` (files are never touched by
+  them); file deletion goes through the `TrashBridge` trait (`RealTrash`
+  = the `trash` crate, MIT OR Apache-2.0) — trash mode, permanent only
+  with `confirmed: true`, typed `DeleteFileError`s (`noTrash` when the
+  platform has none). New history behaviour = a temp-dir test here.
 - `src-tauri/src/platform.rs` — the platform profile table and the pure,
   offline link normalizer/classifier (`normalize` → `classify` → badge).
   **Adding a platform is one profile row plus its tests, nothing else.**

@@ -452,6 +452,18 @@ mod tests {
             preset: None,
             selector: None,
             batch: None,
+            id: String::new(),
+            platform: None,
+            channel: None,
+            duration_secs: None,
+            thumbnail_url: None,
+            thumb_path: None,
+            quality: None,
+            container: None,
+            file_size: None,
+            status: None,
+            started_at_ms: None,
+            finished_at_ms: None,
         };
         let history_json = serde_json::to_string(&entry).unwrap();
         for text in [settings_json, history_json] {

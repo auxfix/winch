@@ -302,7 +302,24 @@ fn meta(title: &str, estimated: Option<u64>, live: bool) -> Meta {
         is_live: live,
         upload_date: None,
         video_id: None,
+        thumbnail: None,
+        duration_secs: None,
     }
+}
+
+// H-1: a paused job writes nothing — only completed and failed jobs do.
+#[test]
+fn paused_jobs_never_write_history() {
+    let h = harness();
+    h.program(YT_URL, vec![vec![Step::Hang]]);
+    let id = h.add(YT_URL);
+    assert!(h.wait_state(&id, JobState::Downloading));
+    h.queue.pause_job(&id).unwrap();
+    assert!(h.wait_state(&id, JobState::Paused));
+    assert!(
+        h.host.history.lock().unwrap().is_empty(),
+        "H-1: no history for a paused job"
+    );
 }
 
 /// Poll a specific queue (the recovery test drives a second Queue over

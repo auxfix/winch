@@ -443,11 +443,13 @@ impl queue::Host for QueueHost {
         ) {
             RunOutcome::Json(stdout) => metadata::parse_metadata(platform, &stdout).map(|m| queue::Meta {
                 title: Some(m.title).filter(|t| !t.is_empty()),
-                channel: m.channel,
+                channel: m.channel.clone(),
                 estimated_bytes: m.estimated_bytes,
                 is_live: m.is_live,
                 upload_date: m.upload_date,
                 video_id: m.video_id,
+                thumbnail: m.thumbnail,
+                duration_secs: m.duration_secs,
             }),
             _ => None,
         }
@@ -482,6 +484,23 @@ impl queue::Host for QueueHost {
 
     fn write_history(&self, entry: HistoryEntry) {
         record_history(&self.history, &self.app, &entry);
+        // H-2: cache a completed job's thumbnail under app-data
+        // thumbnails/<id> through the allowlisted door, so the history tab
+        // works offline. Fire-and-forget: a failure is ignored and never
+        // blocks or fails the job; load() fills thumbPath when the file
+        // exists.
+        if entry.ok
+            && !entry.id.is_empty()
+            && let (Some(url), Some(dir)) = (
+                entry.thumbnail_url.clone(),
+                self.history.thumbs_dir().map(|p| p.to_path_buf()),
+            )
+        {
+            let id = entry.id.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = history::cache_thumbnail(&dir, &id, &url).await;
+            });
+        }
     }
 
     fn save_queue(&self, jobs: &[queue::Job]) {
@@ -707,6 +726,45 @@ fn open_guide(app: AppHandle, platform: String) -> Result<(), String> {
 #[tauri::command(async)]
 fn get_history(state: State<AppState>) -> Vec<HistoryEntry> {
     state.history.load()
+}
+
+/// H-6: ONE batched answer `[{ id, exists }]` for all visible entries;
+/// the frontend refreshes it on tab activation and after file actions.
+#[tauri::command(async)]
+fn check_history_files(
+    state: State<AppState>,
+    ids: Vec<String>,
+) -> Vec<history::HistoryFileStatus> {
+    state.history.check_files(&ids)
+}
+
+/// H-7/H-9: remove records only — downloaded files and cached thumbnails
+/// are never touched. Answers with the number of entries removed.
+#[tauri::command(async)]
+fn remove_history_entries(state: State<AppState>, ids: Vec<String>) -> usize {
+    state.history.remove(&ids)
+}
+
+/// H-9: "Clear history" clears records only — files are never deleted by
+/// it. Answers with the number of entries removed.
+#[tauri::command(async)]
+fn clear_history(state: State<AppState>) -> usize {
+    state.history.clear()
+}
+
+/// H-8: delete an entry's FILE — to the system trash (`mode: "trash"`),
+/// or permanently only with the explicit second confirmation
+/// (`mode: "permanent"`, `confirmed: true`; the UI asks twice and names
+/// the file). The entry is removed once the file is gone. Typed errors
+/// carry the path for the dialogs; a platform without trash says so.
+#[tauri::command(async)]
+fn delete_history_file(
+    state: State<AppState>,
+    id: String,
+    mode: String,
+    confirmed: bool,
+) -> Result<(), history::DeleteFileError> {
+    history::delete_file_with(&state.history, &history::RealTrash, &id, &mode, confirmed)
 }
 
 /// Whether the one-time 0.0.x import ran at startup and how much it carried;
@@ -1160,7 +1218,12 @@ pub fn run() {
                 &marker,
             );
             let store = Arc::new(Mutex::new(SettingsStore::new(&config_dir.join("settings.json"))));
-            let history = Arc::new(HistoryStore::new(&data_dir.join("history.json")));
+            // H-2: history entries carry cached thumbnails from
+            // thumbnails/<job id>; H-3 eviction deletes them with the entry.
+            let history = Arc::new(
+                HistoryStore::new(&data_dir.join("history.json"))
+                    .with_thumbs_dir(data_dir.join("thumbnails")),
+            );
             // The persistent queue (Q-12): loads and recovers queue.json
             // right here — running jobs come back paused, waiting jobs come
             // back queued-but-held (Q-11).
@@ -1204,6 +1267,10 @@ pub fn run() {
             set_settings,
             set_cookie_file,
             get_history,
+            check_history_files,
+            remove_history_entries,
+            delete_history_file,
+            clear_history,
             migration_status,
             engine_version,
             health_check,

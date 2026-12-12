@@ -67,10 +67,13 @@ fn base64(data: &[u8]) -> String {
     out
 }
 
-/// Fetch one thumbnail URL and answer with a `data:` URL, or the reason
-/// it was refused. Runs on the blocking thread pool — this is I/O and
-/// must never sit on the main thread (U-7, rule 4).
-pub async fn fetch(url: &str) -> Result<String, String> {
+/// Fetch one thumbnail URL and answer with its raw bytes, or the reason
+/// it was refused. THE allowlisted door (V-2, rule 17): https only, host
+/// allowlist, size cap. `fetch` wraps this into a `data:` URL for the
+/// webview; the history thumbnail cache (PR 9) calls it directly. Runs on
+/// the blocking thread pool — this is I/O and must never sit on the main
+/// thread (U-7, rule 4).
+pub async fn fetch_bytes(url: &str) -> Result<(String, Vec<u8>), String> {
     let Some(host) = https_host(url) else {
         return Err("not_https_url".into());
     };
@@ -101,10 +104,17 @@ pub async fn fetch(url: &str) -> Result<String, String> {
         if bytes.len() > MAX_BYTES {
             return Err("too_large".into());
         }
-        Ok(format!("data:{content_type};base64,{}", base64(&bytes)))
+        Ok((content_type, bytes.to_vec()))
     })
     .await
     .map_err(|e| e.to_string())?
+}
+
+/// Fetch one thumbnail URL and answer with a `data:` URL, or the reason
+/// it was refused.
+pub async fn fetch(url: &str) -> Result<String, String> {
+    let (content_type, bytes) = fetch_bytes(url).await?;
+    Ok(format!("data:{content_type};base64,{}", base64(&bytes)))
 }
 
 #[cfg(test)]

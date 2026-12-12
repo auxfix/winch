@@ -135,7 +135,9 @@ Apache-2.0 — the Unix `statvfs` free-space query) and `windows-sys`
 `copy_file_path` command; capability `clipboard-manager:allow-write-text`),
 and `tauri-plugin-opener` (PR 4) gains the path permissions
 `opener:allow-open-path` and `opener:allow-reveal-item-in-dir`, scoped to
-`$HOME/**` and `$DOWNLOAD/**`.
+`$HOME/**` and `$DOWNLOAD/**`. Added in PR 9: `trash` (MIT OR Apache-2.0 —
+the cross-platform system-trash move behind the `delete_history_file`
+command: Windows Recycle Bin, macOS Trash, freedesktop trash on Linux).
 
 ## Frontend & tooling
 
