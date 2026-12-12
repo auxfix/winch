@@ -309,10 +309,14 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   (`gh pr create --title "<commit subject>" --body-file <commit message>`):
   the description is the branch's commit message(s) plus the CI evidence.
   The Actions token is not allowed to open PRs, so this needs the `gh`
-  login; without one, say so instead of calling the branch a PR. Merge by
-  fast-forwarding `main` over SSH once every pipeline is green on the
-  branch's own head (`git push origin <branch>:main`) — GitHub shows the PR
-  as merged, and history stays linear.
+  login; without one, say so instead of calling the branch a PR. **`main`
+  is protected: the owner's merge click is the only way anything lands**
+  (since 2026-12-12 — one approving review, linear history; see
+  `docs/context/20_branch_protection.context.md`). When every pipeline is
+  green on the branch's own head, put the run link into the PR and hand the
+  owner the PR link. Never merge or push to `main` yourself, and delete the
+  branch once it is merged. The fast-forward push
+  (`git push origin <branch>:main`) is retired — do not try it.
 - Releases are tag-driven (`v*`): the same pipelines build, then
   `scripts/ci-release.sh` verifies every artifact, writes `SHA256SUMS`,
   assembles `.github/release-notes/vX.Y.Z.md` (+ pipeline links + commit log)
