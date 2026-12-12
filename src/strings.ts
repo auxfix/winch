@@ -44,6 +44,164 @@ export const SETTINGS_LABELS = {
   laterHint: "More options arrive in a later update.",
 } as const;
 
+// --- Downloads section (N-1…N-2, PR 5) ----------------------------------------
+
+export const TEMPLATE_LABELS = {
+  template: "Filename template",
+  quickChoices: "One-click templates",
+  example: (name: string) => `Example: ${name}`,
+  invalidToken: (valid: string) => `Unknown token — valid tokens: ${valid}`,
+  subfolders: "Sort into platform subfolders",
+};
+
+// N-1: the eight valid template tokens.
+export const TEMPLATE_TOKENS = [
+  "title",
+  "channel",
+  "platform",
+  "quality",
+  "year",
+  "date",
+  "index",
+  "id",
+] as const;
+
+// N-1: the three one-click choices ({title} is the default).
+export const TEMPLATE_PRESETS = [
+  { id: "title", label: "Title", template: "{title}" },
+  { id: "title-quality", label: "Title [quality]", template: "{title} [{quality}]" },
+  { id: "channel-title", label: "Channel — Title", template: "{channel} - {title}" },
+] as const;
+
+// Sample values for the live template example (N-1). Rendered in TS
+// token-for-token like the backend's filenames::render.
+export const TEMPLATE_SAMPLE: Record<(typeof TEMPLATE_TOKENS)[number], string> = {
+  title: "Big jump over the creek",
+  channel: "Outdoors Lab",
+  platform: "YouTube",
+  quality: "1080p",
+  year: "2026",
+  date: "2026-12-12",
+  index: "1",
+  id: "dQw4w9WgXcQ",
+};
+
+// Substitute every known {token}; unknown ones stay so the error hint can
+// point at them.
+export function renderTemplateExample(template: string): string {
+  return template.replace(/\{[^{}]*\}/g, (token) => {
+    const name = token.slice(1, -1) as (typeof TEMPLATE_TOKENS)[number];
+    return TEMPLATE_SAMPLE[name] ?? token;
+  });
+}
+
+// The unknown tokens in a template (N-1: an error listing the valid ones).
+export function unknownTemplateTokens(template: string): string[] {
+  const known = new Set<string>(TEMPLATE_TOKENS);
+  const found = template.match(/\{[^{}]*\}/g) ?? [];
+  return found
+    .map((t) => t.slice(1, -1))
+    .filter((name) => !known.has(name));
+}
+
+// --- Output section (F-1…F-6, PR 5) ---------------------------------------------
+
+// Mirrors presets::Preset::label in src-tauri (F-8 stores these verbatim).
+export const PRESET_OPTIONS = [
+  { id: "audio-mp3", label: "Audio · MP3" },
+  { id: "audio-m4a", label: "Audio · M4A" },
+  { id: "audio-original", label: "Audio · original" },
+  { id: "video-mp4", label: "Video · Universal MP4" },
+  { id: "video-best", label: "Video · Best quality" },
+  { id: "custom", label: "Custom" },
+] as const;
+
+// F-5: exactly the presets that convert (and take --audio-quality).
+export const AUDIO_QUALITY_PRESETS = ["audio-mp3", "audio-m4a"];
+
+// F-1 defaults: Universal MP4 at 1080p, Best quality at 2160p. Applied
+// when the remembered preset changes; other presets keep the choice.
+export const PRESET_DEFAULT_RESOLUTION: Record<string, number> = {
+  "video-mp4": 1080,
+  "video-best": 2160,
+};
+
+export const RESOLUTION_OPTIONS = [
+  { value: 0, label: "Best available" },
+  { value: 360, label: "360p" },
+  { value: 480, label: "480p" },
+  { value: 720, label: "720p" },
+  { value: 1080, label: "1080p" },
+  { value: 2160, label: "2160p (4K)" },
+  { value: 4320, label: "4320p (8K)" },
+] as const;
+
+export const CONTAINER_OPTIONS = [
+  { value: "mp4", label: "MP4" },
+  { value: "webm", label: "WebM" },
+  { value: "mkv", label: "MKV" },
+] as const;
+
+export const VIDEO_CODEC_OPTIONS = [
+  { value: "", label: "Best available" },
+  { value: "h264", label: "H.264" },
+  { value: "vp9", label: "VP9" },
+  { value: "av1", label: "AV1" },
+] as const;
+
+export const AUDIO_CODEC_OPTIONS = [
+  { value: "", label: "Best available" },
+  { value: "aac", label: "AAC" },
+  { value: "mp3", label: "MP3" },
+  { value: "opus", label: "Opus" },
+] as const;
+
+export const FPS_CAP_OPTIONS = [
+  { value: 0, label: "No cap" },
+  { value: 24, label: "24 fps" },
+  { value: 30, label: "30 fps" },
+  { value: 60, label: "60 fps" },
+] as const;
+
+export const OUTPUT_LABELS = {
+  preset: "Preset",
+  resolution: "Resolution",
+  audioQuality: "Audio quality",
+  audioAuto: "Auto",
+  audioKbps: (kbps: number) => `${kbps} kbps`,
+  embedMetadata: "Embed metadata",
+  embedChapters: "Embed chapters",
+  embedCover: "Embed cover",
+  customHint: "Applied when the Custom preset is selected.",
+  container: "Container",
+  videoCodec: "Video codec",
+  audioCodec: "Audio codec",
+  fpsCap: "Frame-rate cap",
+  sdrOnly: "SDR only (no HDR)",
+} as const;
+
+// --- Download outcomes (N-6, N-7, F-9, M-6; PR 5) -------------------------------
+
+// F-9: the engine phases the backend tags every progress/log line with.
+export const PHASE_LABELS: Record<string, string> = {
+  download: "Downloading",
+  merge: "Merging",
+  convert: "Converting",
+};
+
+// N-6: the folder check refused to start the job.
+export const FOLDER_PROMPT = {
+  message: "The download folder is missing or not writable.",
+  action: "Choose a download folder",
+} as const;
+
+// N-7: the disk-space gate. The message itself ("Needs about 2.1 GB,
+// 1.4 GB free") comes from the backend, formatted there.
+export const SPACE_PROMPT = {
+  continueAnyway: "Continue anyway",
+  cancel: "Cancel",
+} as const;
+
 // --- Authorization (A-1…A-11) -------------------------------------------------
 
 export const AUTH_LABELS = {

@@ -136,6 +136,18 @@ CONTEXT.md).
   [48878224210](https://github.com/auxfix/winch/actions/runs/48878224210)
   on head `3292694`.
 
+## Screenshots
+
+Captured later from the `feat/formats` head (which contains this PR's
+UI unchanged) with the real AppImage on a virtual display, both themes,
+stored in-repo during iteration 10 (U-9 for this PR — the interface it
+shipped had no screenshot until then):
+
+![Settings page 1, dark](shots/09-settings-dark.png)
+![Settings page 1, light](shots/09-settings-light.png)
+![Settings page 2, dark](shots/09-settings-2-dark.png)
+![Settings page 2, light](shots/09-settings-2-light.png)
+
 ## How to work with the result
 
 - The classifier is the only place that maps engine text to meaning:

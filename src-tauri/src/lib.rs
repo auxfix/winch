@@ -27,7 +27,10 @@ mod migrate;
 mod platform;
 mod presets;
 mod proxy;
+#[cfg(test)]
+mod async_gate;
 mod settings;
+mod thumbnail;
 mod updater;
 
 struct AppState {
@@ -432,7 +435,7 @@ fn record_history(history: &HistoryStore, app: &AppHandle, entry: &HistoryEntry)
 
 /// Settings plus the at-most-one migration notice; the UI shows the notice
 /// once and the theme lives in the settings now.
-#[tauri::command]
+#[tauri::command(async)]
 fn get_settings(state: State<AppState>) -> settings::LoadedSettings {
     lock(&state.store).load_with_notice()
 }
@@ -495,7 +498,7 @@ fn validate_settings(settings: &Settings) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_settings(state: State<AppState>, settings: Settings) -> Result<(), String> {
     validate_settings(&settings)?;
     lock(&state.store).save(&settings)
@@ -506,7 +509,7 @@ fn set_settings(state: State<AppState>, settings: Settings) -> Result<(), String
 /// source — YouTube AND the Other-sites default — so one pick covers both
 /// surfaces; per-platform sources stay adjustable in Settings. The file is
 /// validated (A-5) and refused with the reason key when invalid.
-#[tauri::command]
+#[tauri::command(async)]
 fn set_cookie_file(state: State<AppState>, path: String) -> Result<(), String> {
     auth::validate_file(&path).map_err(|p| p.as_str().to_string())?;
     let store = lock(&state.store);
@@ -612,7 +615,7 @@ fn open_guide(app: AppHandle, platform: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn get_history(state: State<AppState>) -> Vec<HistoryEntry> {
     state.history.load()
 }
@@ -702,6 +705,7 @@ fn format_options(settings: &Settings, options: &DownloadOptions, preset: Preset
             .audio_bitrate
             .as_deref()
             .and_then(AudioBitrate::parse)
+            .or_else(|| AudioBitrate::parse(&settings.audio_bitrate))
             .unwrap_or(AudioBitrate::Auto),
         embed_metadata: options.embed_metadata.unwrap_or(settings.embed_metadata),
         embed_chapters: options.embed_chapters.unwrap_or(settings.embed_chapters),
@@ -710,11 +714,20 @@ fn format_options(settings: &Settings, options: &DownloadOptions, preset: Preset
             container: options
                 .custom_container
                 .clone()
-                .unwrap_or_else(|| "mkv".to_string()),
-            video_codec: options.custom_video_codec.clone().unwrap_or_default(),
-            audio_codec: options.custom_audio_codec.clone().unwrap_or_default(),
-            fps_cap: options.custom_fps_cap,
-            sdr_only: options.custom_sdr_only.unwrap_or(false),
+                .unwrap_or_else(|| settings.custom_container.clone()),
+            video_codec: options
+                .custom_video_codec
+                .clone()
+                .unwrap_or_else(|| settings.custom_video_codec.clone()),
+            audio_codec: options
+                .custom_audio_codec
+                .clone()
+                .unwrap_or_else(|| settings.custom_audio_codec.clone()),
+            // 0 (the default) = no cap (F-1's "no frame-rate ceiling")
+            fps_cap: options
+                .custom_fps_cap
+                .or((settings.custom_fps_cap > 0).then_some(settings.custom_fps_cap)),
+            sdr_only: options.custom_sdr_only.unwrap_or(settings.custom_sdr_only),
         }),
     }
 }
@@ -1286,6 +1299,15 @@ fn cancel_metadata(request_id: String) {
     metadata::cancel(&request_id);
 }
 
+/// V-2: the ONE allowlisted way a remote thumbnail reaches the webview —
+/// host allowlist + https + size cap, answered as a `data:` URL (the CSP
+/// has no remote `img-src`). Preview (PR 6) and history (PR 9) both go
+/// through here. Async: the fetch is network I/O.
+#[tauri::command(async)]
+async fn fetch_thumbnail(url: String) -> Result<String, String> {
+    thumbnail::fetch(&url).await
+}
+
 /// F-6 data for the picker: which post-processing toggles the currently
 /// remembered preset + options cannot honour, with the one-line reason
 /// each. Resolved exactly like a start would (explicit option >
@@ -1381,6 +1403,7 @@ pub fn run() {
             open_guide,
             fetch_metadata,
             cancel_metadata,
+            fetch_thumbnail,
             toggle_support
         ])
         .build(tauri::generate_context!())

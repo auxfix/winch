@@ -2,10 +2,10 @@
 
 | | |
 | --- | --- |
-| Iteration | 10 — pull request 5 of the v0.1.0 assignment ([`ASSIGNMENT-v0.1.0.md`](../../ASSIGNMENT-v0.1.0.md), §9 row 5), **Rust/core half** (items 1–4); the UI half (picker, phase display, CSP, screenshots) completes this file on the same branch |
+| Iteration | 10 — pull request 5 of the v0.1.0 assignment ([`ASSIGNMENT-v0.1.0.md`](../../ASSIGNMENT-v0.1.0.md), §9 row 5), delivered in two commits on one branch: the **Rust/core half** (`da52d66`) and the **UI half** (format controls, outcome prompts, the U-7 gate, the V-2 CSP, screenshots) |
 | Branch | `feat/formats`, stacked on `feat/auth-network` (`9d9b0ca`) |
-| Rules | M-2 (metadata-only preview), F-1…F-9 (output formats), N-1…N-7 (file names, folders, space), §6.1 P-7 (per-platform impersonate), §6.5 Q-5 (resume — respected: the output template and partial-file discovery do not block it) |
-| Files | `src-tauri/src/{presets,filenames,metadata}.rs` (new), `src-tauri/src/{lib,downloader,history,auth}.rs`, `src-tauri/Cargo.toml` (+ lockfile), `CONTEXT.md`, `AGENTS.md`, `THIRD-PARTY-LICENSES.md` |
+| Rules | M-2 (metadata-only preview), M-6 (live refusal), F-1…F-9 (output formats), N-1…N-7 (file names, folders, space), §6.1 P-7 (per-platform impersonate), §6.10 S-2/S-3/S-5, §6.13 V-2, §6.14 U-7/U-9, §8.2 C-4 |
+| Files | `src-tauri/src/{presets,filenames,metadata,thumbnail,async_gate}.rs` (new where marked), `src-tauri/src/{lib,downloader,settings,history,auth}.rs`, `src/components/{SettingsTab,DownloadTab}.tsx`, `src/strings.ts`, `src/App.css`, `tests/*`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` (+ lockfile), `CONTEXT.md`, `AGENTS.md`, `THIRD-PARTY-LICENSES.md`, `docs/context/shots/` |
 
 ## The request
 
@@ -105,6 +105,110 @@ the UI half after this.
   Finished, `preset`/`selector` on history — every existing frontend
   test call (`invoke("start_download", {url, mode})`) keeps working.
 
+## What was built — the UI half (second commit)
+
+- **Settings → Downloads (S-2/S-3, N-1/N-2).** The download folder row,
+  the filename template field with the three one-click choices
+  (`{title}` default, `{title} [{quality}]`, `{channel} - {title}`) and
+  a live example rendered in TS token-for-token like
+  `filenames::render` (`renderTemplateExample` in `src/strings.ts`,
+  with sample values); unknown tokens show the refusal with the valid
+  list inline (N-1) and hide the example. "Sort into platform
+  subfolders" (default on, N-2). Every change persists immediately
+  (S-2, unchanged `apply` path).
+- **Settings → Output (F-1…F-6).** The six presets (labels mirror
+  `Preset::label`, F-8), the resolution list 360p…4320p + "Best
+  available"; selecting a preset applies its default resolution
+  (Universal MP4 → 1080p, Best quality → 2160p, F-1). The
+  audio-quality selector (Auto/128/192/320) renders only for
+  `audio-mp3`/`audio-m4a` — the presets that actually convert and take
+  `--audio-quality` (F-5; `preset_converts` also counts VideoMp4, but
+  its bitrate flag never applies). The three post-processing toggles
+  ask `toggle_support` on load and on preset/resolution changes and
+  render disabled with the backend's one-line reason (F-6). The
+  Custom controls (container mp4/webm/mkv, video codec best/h264/vp9/
+  av1, audio codec best/aac/mp3/opus, fps cap none/24/30/60, SDR
+  only) edit the remembered values `start_download` falls back to.
+  "Reset to defaults" per section covers every new key (S-2).
+- **Settings schema.** Six serde-defaulted keys joined schema v2 —
+  `audio_bitrate` ("auto"), `custom_container` ("mkv"),
+  `custom_video_codec`/`custom_audio_codec` ("" = best),
+  `custom_fps_cap` (0 = none), `custom_sdr_only` (true). Old files
+  load unchanged (`#[serde(default)]`), no migration needed; unknown
+  values degrade safely in the argv builder.
+- **Download tab (N-6/N-7/F-9/F-3/M-6).** The start call shape is
+  unchanged (`{url, mode}`) — the backend resolves the remembered
+  output options, so the download uses the settings' preset,
+  resolution, toggles, template and subfolders. The typed outcomes
+  render: `folderNotWritable` → message + one action "Choose a
+  download folder" (a folder picker that saves and retries the job);
+  `needSpace` → the backend's "Needs about 2.1 GB, 1.4 GB free" with
+  Continue anyway (re-invokes with `force: true`) and Cancel (E-1: one
+  primary action per message). `phase` on progress/log lines drives a
+  chip — "Merging"/"Converting" — so conversion is progress, never a
+  stall (F-9). `Finished.note` shows once on the done card (F-3), and
+  the live refusal surfaces the backend sentence "Live streams aren't
+  supported yet" with no action (M-6).
+- **F-3 consistency (small core change on the UI commit).** "Video ·
+  Best quality" used to force `--merge-output-format mkv`. Per F-3 the
+  video presets' *default merge target is MP4*: `merge_format` and
+  `nominal_ext` now say `mp4` (the latter so the N-4 collision probe
+  checks the container the preset actually aims at), and the
+  already-implemented one-time MKV rescue (`should_retry_mkv` +
+  `swap_merge_to_mkv` in `downloader`/`lib.rs`) saves the download
+  when the streams do not fit. Reason recorded here because the change
+  spans both halves: Best quality "never re-encodes" (F-2) is about
+  codecs, not the container — an MP4 stream-copy merge either works or
+  is rescued, and the default container of the app should not be MKV.
+- **The async-command gate (U-7, `src-tauri/src/async_gate.rs` new).**
+  A test that reads the compiled `lib.rs` source (`include_str!`), 
+  extracts the identifiers inside `generate_handler!` (registration is
+  the source of truth — a defined-but-unregistered command never
+  runs), finds each command's `#[tauri::command]`/
+  `#[tauri::command(async)]` attribute (an `async fn` counts too), and
+  fails for any sync command outside `PURE_ALLOWLIST`. The allowlist
+  holds exactly two provably pure commands: `migration_status` (returns
+  a stored Clone) and `cancel_metadata` (sets an in-memory flag). To
+  satisfy it honestly, `get_settings`, `set_settings`,
+  `set_cookie_file` and `get_history` — all file I/O — became
+  `#[tauri::command(async)]`. Stale allowlist entries fail too (command
+  gone, or quietly made async).
+- **The real CSP (V-2) + the thumbnail door.** `csp: null` replaced
+  with `default-src 'self'; script-src 'self' '<sha256>'; style-src
+  'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'
+  ipc: http://ipc.localhost`. No remote hosts anywhere; `ipc:`/`http://
+  ipc.localhost` is Tauri's own IPC (Linux/Windows); `'unsafe-inline'`
+  stays in style-src for React's inline style attributes (the progress
+  bar width); the single `script-src` hash covers the pre-paint theme
+  script in `index.html` (computed with `openssl dgst -sha256 -binary |
+  openssl base64` over the script body — change index.html and the CSP
+  together). Remote thumbnails load through ONE mechanism:
+  `fetch_thumbnail` (`src-tauri/src/thumbnail.rs` new) — https-only
+  URL parse (no userinfo, no port tricks), host allowlist (ytimg.com,
+  yt3.ggpht.com, yt3.googleusercontent.com, cdninstagram.com,
+  fbcdn.net, userapi.com, rutubelist.ru), 10 s timeout, 3 MB cap,
+  image/* content-type, answered as a `data:` URL the CSP's img-src
+  accepts. PR 6 (preview) and PR 9 (history) must use it for every
+  remote image.
+- **Screenshots (U-9).** Built with `npm run tauri build --
+  --bundles appimage` (CARGO_TARGET_DIR shared), drove the real
+  AppImage on Xvfb via `/tmp/ytui-scratch/shot.sh`, downscaled to
+  800×600 with ImageMagick and stored in-repo under
+  `docs/context/shots/` — the CSP-verified proof that the page renders
+  (a wrong CSP would blank these). See below.
+
+## Screenshots
+
+Dark and light, from the built AppImage on a virtual display (1600×1200,
+downscaled to 800×600). `settings-2` is the scrolled settings page.
+
+![Download tab, dark](shots/10-download-dark.png)
+![Download tab, light](shots/10-download-light.png)
+![Settings page 1 — Downloads and Output sections, dark](shots/10-settings-dark.png)
+![Settings page 1 — Downloads and Output sections, light](shots/10-settings-light.png)
+![Settings page 2 — remaining sections, dark](shots/10-settings-2-dark.png)
+![Settings page 2 — remaining sections, light](shots/10-settings-2-light.png)
+
 ## What went wrong
 
 - The "Best available" video selector concatenated empty height filters
@@ -120,19 +224,37 @@ the UI half after this.
   indentation nit, `Toggle::as_str` dead in the lib target (fixed by
   exposing the `toggle_support` command the UI half needs anyway), and
   `&ext` (a `&&str`) at the `free_target` call.
+- UI half: the async gate's `str == &str` on the sliced `async fn`
+  window (fixed with `ends_with`); the thumbnail allowlist test caught
+  that `i9.ytimg.com` is NOT a subdomain of `i.ytimg.com` — the entry
+  became `ytimg.com`; `swap_merge_to_mkv`'s negative test assumed Best
+  quality had no mp4 pair (true before F-3) — it now uses the MP3
+  argv; `nominal_ext` for Best quality silently stayed `mkv` after the
+  F-3 flip and was moved to `mp4` so the N-4 collision probe checks
+  the right container; in the Download tab, `onClick={start}` passed
+  the click event as the `force` argument (every start was "forced") —
+  caught by the exact-args tests; the two space-prompt tests first
+  stubbed `mockResolvedValueOnce`, which the keystroke's
+  `classify_link` call consumed — they stub by command name now.
 
-## Evidence
+## Evidence (both halves)
 
 - No CI run exists for this head: the assignment forbids pushes and
-  `gh` writes from this iteration. Gates run locally on the commit:
-  cargo test 203/203 (153 → 203: presets 12, filenames 15, metadata 13,
-  start helpers 7, downloader +3, lib event/env tests unchanged),
-  clippy `--all-targets -- -D warnings` clean, `npx vitest run` and
-  `npm run build` green (frontend untouched this half), check-brand OK.
-- Commit: `feat(formats): metadata command, six output presets, safe
-  file names, folder and space checks` on `feat/formats` (this tree).
+  `gh` writes from this iteration. Gates run locally on the final
+  commit: cargo test **208/208** (153 → 203 on the core half; +4
+  thumbnail host/URL/base64 tests and +1 async-gate test on the UI
+  half), clippy `--all-targets -- -D warnings` clean, vitest
+  **70/70** (54 → 70: seven Downloads/Output section tests, six
+  download-outcome tests), `npm run build` green, `check-brand.sh`
+  OK.
+- Commits on `feat/formats`: `feat(formats): metadata command, six
+  output presets, safe file names, folder and space checks` (`da52d66`)
+  and `feat(ui): format controls, space prompt, converting phase, real
+  CSP, async-command gate` (this tree).
 - PR 4's run: [48932729111](https://github.com/auxfix/winch/actions/runs/48932729111)
   (read-only `gh run list`), recorded in `CONTEXT.md`'s PR 4 entry.
+- Screenshots: the six `10-*.png` files above (verified non-blank —
+  this is the CSP check), plus `docs/context/shots/09-*.png` for PR 4.
 
 ## How to work with the result
 

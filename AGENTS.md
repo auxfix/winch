@@ -119,6 +119,23 @@ start such commands with `unset ARGV0;`.
     `ASSIGNMENT-v0.1.0.md`, the published v0.0.1 notes, plus exactly one
     sanctioned line each in `src-tauri/src/migrate.rs` and `src/strings.ts`).
     Change brand strings through `brand.json` and its mirrors together.
+16. **No synchronous Tauri command does I/O or starts a process — a test
+    enforces it.** `src-tauri/src/async_gate.rs` reads the registered
+    `generate_handler!` list (via `include_str!("lib.rs")`) and fails for
+    any command that is not `async` unless it is in the short pure
+    allowlist (`migration_status`, `cancel_metadata`). A new command that
+    reads/writes files, touches the network or spawns a process must be
+    `#[tauri::command(async)]` (or `async fn`); only provably pure commands
+    may join the allowlist, each with a one-line proof.
+17. **The CSP is real; remote images have exactly one door.**
+    `tauri.conf.json` sets a strict CSP — `img-src 'self' data:`, no
+    remote hosts, no arbitrary `connect-src`. Remote thumbnails (link
+    preview, history) load only through the `fetch_thumbnail` command
+    (`src-tauri/src/thumbnail.rs`: https + host allowlist + size cap →
+    `data:` URL). A new thumbnail host goes into that allowlist, never
+    into the CSP. The `script-src` sha256 hashes the pre-paint theme
+    script inside `index.html` — change the two together or the app
+    renders unthemed.
 
 ## Commit style
 
@@ -148,6 +165,10 @@ fix.
 - `src-tauri/src/metadata.rs` — the metadata-only preview command (M-2):
   bounded `--dump-single-json`, 25 s timeout + per-request cancel, pure
   JSON parsing; `fetch_metadata`/`cancel_metadata` live in `lib.rs`.
+- `src-tauri/src/thumbnail.rs` — the ONE allowlisted remote-image door
+  (V-2): host allowlist → https fetch → `data:` URL for `fetch_thumbnail`.
+- `src-tauri/src/async_gate.rs` — the U-7 test: no sync Tauri command does
+  I/O or starts a process (rule 16); pure allowlist lives there.
 - `src-tauri/src/health.rs` — preflight incl. `--version` identity probe
   (a file that exists but isn't yt-dlp must fail).
 - `src-tauri/src/{settings,history,updater}.rs` — atomic JSON stores and the

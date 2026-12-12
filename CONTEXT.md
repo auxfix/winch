@@ -19,7 +19,7 @@
 | Remote | `git@github.com:auxfix/yt-dlp-ui.git` (**SSH**, switched from HTTPS so pushes are non-interactive). **Rename pending:** the repo becomes `auxfix/winch` (B-15) once the brand PR is green — the coordinator runs `gh repo rename`, then `git remote set-url origin git@github.com:auxfix/winch.git` |
 | Release | **v0.0.2 was never published.** Its tag run [48856471538](https://github.com/auxfix/yt-dlp-ui/actions/runs/48856471538) built and smoke-checked all four artifacts, then the `Release` job failed on a real bug (the Linux artifact is nested — §12, work log below). The owner's [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) makes **v0.1.0** the next release ("replaces the prepared but never released 0.0.2"); the tag stays because that assignment forbids deleting tags. Latest published release: [v0.0.1](https://github.com/auxfix/yt-dlp-ui/releases/tag/v0.0.1) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch |
-| Tests | cargo **87/87**, vitest **36/36**, `cargo clippy --all-targets` clean, `tsc` clean, `bash scripts/check-brand.sh` OK |
+| Tests | cargo **208/208**, vitest **70/70**, `cargo clippy --all-targets` clean, `tsc` clean, `bash scripts/check-brand.sh` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
 | Iteration context | [`docs/context/`](docs/context/README.md) — one long-form file per work iteration (`NN_name_of_feature.context.md`), written when the task is done (AGENTS.md rule 14) |
@@ -1179,11 +1179,11 @@ account — what follows is the summary.
 
 ### PR 5 — formats, files, metadata, CSP (M-2, F-1…F-9, N-1…N-7, U-7, V-2)
 
-Branch `feat/formats`, stacked on `feat/auth-network` (`9d9b0ca`). This
-iteration delivers the Rust/core half (items 1–4 below); the UI half
-(picker, phase display, CSP, screenshots, the rest of this entry and
-`docs/context/10_formats_files.context.md`) lands on top. See
-`docs/context/10_formats_files.context.md` for the full account.
+Branch `feat/formats`, stacked on `feat/auth-network` (`9d9b0ca`), two
+commits: the Rust/core half first (`da52d66`), the UI half on top. See
+`docs/context/10_formats_files.context.md` for the full account; the
+core bullets below are unchanged from the first commit, the UI bullets
+follow them.
 
 - **Metadata command (M-2, `metadata.rs` new).** `fetch_metadata(url,
   requestId)` (`#[tauri::command(async)]`) runs the engine with
@@ -1263,3 +1263,57 @@ iteration delivers the Rust/core half (items 1–4 below); the UI half
   unchanged this half; `npm run build`, cargo test, clippy `-D
   warnings` and check-brand green locally (no push from this iteration,
   so no run exists on this head yet).
+- **UI half (second commit).** Settings → Downloads: filename template
+  with the three one-click choices and a live example rendered in TS
+  token-for-token like `filenames::render`, unknown tokens refused
+  inline with the valid list (N-1), platform subfolders default on
+  (N-2). Settings → Output: the six presets, the resolution list (360p
+  … 4320p, Best available; switching preset applies its default —
+  Universal 1080p, Best 2160p), the audio-quality selector only for
+  the presets that convert (F-5), the three post-processing toggles
+  disabled with their `toggle_support` reasons (F-6), and the Custom
+  controls (container, video/audio codec, fps cap, SDR-only); "Reset
+  to defaults" covers all of it; new settings keys `audio_bitrate`,
+  `custom_*` ride the serde-defaulted schema v2 (no migration needed).
+  Download tab: the start call shape is unchanged (`{url, mode}` — the
+  backend resolves the remembered output options), the typed outcomes
+  render as `folderNotWritable` → message + "Choose a download folder"
+  (picker, then an automatic retry with the saved folder) and
+  `needSpace` → "Needs about … GB" + Continue anyway (`force: true` /
+  Cancel), `convert` shows its own "Converting"/"Merging" chip (F-9),
+  `Finished.note` shows once on the done card (F-3), and the live
+  refusal surfaces the backend sentence with no action (M-6, E-1).
+- **F-3 consistency (small core change).** "Video · Best quality"
+  merged into MKV before; per F-3 the video presets' default merge
+  target is MP4, so `merge_format`/`nominal_ext` now say `mp4` and the
+  already-implemented one-time MKV rescue covers incompatible streams.
+- **New gates (C-4).** `src-tauri/src/async_gate.rs` (U-7): a test that
+  parses the compiled `generate_handler!` list out of `lib.rs`
+  (`include_str!`, the registration is the source of truth) and fails
+  for any **sync** command outside a two-entry pure allowlist
+  (`migration_status`, `cancel_metadata`) — get/set_settings,
+  set_cookie_file and get_history became `#[tauri::command(async)]`
+  because they do file I/O. `tauri.conf.json` carries the real CSP
+  (V-2): `default-src 'self'; script-src 'self' '<sha256 of the
+  index.html pre-paint theme script>'; style-src 'self'
+  'unsafe-inline'; img-src 'self' data:; connect-src 'self' ipc:
+  http://ipc.localhost`. Remote thumbnails have exactly one door:
+  `fetch_thumbnail` (`thumbnail.rs` new) — https + host allowlist
+  (ytimg.com, yt3.ggpht.com, yt3.googleusercontent.com,
+  cdninstagram.com, fbcdn.net, userapi.com, rutubelist.ru) + 3 MB cap
+  → `data:` URL; preview (PR 6) and history (PR 9) must use it.
+- **Screenshots (U-9).** AppImage built locally, real app driven on
+  Xvfb; six shots for this PR (download/settings/settings-2 ×
+  dark/light, downscaled to 800×600) stored under
+  `docs/context/shots/10-*.png` and embedded in
+  `docs/context/10_formats_files.context.md`; PR 4's four settings
+  shots stored as `docs/context/shots/09-*.png` and embedded in
+  `docs/context/09_auth_network_errors.context.md`. CSP verified
+  non-blank by the same run.
+- **Tests (both halves):** cargo 153 → **208** (+ thumbnail host/URL/
+  base64 4, async gate 1; argv tests updated to the F-3 MP4 merge);
+  vitest 54 → **70** (Downloads/Output sections 7, download outcomes
+  6, one PR 4 settings test reused); `npm run build`, cargo test,
+  clippy `-D warnings`, check-brand green locally. No CI run exists on
+  this head (pushes and `gh` writes are out of scope for this
+  iteration).

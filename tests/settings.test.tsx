@@ -13,7 +13,12 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 import SettingsTab from "../src/components/SettingsTab";
-import { SECTIONS, SETTINGS_LABELS } from "../src/strings";
+import {
+  PRESET_OPTIONS,
+  SECTIONS,
+  SETTINGS_LABELS,
+  TEMPLATE_PRESETS,
+} from "../src/strings";
 
 // v2 settings as the backend returns them (through the migration)
 const V2_SETTINGS = {
@@ -191,5 +196,199 @@ describe("Network section (X-1…X-6)", () => {
       "socks5://alice:•••@host:1080"
     );
     expect(maskProxy("http://host:3128")).toBe("http://host:3128");
+  });
+});
+
+// --- PR 5: Downloads (N-1, N-2) and Output (F-1…F-6) sections ---------------
+
+describe("Downloads section (N-1, N-2)", () => {
+  it("offers the three one-click templates and a live example", async () => {
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    await screen.findByLabelText("Filename template");
+    for (const t of TEMPLATE_PRESETS) {
+      expect(screen.getByRole("button", { name: t.label })).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("template-example")).toHaveTextContent(
+      "Example: Big jump over the creek"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Channel — Title" }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            filename_template: "{channel} - {title}",
+          }),
+        })
+      )
+    );
+    expect(screen.getByTestId("template-example")).toHaveTextContent(
+      "Outdoors Lab - Big jump over the creek"
+    );
+  });
+
+  it("refuses unknown tokens with the valid list (N-1)", async () => {
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    fireEvent.change(await screen.findByLabelText("Filename template"), {
+      target: { value: "{title} {bogus}" },
+    });
+    expect(screen.getByTestId("template-error")).toHaveTextContent(
+      "valid tokens: title, channel, platform"
+    );
+    // no example while the template is invalid
+    expect(screen.queryByTestId("template-example")).not.toBeInTheDocument();
+  });
+
+  it("sorts into platform subfolders by default and can be turned off (N-2)", async () => {
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    const box = (await screen.findByLabelText(
+      "Sort into platform subfolders"
+    )) as HTMLInputElement;
+    expect(box.checked).toBe(true);
+    fireEvent.click(box);
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({ subfolders: false }),
+        })
+      )
+    );
+  });
+});
+
+describe("Output section (F-1…F-6)", () => {
+  // output-focused mock: settings + (optionally) toggle_support rows
+  function withOutput(
+    settings: Record<string, unknown> = {},
+    rows: Array<{ toggle: string; reason: string }> = []
+  ) {
+    invokeMock.mockReset();
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_settings") {
+        return Promise.resolve({ settings: { ...V2_SETTINGS, ...settings }, notice: null });
+      }
+      if (cmd === "toggle_support") {
+        return Promise.resolve(rows);
+      }
+      return Promise.resolve(undefined);
+    });
+    window.confirm = vi.fn(() => false);
+  }
+
+  it("lists the six presets and the full resolution list with defaults", async () => {
+    withOutput();
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    const preset = (await screen.findByLabelText("Preset")) as HTMLSelectElement;
+    expect([...preset.options].map((o) => o.value)).toEqual(
+      PRESET_OPTIONS.map((p) => p.id)
+    );
+    const res = screen.getByLabelText("Resolution") as HTMLSelectElement;
+    expect([...res.options].map((o) => o.value)).toEqual([
+      "0", "360", "480", "720", "1080", "2160", "4320",
+    ]);
+    expect(preset.value).toBe("video-mp4");
+    expect(res.value).toBe("1080");
+  });
+
+  it("applies the preset's default resolution (Universal 1080p, Best 2160p)", async () => {
+    withOutput();
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    await screen.findByLabelText("Preset");
+    fireEvent.change(screen.getByLabelText("Preset"), {
+      target: { value: "video-best" },
+    });
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({ preset: "video-best", resolution: 2160 }),
+        })
+      )
+    );
+    expect((screen.getByLabelText("Resolution") as HTMLSelectElement).value).toBe("2160");
+  });
+
+  it("shows the audio-quality selector only for the presets that convert (F-5)", async () => {
+    withOutput();
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    await screen.findByLabelText("Preset");
+    expect(screen.queryByLabelText("Audio quality")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Preset"), {
+      target: { value: "audio-mp3" },
+    });
+    fireEvent.change(await screen.findByLabelText("Audio quality"), {
+      target: { value: "192" },
+    });
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({ preset: "audio-mp3", audio_bitrate: "192" }),
+        })
+      )
+    );
+    fireEvent.change(screen.getByLabelText("Preset"), {
+      target: { value: "video-best" },
+    });
+    await waitFor(() => {
+      expect(screen.queryByLabelText("Audio quality")).not.toBeInTheDocument();
+    });
+  });
+
+  it("disables a toggle the output cannot honour, with the backend reason (F-6)", async () => {
+    withOutput({}, [{ toggle: "cover", reason: "This container cannot hold a cover" }]);
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    const cover = (await screen.findByLabelText("Embed cover")) as HTMLInputElement;
+    expect(cover).toBeDisabled();
+    expect(
+      screen.getByText(/Embed cover — This container cannot hold a cover/)
+    ).toBeInTheDocument();
+    const meta = screen.getByLabelText("Embed metadata") as HTMLInputElement;
+    expect(meta).not.toBeDisabled();
+  });
+
+  it("edits the Custom preset controls", async () => {
+    withOutput();
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    await screen.findByLabelText("Container");
+    fireEvent.change(screen.getByLabelText("Container"), { target: { value: "webm" } });
+    fireEvent.change(screen.getByLabelText("Video codec"), { target: { value: "vp9" } });
+    fireEvent.change(screen.getByLabelText("Frame-rate cap"), { target: { value: "60" } });
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            custom_container: "webm",
+            custom_video_codec: "vp9",
+            custom_fps_cap: 60,
+          }),
+        })
+      )
+    );
+  });
+
+  it("reset Output restores the format defaults (S-2)", async () => {
+    withOutput({ preset: "audio-mp3", resolution: 480, audio_bitrate: "320" });
+    window.confirm = vi.fn(() => true);
+    render(<SettingsTab active onThemeChanged={() => {}} />);
+    await screen.findByLabelText("Preset");
+    fireEvent.click(screen.getByRole("button", { name: "Reset Output to defaults" }));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith(
+        "set_settings",
+        expect.objectContaining({
+          settings: expect.objectContaining({
+            preset: "video-mp4",
+            resolution: 1080,
+            audio_bitrate: "auto",
+            custom_container: "mkv",
+            custom_fps_cap: 0,
+            custom_sdr_only: true,
+          }),
+        })
+      )
+    );
   });
 });

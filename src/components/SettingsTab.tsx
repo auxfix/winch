@@ -3,12 +3,26 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   AUTH_LABELS,
+  AUDIO_CODEC_OPTIONS,
+  AUDIO_QUALITY_PRESETS,
+  CONTAINER_OPTIONS,
   COOKIE_REASONS,
+  FPS_CAP_OPTIONS,
   NETWORK_LABELS,
+  OUTPUT_LABELS,
   PLATFORM_NAMES,
+  PRESET_DEFAULT_RESOLUTION,
+  PRESET_OPTIONS,
   PROXY_REASONS,
+  RESOLUTION_OPTIONS,
   SECTIONS,
   SETTINGS_LABELS,
+  TEMPLATE_LABELS,
+  TEMPLATE_PRESETS,
+  TEMPLATE_TOKENS,
+  VIDEO_CODEC_OPTIONS,
+  renderTemplateExample,
+  unknownTemplateTokens,
   type Theme,
 } from "../strings";
 
@@ -29,6 +43,12 @@ interface Settings {
   subfolders: boolean;
   preset: string;
   resolution: number;
+  audio_bitrate: string;
+  custom_container: string;
+  custom_video_codec: string;
+  custom_audio_codec: string;
+  custom_fps_cap: number;
+  custom_sdr_only: boolean;
   parallel_downloads: number;
   parallel_per_platform: number;
   retries: number;
@@ -73,6 +93,12 @@ const FALLBACK: Settings = {
   subfolders: true,
   preset: "video-mp4",
   resolution: 1080,
+  audio_bitrate: "auto",
+  custom_container: "mkv",
+  custom_video_codec: "",
+  custom_audio_codec: "",
+  custom_fps_cap: 0,
+  custom_sdr_only: true,
   parallel_downloads: 2,
   parallel_per_platform: 1,
   retries: 2,
@@ -100,7 +126,16 @@ const FALLBACK: Settings = {
 // (S-2). Sections render only what works today; later PRs add the controls.
 const SECTION_DEFAULTS: Record<SectionId, Partial<Settings>> = {
   downloads: { save_path: null, filename_template: FALLBACK.filename_template, subfolders: true },
-  output: { preset: FALLBACK.preset, resolution: FALLBACK.resolution },
+  output: {
+    preset: FALLBACK.preset,
+    resolution: FALLBACK.resolution,
+    audio_bitrate: FALLBACK.audio_bitrate,
+    custom_container: FALLBACK.custom_container,
+    custom_video_codec: FALLBACK.custom_video_codec,
+    custom_audio_codec: FALLBACK.custom_audio_codec,
+    custom_fps_cap: FALLBACK.custom_fps_cap,
+    custom_sdr_only: FALLBACK.custom_sdr_only,
+  },
   authorization: { auth: FALLBACK.auth, cookie_mode: null, cookie_file: null },
   network: { proxy: "", proxy_overrides: FALLBACK.proxy_overrides },
   interface: { theme: "system" },
@@ -124,6 +159,18 @@ interface EngineInfo {
   version: string | null;
   origin: string;
 }
+
+// F-6 toggle rows: settings key + label per toggle_support toggle id.
+const TOGGLE_LABELS = {
+  metadata: OUTPUT_LABELS.embedMetadata,
+  chapters: OUTPUT_LABELS.embedChapters,
+  cover: OUTPUT_LABELS.embedCover,
+} as const;
+const TOGGLE_KEYS = {
+  metadata: "embed_metadata",
+  chapters: "embed_chapters",
+  cover: "embed_cover",
+} as const;
 
 // Render-time normalization: real defaults live in the backend, this fills
 // the dev/no-backend gaps and keeps legacy cookie fields coherent.
@@ -165,6 +212,9 @@ export default function SettingsTab({
   const [authStatus, setAuthStatus] = useState<PlatformAuthStatus[]>([]);
   const [proxyTest, setProxyTest] = useState<ProxyTestResult | null>(null);
   const [proxyTesting, setProxyTesting] = useState(false);
+  // F-6: per-toggle disable reasons from the backend's toggle_support
+  // (which output cannot honour which toggle, and why)
+  const [disableReasons, setDisableReasons] = useState<Record<string, string>>({});
 
   // refetch on every open so backend-written changes (banner cookie picks,
   // engine updates, the theme fold) are never clobbered by a stale draft
@@ -187,6 +237,30 @@ export default function SettingsTab({
       .then((rows) => setAuthStatus(Array.isArray(rows) ? rows : []))
       .catch(() => setAuthStatus([]));
   };
+
+  // F-6: which toggles the remembered output cannot honour. The draft is
+  // persisted on every change (S-2), so the remembered settings the
+  // backend resolves are exactly this draft.
+  const refetchToggleSupport = (preset: string) => {
+    const mode = AUDIO_QUALITY_PRESETS.includes(preset) ? "audio" : "video";
+    invoke<Array<{ toggle: string; reason: string }>>("toggle_support", { mode })
+      .then((rows) => {
+        const next: Record<string, string> = {};
+        for (const row of Array.isArray(rows) ? rows : []) {
+          next[row.toggle] = row.reason;
+        }
+        setDisableReasons(next);
+      })
+      .catch(() => setDisableReasons({})); // dev/no-backend: all enabled
+  };
+
+  // the toggles depend on the preset and its cap, nothing else
+  useEffect(() => {
+    if (active) {
+      refetchToggleSupport(draft.preset);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, draft.preset, draft.resolution]);
 
   // S-2: changes apply immediately — every edit persists at once
   const apply = (next: Settings) => {
@@ -409,11 +483,185 @@ export default function SettingsTab({
             {SETTINGS_LABELS.browse}
           </button>
         </label>
+        <label>
+          <span>{TEMPLATE_LABELS.template}</span>
+          <input
+            value={draft.filename_template}
+            aria-label={TEMPLATE_LABELS.template}
+            spellCheck={false}
+            onChange={(e) => change({ filename_template: e.target.value })}
+          />
+        </label>
+        <div className="choice-row" role="group" aria-label={TEMPLATE_LABELS.quickChoices}>
+          {TEMPLATE_PRESETS.map((t) => (
+            <button
+              key={t.id}
+              className={draft.filename_template === t.template ? "pill active" : "pill"}
+              aria-pressed={draft.filename_template === t.template}
+              onClick={() => change({ filename_template: t.template })}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {unknownTemplateTokens(draft.filename_template).length > 0 ? (
+          <p className="error-line" role="alert" data-testid="template-error">
+            {TEMPLATE_LABELS.invalidToken(TEMPLATE_TOKENS.join(", "))}
+          </p>
+        ) : (
+          <p className="hint tpl-example" data-testid="template-example">
+            {TEMPLATE_LABELS.example(renderTemplateExample(draft.filename_template))}
+          </p>
+        )}
+        <label className="check-row">
+          <input
+            type="checkbox"
+            aria-label={TEMPLATE_LABELS.subfolders}
+            checked={draft.subfolders}
+            onChange={(e) => change({ subfolders: e.target.checked })}
+          />
+          <span>{TEMPLATE_LABELS.subfolders}</span>
+        </label>
       </div>
 
       <div className="card">
         {sectionHeader("output")}
-        <p className="hint">{SETTINGS_LABELS.laterHint}</p>
+        <label>
+          <span>{OUTPUT_LABELS.preset}</span>
+          <select
+            aria-label={OUTPUT_LABELS.preset}
+            value={draft.preset}
+            onChange={(e) => {
+              const preset = e.target.value;
+              const res: number | undefined = PRESET_DEFAULT_RESOLUTION[preset];
+              change(res === undefined ? { preset } : { preset, resolution: res });
+            }}
+          >
+            {PRESET_OPTIONS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>{OUTPUT_LABELS.resolution}</span>
+          <select
+            aria-label={OUTPUT_LABELS.resolution}
+            value={draft.resolution}
+            onChange={(e) => change({ resolution: Number(e.target.value) })}
+          >
+            {RESOLUTION_OPTIONS.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {AUDIO_QUALITY_PRESETS.includes(draft.preset) && (
+          <label>
+            <span>{OUTPUT_LABELS.audioQuality}</span>
+            <select
+              aria-label={OUTPUT_LABELS.audioQuality}
+              value={draft.audio_bitrate}
+              onChange={(e) => change({ audio_bitrate: e.target.value })}
+            >
+              <option value="auto">{OUTPUT_LABELS.audioAuto}</option>
+              <option value="128">{OUTPUT_LABELS.audioKbps(128)}</option>
+              <option value="192">{OUTPUT_LABELS.audioKbps(192)}</option>
+              <option value="320">{OUTPUT_LABELS.audioKbps(320)}</option>
+            </select>
+          </label>
+        )}
+        <fieldset className="toggle-group">
+          {(["metadata", "chapters", "cover"] as const).map((id) => {
+            const label = TOGGLE_LABELS[id];
+            const key = TOGGLE_KEYS[id];
+            const reason = disableReasons[id];
+            return (
+              <label className="check-row" key={id}>
+                <input
+                  type="checkbox"
+                  aria-label={label}
+                  disabled={!!reason}
+                  checked={draft[key]}
+                  onChange={(e) => {
+                    const patch: Partial<Settings> = {};
+                    patch[key] = e.target.checked;
+                    change(patch);
+                  }}
+                />
+                <span>{reason ? `${label} — ${reason}` : label}</span>
+              </label>
+            );
+          })}
+        </fieldset>
+        <p className="hint">{OUTPUT_LABELS.customHint}</p>
+        <label>
+          <span>{OUTPUT_LABELS.container}</span>
+          <select
+            aria-label={OUTPUT_LABELS.container}
+            value={draft.custom_container}
+            onChange={(e) => change({ custom_container: e.target.value })}
+          >
+            {CONTAINER_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>{OUTPUT_LABELS.videoCodec}</span>
+          <select
+            aria-label={OUTPUT_LABELS.videoCodec}
+            value={draft.custom_video_codec}
+            onChange={(e) => change({ custom_video_codec: e.target.value })}
+          >
+            {VIDEO_CODEC_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>{OUTPUT_LABELS.audioCodec}</span>
+          <select
+            aria-label={OUTPUT_LABELS.audioCodec}
+            value={draft.custom_audio_codec}
+            onChange={(e) => change({ custom_audio_codec: e.target.value })}
+          >
+            {AUDIO_CODEC_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>{OUTPUT_LABELS.fpsCap}</span>
+          <select
+            aria-label={OUTPUT_LABELS.fpsCap}
+            value={draft.custom_fps_cap}
+            onChange={(e) => change({ custom_fps_cap: Number(e.target.value) })}
+          >
+            {FPS_CAP_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="check-row">
+          <input
+            type="checkbox"
+            aria-label={OUTPUT_LABELS.sdrOnly}
+            checked={draft.custom_sdr_only}
+            onChange={(e) => change({ custom_sdr_only: e.target.checked })}
+          />
+          <span>{OUTPUT_LABELS.sdrOnly}</span>
+        </label>
       </div>
 
       <div className="card">

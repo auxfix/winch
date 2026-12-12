@@ -910,3 +910,60 @@ pre::-webkit-scrollbar {
   gap: 10px;
   flex-wrap: wrap;
 }
+
+/* ── PR 5: format controls + outcome prompts ────────────── */
+
+/* one-click template choices under the template field */
+.choice-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* checkbox rows break out of the settings grid (which reserves
+   columns for input + browse buttons) */
+.settings label.check-row {
+  display: flex;
+  grid-template-columns: none;
+  align-items: center;
+  gap: 8px;
+}
+.settings label.check-row input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+
+.toggle-group {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tpl-example {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+/* N-6/N-7: the folder and space prompts sit between input card and log */
+.prompt-card {
+  border-color: var(--warn, var(--border));
+}
+.prompt-card .error-line {
+  margin: 0 0 10px;
+}
+.prompt-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.note-line {
+  margin: 8px 0 0;
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}

@@ -222,3 +222,123 @@ describe("Download tab", () => {
     ).not.toBeInTheDocument();
   });
 });
+
+// --- PR 5: outcome prompts, phases, notes (M-6, N-6, N-7, F-3, F-9) ----------
+
+describe("PR 5 download outcomes", () => {
+  const URL = "https://youtu.be/x";
+
+  const typeAndStart = async () => {
+    fireEvent.change(screen.getByLabelText(/url/i), { target: { value: URL } });
+    fireEvent.click(screen.getByRole("button", { name: /download/i }));
+  };
+
+  beforeEach(() => {
+    invokeMock.mockReset();
+    invokeMock.mockResolvedValue({ type: "started", platform: "YouTube" });
+    emitMock.mockReset();
+    handlers.length = 0;
+  });
+
+  it("M-6: the live-stream refusal is shown verbatim with no action (E-1)", async () => {
+    invokeMock.mockRejectedValue("Live streams aren't supported yet");
+    render(<DownloadTab />);
+    await typeAndStart();
+    expect(await screen.findByTestId("error-sentence")).toHaveTextContent(
+      "Live streams aren't supported yet"
+    );
+    expect(screen.queryByTestId("error-action")).not.toBeInTheDocument();
+  });
+
+  it("N-6: folderNotWritable shows the message with the choose-folder action", async () => {
+    invokeMock.mockResolvedValue({
+      type: "folderNotWritable",
+      reason: "folder_not_writable",
+    });
+    render(<DownloadTab />);
+    await typeAndStart();
+    const prompt = await screen.findByTestId("folder-prompt");
+    expect(prompt).toHaveTextContent(
+      "The download folder is missing or not writable."
+    );
+    expect(screen.getByTestId("folder-action")).toHaveTextContent(
+      "Choose a download folder"
+    );
+    // E-1: exactly one action on the message
+    expect(prompt.querySelectorAll("button")).toHaveLength(1);
+  });
+
+  it("N-7: needSpace shows the size prompt; continue re-invokes with force", async () => {
+    // stub by command: the keystroke's classify_link must not eat the outcome
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "start_download"
+        ? Promise.resolve({
+            type: "needSpace",
+            requiredBytes: 2254857830,
+            freeBytes: 1503238553,
+            message: "Needs about 2.1 GB, 1.4 GB free",
+          })
+        : Promise.resolve(undefined)
+    );
+    render(<DownloadTab />);
+    await typeAndStart();
+    const prompt = await screen.findByTestId("space-prompt");
+    expect(prompt).toHaveTextContent("Needs about 2.1 GB, 1.4 GB free");
+    fireEvent.click(screen.getByTestId("space-continue"));
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenLastCalledWith("start_download", {
+        url: URL,
+        mode: "audio",
+        force: true,
+      })
+    );
+  });
+
+  it("N-7: cancel clears the prompt and returns to idle", async () => {
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "start_download"
+        ? Promise.resolve({
+            type: "needSpace",
+            requiredBytes: 2254857830,
+            freeBytes: 1503238553,
+            message: "Needs about 2.1 GB, 1.4 GB free",
+          })
+        : Promise.resolve(undefined)
+    );
+    render(<DownloadTab />);
+    await typeAndStart();
+    await screen.findByTestId("space-prompt");
+    fireEvent.click(screen.getByTestId("space-cancel"));
+    expect(screen.queryByTestId("space-prompt")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /download/i })).toBeEnabled();
+    // exactly one start attempt happened — no silent retry
+    expect(
+      invokeMock.mock.calls.filter(([cmd]) => cmd === "start_download")
+    ).toHaveLength(1);
+  });
+
+  it("F-9: convert is its own phase, never a stall", async () => {
+    render(<DownloadTab />);
+    await typeAndStart();
+    emit({ type: "progress", pct: 55, speed: "1 MiB/s", eta: "0:10", phase: "convert" });
+    expect(screen.getByTestId("phase")).toHaveTextContent("Converting");
+    // still counted as progress
+    expect(screen.getByTestId("run-status").textContent).toContain("55");
+    emit({ type: "progress", pct: 56, speed: "1 MiB/s", eta: "0:09", phase: "merge" });
+    expect(screen.getByTestId("phase")).toHaveTextContent("Merging");
+  });
+
+  it("F-3: the finished note is shown once", async () => {
+    render(<DownloadTab />);
+    await typeAndStart();
+    emit({
+      type: "finished",
+      ok: true,
+      message: "",
+      stderrTail: "",
+      note: "Saved as MKV — MP4 could not hold these streams.",
+    });
+    expect(screen.getAllByTestId("finished-note")).toHaveLength(1);
+    expect(screen.getByTestId("finished-note")).toHaveTextContent("Saved as MKV");
+  });
+});

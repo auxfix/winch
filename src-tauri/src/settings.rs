@@ -42,6 +42,18 @@ pub struct Settings {
     pub preset: String,
     /// Maximum resolution in p (F-1: it is a cap, never an upscale).
     pub resolution: u32,
+    /// F-5 audio quality for the presets that convert:
+    /// "auto" | "128" | "192" | "320".
+    pub audio_bitrate: String,
+    /// Custom-preset choices (§6.3 table); applied only when the
+    /// remembered preset is `custom`.
+    pub custom_container: String,   // "mp4" | "webm" | "mkv"
+    pub custom_video_codec: String, // "" | "h264" | "vp9" | "av1" ("" = best)
+    pub custom_audio_codec: String, // "" | "aac" | "mp3" | "opus" ("" = best)
+    /// Frame-rate cap in fps; 0 = no cap.
+    pub custom_fps_cap: u32,
+    /// HDR policy: true = prefer SDR only.
+    pub custom_sdr_only: bool,
     // --- Queue ---
     pub parallel_downloads: u32,
     pub parallel_per_platform: u32,
@@ -84,6 +96,12 @@ impl Default for Settings {
             subfolders: true,
             preset: "video-mp4".into(), // Video · Universal MP4
             resolution: 1080,
+            audio_bitrate: "auto".into(),
+            custom_container: "mkv".into(),
+            custom_video_codec: String::new(), // "best"
+            custom_audio_codec: String::new(), // "best"
+            custom_fps_cap: 0,                 // no cap
+            custom_sdr_only: true,
             parallel_downloads: 2,
             parallel_per_platform: 1,
             retries: 2,

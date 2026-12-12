@@ -53,7 +53,9 @@ impl Preset {
             Preset::AudioM4a => Some("m4a"),
             Preset::AudioOriginal => None,
             Preset::VideoMp4 => Some("mp4"),
-            Preset::VideoBest => Some("mkv"),
+            // F-3: the default merge target is MP4 (the engine's final
+            // output decides the recorded path; the MKV rescue renames)
+            Preset::VideoBest => Some("mp4"),
             Preset::Custom => None,
         }
     }
@@ -244,9 +246,12 @@ pub fn format_sort(preset: Preset, opts: &FormatOptions) -> Option<String> {
 fn merge_format(preset: Preset, opts: &FormatOptions) -> Option<&'static str> {
     match preset {
         Preset::VideoMp4 => Some("mp4"),
-        // Best quality never re-encodes and mkv accepts every codec, so
-        // the stream-copy merge can never refuse (F-2)
-        Preset::VideoBest => Some("mkv"),
+        // F-3: the default merge target of the video presets is MP4 —
+        // Best quality never re-encodes (F-2, stream copy only), so when
+        // the streams do not fit MP4 the one-time MKV rescue in
+        // `downloader`/`start_download` saves it as MKV with a visible
+        // note instead of failing.
+        Preset::VideoBest => Some("mp4"),
         Preset::Custom => match opts
             .custom
             .as_ref()
@@ -589,8 +594,11 @@ mod tests {
                 "bv*[height<=2160]+ba[height<=2160]/b[height<=2160]/bv*+ba/b",
                 "-S",
                 "res:2160",
+                // F-3: the video presets' default merge target is MP4;
+                // when the streams do not fit, the one-time MKV rescue
+                // (swap_merge_to_mkv) saves the download anyway
                 "--merge-output-format",
-                "mkv",
+                "mp4",
             ]
         );
         // F-2: Best quality never re-encodes — no conversion flags at all
@@ -633,9 +641,11 @@ mod tests {
     #[test]
     fn best_available_omits_cap_and_sort() {
         let args = build_format_args(Preset::VideoBest, &opts(None));
+        // F-3: the video presets' default merge target is MP4 (the MKV
+        // rescue covers incompatible streams)
         assert_eq!(
             args,
-            ["-f", "bv*+ba/b", "--merge-output-format", "mkv"]
+            ["-f", "bv*+ba/b", "--merge-output-format", "mp4"]
         );
         let mp4 = build_format_args(Preset::VideoMp4, &opts(None));
         assert_eq!(mp4[3], "vcodec:h264,acodec:aac");
@@ -716,9 +726,10 @@ mod tests {
         let swapped = swap_merge_to_mkv(&args);
         let i = swapped.iter().position(|a| a == "--merge-output-format").unwrap();
         assert_eq!(swapped[i + 1], "mkv");
-        // negative: no mp4 merge → unchanged
-        let best = build_format_args(Preset::VideoBest, &opts(None));
-        assert_eq!(swap_merge_to_mkv(&best), best);
+        // negative: no merge flag → unchanged (an audio preset has none;
+        // since F-3 Best quality also carries an mp4 pair and is swappable)
+        let audio = build_format_args(Preset::AudioMp3, &opts(None));
+        assert_eq!(swap_merge_to_mkv(&audio), audio);
     }
 
     // --- F-9: phase classification ----------------------------------------

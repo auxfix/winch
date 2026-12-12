@@ -5,7 +5,10 @@ import { open } from "@tauri-apps/plugin-dialog";
 import {
   COOKIE_BANNER,
   ERROR_ACTIONS,
+  FOLDER_PROMPT,
   NOT_A_LINK_HINT,
+  PHASE_LABELS,
+  SPACE_PROMPT,
   STALE_ENGINE_HINT,
   TECHNICAL_DETAILS,
   URL_PLACEHOLDER,
@@ -25,11 +28,13 @@ interface StartPayload {
   type: "started";
   url: string;
 }
+// phase (F-9): download | merge | convert — additive since PR 5 core
 interface ProgressPayload {
   type: "progress";
   pct: number;
   speed: string | null;
   eta: string | null;
+  phase?: string;
 }
 interface FinishedPayload {
   type: "finished";
@@ -40,12 +45,22 @@ interface FinishedPayload {
   errorClass?: string;
   // E-3: the engine build is older than 14 days and the class qualifies
   offerUpdateEngine?: boolean;
+  // F-3: the one-time "Saved as MKV" note (absent in old payloads)
+  note?: string;
   stderrTail: string;
 }
 interface LogPayload {
   type: "log";
   line: string;
+  phase?: string;
 }
+
+// The typed Ok outcomes of start_download (N-6/N-7): the folder probe and
+// the space gate answer before anything runs; force re-invokes past the gate.
+type StartOutcome =
+  | { type: "started"; platform: string }
+  | { type: "folderNotWritable"; reason: string }
+  | { type: "needSpace"; requiredBytes: number; freeBytes: number; message: string };
 
 type Payload = StartPayload | ProgressPayload | FinishedPayload | LogPayload;
 
@@ -95,6 +110,11 @@ export default function DownloadTab({
   // platform badge / invalid-link hint from the offline classifier (P-3…P-5)
   const [platform, setPlatform] = useState<string | null>(null);
   const [linkHint, setLinkHint] = useState<string | null>(null);
+  // F-9 phase label, F-3 one-time note, N-6/N-7 pre-start gates
+  const [phase, setPhase] = useState("download");
+  const [note, setNote] = useState<string | null>(null);
+  const [folderProblem, setFolderProblem] = useState(false);
+  const [space, setSpace] = useState<{ message: string } | null>(null);
 
   const lastProgressAt = useRef(0);
   const pendingProgress = useRef<Progress | null>(null);
@@ -124,10 +144,17 @@ export default function DownloadTab({
           setError(null);
           setCookieBanner(false);
           setLogLines([]);
+          setPhase("download");
+          setNote(null);
+          setFolderProblem(false);
+          setSpace(null);
           break;
         case "progress": {
           // leading edge applies immediately; the rest of the burst is
           // coalesced into one trailing update per throttle window
+          if (p.phase) {
+            setPhase(p.phase);
+          }
           const next = { pct: p.pct, speed: p.speed, eta: p.eta };
           pendingProgress.current = next;
           const now = performance.now();
@@ -149,6 +176,10 @@ export default function DownloadTab({
           clearFlush();
           pendingProgress.current = null;
           setStatus(p.ok ? "done" : "error");
+          // F-3: the "Saved as MKV" line — shown once, here
+          if (p.ok && p.note) {
+            setNote(p.note);
+          }
           if (!p.ok) {
             setError({
               message: p.message,
@@ -161,6 +192,9 @@ export default function DownloadTab({
           }
           break;
         case "log":
+          if (p.phase) {
+            setPhase(p.phase);
+          }
           // keep only the tail so long downloads don't grow unbounded
           setLogLines((lines) => {
             const next = [...lines, p.line];
@@ -201,7 +235,7 @@ export default function DownloadTab({
       .catch(() => {}); // classifier unavailable: the badge is optional
   };
 
-  const start = () => {
+  const start = (force = false) => {
     if (!url.trim() || status === "running" || blocked) {
       return;
     }
@@ -211,16 +245,65 @@ export default function DownloadTab({
     setError(null);
     setLogLines([]);
     setCookieBanner(false);
-    invoke("start_download", { url: url.trim(), mode }).catch((e) => {
-      setStatus("error");
-      setError({
-        message: String(e),
-        sentence: String(e),
-        errorClass: "",
-        offerUpdateEngine: false,
-        stderrTail: String(e),
+    setNote(null);
+    setFolderProblem(false);
+    setSpace(null);
+    setPhase("download");
+    // N-7: `force` re-invokes past the space gate; without it the call
+    // shape stays exactly the legacy one (settings carry the output
+    // options — the backend resolves preset/resolution/toggles/template)
+    const args: Record<string, unknown> = { url: url.trim(), mode };
+    if (force) {
+      args.force = true;
+    }
+    invoke<StartOutcome>("start_download", args)
+      .then((outcome) => {
+        if (!outcome) {
+          return; // no backend in this environment
+        }
+        switch (outcome.type) {
+          case "started":
+            break; // the Started event drives the running card
+          case "folderNotWritable":
+            // N-6: the job did not start
+            setStatus("idle");
+            setFolderProblem(true);
+            break;
+          case "needSpace":
+            // N-7: the job waits for the user's decision
+            setStatus("idle");
+            setSpace({ message: outcome.message });
+            break;
+        }
+      })
+      .catch((e) => {
+        setStatus("error");
+        setError({
+          message: String(e),
+          sentence: String(e),
+          errorClass: "",
+          offerUpdateEngine: false,
+          stderrTail: String(e),
+        });
       });
-    });
+  };
+
+  // N-6: choose a folder right here; the job is retried with it once saved
+  const pickDownloadFolder = async () => {
+    const picked = await open({ directory: true, multiple: false });
+    if (typeof picked !== "string") {
+      return; // user cancelled — the prompt stays
+    }
+    try {
+      const current = await invoke<{ settings: Record<string, unknown> }>("get_settings");
+      await invoke("set_settings", {
+        settings: { ...current.settings, save_path: picked },
+      });
+      setFolderProblem(false);
+      start(); // retry with the fresh folder
+    } catch {
+      // persistence failed — keep the prompt so the user can retry
+    }
   };
 
   const pickCookieFile = async () => {
@@ -329,7 +412,7 @@ export default function DownloadTab({
 
         <button
           className="primary download-btn"
-          onClick={start}
+          onClick={() => start()}
           disabled={running || !url.trim() || blocked}
         >
           {running ? (
@@ -347,6 +430,36 @@ export default function DownloadTab({
         )}
       </div>
 
+      {folderProblem && (
+        <div className="card prompt-card" role="alert" data-testid="folder-prompt">
+          <p className="error-line">{FOLDER_PROMPT.message}</p>
+          <button data-testid="folder-action" onClick={pickDownloadFolder}>
+            {FOLDER_PROMPT.action}
+          </button>
+        </div>
+      )}
+
+      {space && (
+        <div className="card prompt-card" role="alert" data-testid="space-prompt">
+          <p className="error-line">{space.message}</p>
+          <div className="prompt-actions">
+            {/* N-7/E-1: Continue anyway is the one primary action */}
+            <button className="primary" data-testid="space-continue" onClick={() => start(true)}>
+              {SPACE_PROMPT.continueAnyway}
+            </button>
+            <button
+              data-testid="space-cancel"
+              onClick={() => {
+                setSpace(null);
+                setStatus("idle");
+              }}
+            >
+              {SPACE_PROMPT.cancel}
+            </button>
+          </div>
+        </div>
+      )}
+
       {running && (
         <div data-testid="run-status" className="card progress-card">
           <div className="progress-track">
@@ -357,6 +470,12 @@ export default function DownloadTab({
           </div>
           <div className="progress-meta">
             <span className="pct">{pct === null ? "starting…" : `${pct.toFixed(1)}%`}</span>
+            {/* F-9: convert/merge are their own phases, never a stall */}
+            {phase !== "download" && (
+              <span className="meta-chip" data-testid="phase">
+                {PHASE_LABELS[phase] ?? phase}
+              </span>
+            )}
             {progress?.speed && <span className="meta-chip">{progress.speed}</span>}
             {progress?.eta && <span className="meta-chip">ETA {progress.eta}</span>}
           </div>
@@ -369,6 +488,11 @@ export default function DownloadTab({
       {status === "done" && (
         <div className="card done-card">
           ✅ <span>Done</span> — saved to your folder
+          {note && (
+            <p className="note-line" data-testid="finished-note">
+              {note}
+            </p>
+          )}
         </div>
       )}
 
