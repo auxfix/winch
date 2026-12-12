@@ -69,6 +69,9 @@ function holdProse(job: Job): string | null {
 }
 
 function phaseLabel(job: Job): string {
+  // a finished job is "Completed"/"Failed", never its last engine phase
+  // (a converted download used to end labelled "Downloading")
+  if (isTerminal(job)) return QUEUE.stateLabels[job.state] ?? job.state;
   if (job.phase && PHASE_LABELS[job.phase]) return PHASE_LABELS[job.phase];
   return QUEUE.stateLabels[job.state] ?? job.state;
 }
@@ -89,6 +92,11 @@ function JobRowInner({
   const terminal = isTerminal(job);
   const active = isActive(job);
   const paused = job.state === "paused";
+  // Q-11: a waiting job recovered after a restart is queued and held —
+  // "will stay paused until you resume it" — so it offers Resume, not Pause.
+  // A row only waiting for a platform slot is released by the scheduler.
+  const resumable =
+    paused || (job.state === "queued" && job.held && job.holdReason !== "waiting_for_platform");
   const failed = job.state === "failed";
   const completed = job.state === "completed";
   const pct = job.pct ?? null;
@@ -97,7 +105,7 @@ function JobRowInner({
   const onSpace = (e: React.KeyboardEvent) => {
     if (e.key !== " " || e.target !== e.currentTarget) return;
     e.preventDefault();
-    if (paused) actions.resume(job.id);
+    if (resumable) actions.resume(job.id);
     else if (!terminal) actions.pause(job.id);
   };
 
@@ -259,7 +267,7 @@ function JobRowInner({
       </div>
       {/* Q-14: actions on hover and on keyboard focus */}
       <div className="row-actions">
-        {paused ? (
+        {resumable ? (
           <Tooltip label={QUEUE.tip.resume}>
             <button
               className="icon-btn"

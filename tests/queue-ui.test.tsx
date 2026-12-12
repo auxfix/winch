@@ -357,4 +357,48 @@ describe("Queue UI", () => {
     renderTab();
     expect(await screen.findByText("Seeded")).toBeInTheDocument();
   });
+
+  // Found by the live end-to-end run (2026-12-12): a converted download
+  // finished labelled "Downloading" (its last engine phase never cleared)
+  it("a finished row is labelled by its state, not by its last engine phase", () => {
+    renderTab();
+    emit(
+      {
+        type: "queueJob",
+        job: job({ state: "completed", phase: "download", filePath: "/tmp/winch/a.mp3" }),
+      }
+    );
+    expect(screen.getByTestId("row-phase")).toHaveTextContent("Completed");
+    emit({ type: "queueJob", job: job({ state: "failed", phase: "convert" }) });
+    expect(screen.getByTestId("row-phase")).toHaveTextContent("Failed");
+    // control: an active row still shows the engine phase
+    emit({ type: "queueJob", job: job({ state: "postprocessing", phase: "merge" }) });
+    expect(screen.getByTestId("row-phase")).toHaveTextContent("Merging");
+  });
+
+  // Found live: a waiting job recovered after a restart said "will stay
+  // paused until you resume it" and offered only Pause and Cancel
+  it("Q-11: a recovered waiting row offers Resume (not Pause); Space resumes it", async () => {
+    renderTab();
+    emit({ type: "queueJob", job: job({ state: "queued", held: true, holdReason: "recovered" }) });
+    expect(screen.getByTestId("hold-prose")).toHaveTextContent(/until you resume it/i);
+    expect(screen.getByRole("button", { name: /resume/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /pause/i })).not.toBeInTheDocument();
+    fireEvent.keyDown(screen.getByTestId("queue-row"), { key: " " });
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("resume_job", { id: "j1" })
+    );
+  });
+
+  it("a row only waiting for a platform slot keeps Pause — the scheduler releases it", () => {
+    renderTab();
+    emit(
+      {
+        type: "queueJob",
+        job: job({ state: "queued", held: true, holdReason: "waiting_for_platform" }),
+      }
+    );
+    expect(screen.getByRole("button", { name: /pause/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /resume/i })).not.toBeInTheDocument();
+  });
 });

@@ -1832,3 +1832,33 @@ Same branch (`fix/live-run`), found by the same live end-to-end run on
   record the counter AFTER the increment — the held event and the in-flight
   request can carry the same counter value, and `>` on equal values would
   have let the stale snapshot clear the hold anyway.
+
+### fix — live-run follow-ups: row label, resume on a recovered row, file size in history, test-harness bound
+
+Same branch (`fix/live-run`), found by the live end-to-end run on
+2026-12-12 (two real downloads through the built AppImage on Xvfb).
+
+- **A finished row said "Downloading".** `finalize_completed` leaves the
+  job's last engine phase (`download`) on the job and `JobRow.phaseLabel`
+  preferred the phase over the state. A terminal job is now labelled by its
+  state (Completed / Failed / Cancelled); an active one still shows the
+  engine phase.
+- **A recovered waiting row could not be resumed with the mouse.** After a
+  restart a waiting job is `queued` + `held` ("will stay paused until you
+  resume it"), and the row offered only Pause and Cancel (found by pausing
+  and then resuming it by hand). A queued, held row that is not merely
+  waiting for a platform slot now offers Resume, and Space resumes it.
+- **History recorded the wrong size.** `history_entry_for` stored
+  `job.bytes_total` — the stream yt-dlp pulled, not the result: a 10 MB mp3
+  (converted from a 1080p source) was recorded as 400 MB. The entry now
+  carries the size of the finished file on disk and falls back to the
+  streamed total only when the file cannot be stat'ed.
+- **A flaky bound in the queue test harness.** `Harness::wait` gave every
+  state-machine case 2 s of real time; on a loaded macOS runner the stall
+  case (a scripted hang) ran out of it (run 48973848976 attempt 1, "class
+  stall: terminal or retry-wait reached"; attempt 2 passed without a code
+  change). The bound is 10 s now — it is a bound, not an assertion: a
+  passing case still returns as soon as its predicate holds.
+- **Counts.** vitest 145 → 153, cargo 257 → 267 across the three fix
+  commits on this branch.
+

@@ -257,7 +257,11 @@ impl Harness {
     }
 
     fn wait(&self, f: impl Fn(&QueueSnapshot) -> bool) -> bool {
-        let deadline = Instant::now() + Duration::from_secs(2);
+        // a bound, not an assertion: a passing case returns as soon as the
+        // predicate holds; 2 s was too tight for the stall path on a loaded
+        // macOS runner (run 48973848976, "class stall: terminal or
+        // retry-wait reached")
+        let deadline = Instant::now() + Duration::from_secs(10);
         while Instant::now() < deadline {
             if f(&self.snapshot()) {
                 return true;
@@ -1148,4 +1152,56 @@ fn progress_bytes_are_derived_from_the_engine_line() {
     assert_eq!(job.bytes_done, Some((expected_total as f64 * 45.2 / 100.0) as u64));
     assert_eq!(job.speed.as_deref(), Some("5.60MiB/s"));
     assert_eq!(job.eta.as_deref(), Some("00:02"));
+}
+
+#[test]
+fn history_records_the_size_of_the_file_on_disk() {
+    // H-2: the entry carries the size of the finished FILE; the streamed
+    // total (the source yt-dlp pulled) is only the fallback. Found live: a
+    // 10 MB mp3 was recorded as 400 MB.
+    let dir = std::env::temp_dir().join(format!("winch_history_size_{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("song.mp3");
+    std::fs::write(&file, vec![0u8; 4096]).unwrap();
+    let printed = file.to_string_lossy().to_string();
+
+    let h = harness();
+    h.program(
+        YT_URL,
+        vec![vec![
+            Step::Line(PROGRESS.to_string()),
+            Step::Line(printed.clone()),
+            Step::Ok,
+        ]],
+    );
+    let id = h.add(YT_URL);
+    assert!(h.wait_state(&id, JobState::Completed));
+    {
+        let history = h.host.history.lock().unwrap();
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].file_path.as_deref(), Some(printed.as_str()));
+        assert_eq!(history[0].file_size, Some(4096), "the file's size, not the stream's");
+    }
+
+    // negative: a printed path that is not a file on disk keeps the
+    // streamed total
+    h.program(
+        YT_URL,
+        vec![vec![
+            Step::Line(PROGRESS.to_string()),
+            Step::Line("/tmp/winch/never-written.mp3".to_string()),
+            Step::Ok,
+        ]],
+    );
+    let id = h.add(YT_URL);
+    assert!(h.wait_state(&id, JobState::Completed));
+    let history = h.host.history.lock().unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!(
+        history[1].file_size,
+        Some((10.34 * 1024.0 * 1024.0) as u64),
+        "falls back to the streamed total"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
 }

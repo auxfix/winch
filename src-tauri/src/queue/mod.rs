@@ -471,6 +471,12 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// The size of a finished file; `None` when it cannot be stat'ed (the
+/// caller then keeps the streamed total).
+fn file_size_on_disk(path: Option<&str>) -> Option<u64> {
+    std::fs::metadata(path?).ok().map(|m| m.len())
+}
+
 /// Build the history entry for a finished job (H-1/H-2 + PR 4/5 fields +
 /// the batch id).
 fn history_entry_for(
@@ -485,6 +491,7 @@ fn history_entry_for(
     let container = file_path
         .as_deref()
         .and_then(|p| p.rsplit_once('.').map(|(_, ext)| ext.to_ascii_lowercase()));
+    let file_size = file_size_on_disk(file_path.as_deref()).or(job.bytes_total);
     let mut entry = HistoryEntry {
         url: job.url.clone(),
         title: job.title.clone().unwrap_or_else(|| {
@@ -520,7 +527,10 @@ fn history_entry_for(
                 .unwrap_or_else(|| "best".to_string()),
         ),
         container,
-        file_size: job.bytes_total,
+        // H-2: the size of the FILE, not of the stream yt-dlp pulled — a
+        // converting preset's source is far larger than its result (found
+        // live: a 10 MB mp3 was recorded as 400 MB)
+        file_size,
         status: Some(if ok { "completed" } else { "failed" }.to_string()),
         started_at_ms: Some(job.created_at_ms as i64),
         finished_at_ms: Some(now_ms() as i64),
