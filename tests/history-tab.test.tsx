@@ -332,7 +332,8 @@ describe("Missing-file check (H-6)", () => {
     render(<HistoryTab />);
     await screen.findByText("A day in the mountains");
     const row = screen.getByText("A day in the mountains").closest("li") as HTMLElement;
-    expect(within(row).getByTestId("file-missing")).toBeInTheDocument();
+    // the mark comes from the file check, which answers after the rows render
+    expect(await within(row).findByTestId("file-missing")).toBeInTheDocument();
     expect(within(row).queryByTestId("row-open")).not.toBeInTheDocument();
     expect(within(row).getByTestId("row-redownload")).toBeInTheDocument();
     expect(row.className).toContain("is-missing");
