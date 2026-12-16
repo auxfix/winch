@@ -2023,4 +2023,10 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   `.github/release-notes/v0.1.1.md` (front matter + `<!-- pipelines -->`).
 - Tests: vitest 154 → **157**, cargo 270 → **275**, clippy clean, build
   clean, `check-brand.sh` OK.
+- Live run of the built Linux AppImage (2026-12-16): verified cookie-free
+  argv, 720p video + audio output, thumbnails in preview/queue/history,
+  newest-on-top queue order, responsive 1200×820 layout and centred theme
+  icons (#43/#45/#46/#49/#50/#52); also caught that the default window size
+  was still 800×600 — fixed to 960×700 in the follow-up commit. See
+  `docs/verification.md` §1b.
 - Record: `docs/context/21_p1_fixes_v0.1.1.context.md`.

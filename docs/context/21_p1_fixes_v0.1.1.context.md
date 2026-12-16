@@ -249,9 +249,25 @@ PLAN.md's Decision log ("2026-12-16 — cookie-free default").
   - `cd src-tauri && cargo test` — **275 passed**
   - `cargo clippy --all-targets` — clean
   - `bash scripts/check-brand.sh` — OK (needs `git add` first)
-- CI run / PR evidence: filled in after the branch is pushed — see PR #53
-  and the Release rehearsal job on the PR head; tag `v0.1.1` is pushed only
-  on a green merged `main` commit.
+- **Live run (2026-12-16, Linux AppImage of `11d5de2` on Xvfb `:98`, fresh
+  isolated profile, no proxy):**
+  - Engine argv on the first download had **no cookie flags** (#52) and the
+    capped selector `bv*[height<=720]+ba/b[height<=720]/bv*[height<=720]+ba/b`
+    (#43).
+  - Rutube preview card, queue row and History row all showed thumbnails
+    (#46).
+  - Video · Universal MP4 at 720p produced a 335 MB file; `ffprobe`: h264
+    1280×720 video + aac audio (#43 verified on a real download).
+  - A second link added while the first downloaded appeared on top (#45).
+  - Window resized to 1200×820: shell centred to 1180 px, preview card and
+    format controls side by side (#49); theme toggle icons centred in both
+    themes (#50).
+  - **Found by the live run:** the window still opened at 800×600 — the
+    intended `tauri.conf.json` 960×700 edit had not landed in commit
+    `11d5de2`. Fixed in the follow-up commit (`960×700`).
+  - Row-by-row record: `docs/verification.md` §1b.
+- CI run / PR evidence: PR #53; Release rehearsal runs on the branch head;
+  tag `v0.1.1` is pushed only on a green merged `main` commit.
 
 ## How to work with it
 
@@ -277,8 +293,11 @@ PLAN.md's Decision log ("2026-12-16 — cookie-free default").
 - **#46 interpretation**: queue rows now show thumbnails and the preview
   thumbnail has a regression test; whether the owner's "preview images"
   meant something else is for him to confirm on the new build.
-- **Live Xvfb run before the tag**: not repeated in this iteration for the
-  Linux AppImage (the last live run was 2026-12-12 on v0.1.0); the release
-  checklist still recommends driving the built app before tagging.
+- **Live run before the tag** was done on Linux (see Evidence); the
+  Windows-only fixes remain unexercised on a real Windows desktop, and the
+  new default window size (960×700) could not be observed in that run
+  because the live build predated the config fix — it is a static config
+  value compiled into the next CI build (`tauri info`/the bundle smoke checks
+  load the same config).
 - The ten issues stay open until the release is verified and the owner
   confirms; closing them is part of the release hand-off.
