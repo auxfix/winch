@@ -14,10 +14,10 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.1.1** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal), on branch `fix/p1-batch` (iteration 21). Latest published release: **v0.1.0** |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main` merge: PR #41 (`286e403`); tag **`v0.1.0`** sits on `c6e4b82`. The P1 batch (issues #43–#52, context 21) sits on `fix/p1-batch`, branched from `docs/merge-rule` (`0f8d8d6`, which carries PR #42's docs commit) |
+| Version | **0.1.1** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.1** (2026-12-16) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `76d78f9` (PR #54 screenshot docs) on top of `dbb4a20` (PR #53 P1 batch, tag **`v0.1.1`**). Iteration 23 release docs sit on `docs/v0.1.1-release` |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
-| Release | **v0.1.0** published and verified 2026-12-12 (tag run 48995772451; assets downloaded and checksum-verified, manifest schema 1, landing picked it up). **v0.1.1** is prepared on `fix/p1-batch`: version bumped, `.github/release-notes/v0.1.1.md` written; tag only after the owner merges the PR and `main` is green |
+| Release | **v0.1.1** published 2026-12-16T15:12:26Z (tag run [49821140623](https://github.com/auxfix/winch/actions/runs/49821140623); assets downloaded and 4/4 `sha256sum -c SHA256SUMS` OK, `latest.json` schema 1 byte-identical on release + `releases` branch, landing rebuilt with `latest v0.1.1`, live EN/RU pages and screenshots verified). **v0.1.0** published 2026-12-12 and marked superseded on its notes; context [23](docs/context/23_v0.1.1_release.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
 | Tests | cargo **275/275**, vitest **157/157**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
@@ -366,6 +366,11 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 - THIRD-PARTY-LICENSES.md — attribution, GPL source offer, crate-tree summary
 - Tauri v2 docs — especially "Calling Rust from the Frontend" (sync commands
   run on the main thread; `#[tauri::command(async)]` for anything blocking)
+- GitHub project board — https://github.com/users/auxfix/projects/3/ (the
+  owner's tracking board; `gh project` needs the `read:project` scope which
+  the current gh token lacks — see quirk 22)
+- Landing site — https://auxfix.github.io/winch-site/ (repo
+  `auxfix/winch-site`, pages built from the `releases` branch `latest.json`)
 
 ---
 
@@ -489,6 +494,16 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
     Windows, `resolve_folder` prefers an explicit `save_path` first. The
     Windows branch is `#[cfg(windows)]` and is only compiled by the Windows
     CI job — not by local Linux `cargo test`.
+21. **`actions/deploy-pages@v4` on `winch-site` fails transiently** with
+    "Fetching artifact metadata failed… Found 0 artifact(s)" / "No artifacts
+    named 'github-pages' were found for this workflow run" even when the
+    build and `upload-pages-artifact` steps succeeded (seen twice on
+    2026-12-16: runs 49827755120 and 49829935619). The build is fine — rerun
+    the run (`gh run rerun <id> --repo auxfix/winch-site`); it succeeds.
+22. **The gh token has no `read:project` scope** (scopes: repo, workflow,
+    read:org, gist). `gh project list --owner auxfix` fails with "missing
+    required scopes [read:project]"; adding issues to project board #3 needs
+    the GitHub UI or an owner-run `gh auth refresh -s read:project`.
 
 ---
 
@@ -519,6 +534,12 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 ---
 
 ## 13. Backlog / next steps (suggested order)
+
+**Open tracking issues (created 2026-12-16, not yet on project board #3 —
+see quirk 22):** [#55](https://github.com/auxfix/winch/issues/55) stability
+test coverage across Rust, TypeScript/UI and integration;
+[#56](https://github.com/auxfix/winch/issues/56) context & AGENTS docs
+freshness audit and gate.
 
 **Before anything is tagged:** a green **Release rehearsal** on that exact commit. It has run on every branch push since the v0.1.0 CI-hygiene PR — it downloads the real artifacts and runs `ci-release.sh` with `RELEASE_DRY_RUN=1`.
 
@@ -2043,3 +2064,22 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
 - App PR #54 (`docs/ui-screenshots-v0.1.1`), site PR #8
   (`docs/ui-screenshots-v0.1.1`).
 - Record: `docs/context/22_ui_screenshots_v0.1.1.context.md`.
+
+### The v0.1.1 release: tag, publish, verification, handoff (iteration 23, 2026-12-16)
+
+- Tag `v0.1.1` pushed on `dbb4a20`; tag run
+  [49821140623](https://github.com/auxfix/winch/actions/runs/49821140623)
+  succeeded after re-running a runner-starved macOS bundle job; **Release**
+  published [Winch v0.1.1](https://github.com/auxfix/winch/releases/tag/v0.1.1)
+  at 2026-12-16T15:12:26Z.
+- C-12: all four installers downloaded and `sha256sum -c SHA256SUMS` 4/4 OK;
+  `latest.json` schema 1, latest v0.1.1, byte-identical on the release and
+  the `releases` branch. C-13: v0.1.0 notes got a superseded line. C-14:
+  site Deploy run 49829935619 loaded `latest v0.1.1` (after a transient
+  `deploy-pages` rerun); live EN/RU pages show the v0.1.1 installers and the
+  live screenshots match the new local files byte-for-byte.
+- PR #54 merged as `76d78f9`; issues #43–#52 closed; PR #42 closed and its
+  stale branch deleted (content landed via #53).
+- Issues #55 and #56 opened for the owner's two follow-up tasks; adding them
+  to project board #3 was blocked by the missing `read:project` scope.
+- Record: `docs/context/23_v0.1.1_release.context.md`.

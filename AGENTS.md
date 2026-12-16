@@ -464,4 +464,14 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   history/queue UI where WebView2 is a target (issue #47): use a button with
   `aria-expanded` and conditional content (see `HistoryRow`'s
   `technical-details` toggle).
+- **`actions/deploy-pages@v4` on `winch-site` fails transiently** with
+  `Found 0 artifact(s)` / `No artifacts named "github-pages" were found for
+  this workflow run` even though the build and upload steps succeeded (seen
+  twice on 2026-12-16, runs 49827755120 and 49829935619). The build is fine:
+  re-run the run with `gh run rerun <id> --repo auxfix/winch-site`; it
+  succeeds. Don't change the workflow for it.
+- **The `gh` token has no `read:project` scope.** `gh project ...` fails
+  with "missing required scopes [read:project]"; adding an issue to the
+  owner's project board (#3) needs the GitHub UI or an interactive
+  `gh auth refresh -s read:project`. Record it, don't try to work around it.
 
