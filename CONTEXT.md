@@ -2030,3 +2030,16 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   was still 800×600 — fixed to 960×700 in the follow-up commit. See
   `docs/verification.md` §1b.
 - Record: `docs/context/21_p1_fixes_v0.1.1.context.md`.
+
+### New-UI screenshots for the README and landing (iteration 22, 2026-12-16)
+
+- Request (after PR #53 was merged): "when done pls update screnshots on
+  landing, read.me with new UI".
+- Captured the v0.1.1 AppImage at 1600×1200 (Xvfb, isolated real profile
+  with the downloaded 720p Rutube video and a 64 s trailer), dark and light
+  themes. README screenshots live in `.github/release-notes/v0.1.1/` and
+  README links point there; the site's 12 webp files (dark/light ×
+  download/history/settings × 1600/800) were regenerated.
+- App PR #54 (`docs/ui-screenshots-v0.1.1`), site PR #8
+  (`docs/ui-screenshots-v0.1.1`).
+- Record: `docs/context/22_ui_screenshots_v0.1.1.context.md`.

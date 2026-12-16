@@ -19,7 +19,7 @@ press the big orange button, done. ✨
 
 | Download | History | Settings |
 | :---: | :---: | :---: |
-| ![The Download tab](.github/release-notes/v0.1.0/download.png) | ![The History tab](.github/release-notes/v0.1.0/history.png) | ![The Settings tab](.github/release-notes/v0.1.0/settings.png) |
+| ![The Download tab](.github/release-notes/v0.1.1/download.png) | ![The History tab](.github/release-notes/v0.1.1/history.png) | ![The Settings tab](.github/release-notes/v0.1.1/settings.png) |
 
 **[Download the latest release](https://github.com/auxfix/winch/releases/latest)**
 · [Project site](https://auxfix.github.io/winch-site/) · [Report a bug](https://github.com/auxfix/winch/issues)
