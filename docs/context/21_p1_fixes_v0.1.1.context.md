@@ -240,6 +240,16 @@ PLAN.md's Decision log ("2026-12-16 — cookie-free default").
    new preview test; exported `clearPreviewThumbCache()` (and
    `clearJobThumbCache()` for `JobThumb`) and call them in the test
    `beforeEach`.
+5. **The Windows CI job failed on `folders_resolve_explicit_then_system_default_then_fallback`**
+   (run 49808494707): the test used `/home/me/Videos` as a stand-in absolute
+   default folder, but on Windows `Path::is_absolute` is false for a
+   Unix-style rooted path (no drive prefix), so `resolve_folder` correctly
+   ignored it and fell through to `C:\Users\runneradmin\Downloads`. The
+   fixture now uses `std::env::temp_dir().join("winch-videos-default")`,
+   which is absolute on every platform. Fixed in `ea22afc`; behavior
+   unchanged. Lesson for rule 12: test fixtures that need an absolute path
+   must use `std::env::temp_dir()` (or a `cfg`-specific root), never a
+   Unix-style literal.
 
 ## Evidence
 

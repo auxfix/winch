@@ -451,6 +451,11 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   `settings::migrate` moves untouched v2 defaults to cookie-free and keeps
   configured rows; `build_args`/`metadata_args` add `--cookies-from-browser`
   only for an explicit `browser`/`chrome` mode.
+- **Unix-style absolute paths are not absolute on Windows** — a Rust test
+  fixture like `/home/me/Videos` fails `Path::is_absolute` on Windows and
+  silently falls into the fallback branch (bit the #51 test on the Windows
+  CI job, run 49808494707). Use `std::env::temp_dir().join(...)` for a
+  cross-platform absolute fixture.
 - **Windows-only code paths are not compiled by the Linux local test run.**
   `system_default_folder`'s `video_dir()` branch and `CREATE_NO_WINDOW` are
   behind `#[cfg(windows)]`; only the Windows CI job compiles them. Say so
