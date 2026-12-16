@@ -150,8 +150,11 @@ fix.
   quit dialog (Q-10), the Ctrl/Cmd+1/2/3 tab shortcuts);
   `src/components/{DownloadTab,HistoryTab,SettingsTab}.tsx` — the three
   panels; `src/components/queue/` — the queue list: memoized `JobRow`
-  (one event snapshot re-renders one row, Q-13), `QueueList` (batch
-  headers, recovery/folder banners), `useQueue` (events + commands; Rule A:
+  (one event snapshot re-renders one row, Q-13), `JobThumb` (queue-row
+  thumbnails through `fetch_thumbnail`, session-cached; #46),
+  `QueueList` (batch headers, recovery/folder banners; renders
+  `group(jobs).reverse()` newest-first — display only, the scheduler stays
+  FIFO and a batch keeps its order, #45), `useQueue` (events + commands; Rule A:
   a command response replays the events logged while it was in flight, so a
   stale snapshot never hides an instant hold, failure, pause or removal;
   Rule B: the queue-wide folder hold can arrive by event, and only a
@@ -175,7 +178,9 @@ fix.
 - `src-tauri/src/lib.rs` — commands, `DownloadEvent` enum (job-keyed:
   `QueueJob`/`QueueRemoved`/`JobLog`/`QueueRecovered`/`QuitRequested`,
   plus `AppLog` for store diagnostics, over the `download-event`
-  channel), engine resolution (`resolved_engine`), kill-child-on-exit.
+  channel), engine resolution (`resolved_engine`), kill-child-on-exit,
+  `system_default_folder`/`resolve_folder` (explicit `save_path` wins; on
+  Windows the Videos known folder via `app.path().video_dir()`, #51).
 - `src-tauri/src/file_actions.rs` — open/reveal/copy-path for finished rows
   behind the `SystemBridge` trait (opener + clipboard plugins; a typed
   `NoHandler` outcome so the UI can offer Show in folder).
@@ -185,7 +190,11 @@ fix.
 - `src-tauri/src/engine.rs` — which yt-dlp runs (override > app-data > bundle >
   PATH) and where its sibling tools live (`sibling_dir`).
 - `src-tauri/src/downloader.rs` — argv builder, `--newline` parsers, subprocess
-  runner (`run_engine_tracked` streams stdout+stderr line-by-line).
+  runner (`run_engine_tracked` streams stdout+stderr line-by-line), and
+  `hide_console_window` (`CREATE_NO_WINDOW` on Windows; call it on every new
+  child-process spawn — #44). Cookie flags are explicit-only: `--cookies` for
+  a file, `--cookies-from-browser` only for an explicit `browser`/`chrome`
+  mode; absent/`none` means no cookie flags (#52).
 - `src-tauri/src/presets.rs` — the six output presets and the pure
   preset+options → yt-dlp argv function (resolution cap, re-encode rules,
   toggle capability, the F-9 phase classifier, F-3's MKV rescue helpers).
@@ -309,10 +318,14 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   (`gh pr create --title "<commit subject>" --body-file <commit message>`):
   the description is the branch's commit message(s) plus the CI evidence.
   The Actions token is not allowed to open PRs, so this needs the `gh`
-  login; without one, say so instead of calling the branch a PR. Merge by
-  fast-forwarding `main` over SSH once every pipeline is green on the
-  branch's own head (`git push origin <branch>:main`) — GitHub shows the PR
-  as merged, and history stays linear.
+  login; without one, say so instead of calling the branch a PR. **`main`
+  is protected: the owner's merge click is the only way anything lands**
+  (since 2026-12-12 — one approving review, linear history; see
+  `docs/context/20_branch_protection.context.md`). When every pipeline is
+  green on the branch's own head, put the run link into the PR and hand the
+  owner the PR link. Never merge or push to `main` yourself, and delete the
+  branch once it is merged. The fast-forward push
+  (`git push origin <branch>:main`) is retired — do not try it.
 - Releases are tag-driven (`v*`): the same pipelines build, then
   `scripts/ci-release.sh` verifies every artifact, writes `SHA256SUMS`,
   assembles `.github/release-notes/vX.Y.Z.md` (+ pipeline links + commit log)
@@ -429,4 +442,26 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   app's `history.json`. Iteration 17 found five defects that neither suite
   could see (`docs/context/17_live_run_fixes.context.md`); the row-by-row
   record lives in `docs/verification.md`.
+- **Every child-process spawn calls `downloader::hide_console_window`** (#44)
+  — missing it flashes an empty console window on Windows. The three current
+  sites are `run_engine_tracked`, `health::probe_engine_version` and
+  `metadata::run`; a new site needs the call too.
+- **Cookies are opt-in (settings schema v3, #52).** Default auth is
+  cookie-free on every platform; never default a row to browser cookies.
+  `settings::migrate` moves untouched v2 defaults to cookie-free and keeps
+  configured rows; `build_args`/`metadata_args` add `--cookies-from-browser`
+  only for an explicit `browser`/`chrome` mode.
+- **Unix-style absolute paths are not absolute on Windows** — a Rust test
+  fixture like `/home/me/Videos` fails `Path::is_absolute` on Windows and
+  silently falls into the fallback branch (bit the #51 test on the Windows
+  CI job, run 49808494707). Use `std::env::temp_dir().join(...)` for a
+  cross-platform absolute fixture.
+- **Windows-only code paths are not compiled by the Linux local test run.**
+  `system_default_folder`'s `video_dir()` branch and `CREATE_NO_WINDOW` are
+  behind `#[cfg(windows)]`; only the Windows CI job compiles them. Say so
+  when claiming a Windows fix is verified.
+- **Avoid native `<details>`/`<summary>` for interactive expanders** in the
+  history/queue UI where WebView2 is a target (issue #47): use a button with
+  `aria-expanded` and conditional content (see `HistoryRow`'s
+  `technical-details` toggle).
 

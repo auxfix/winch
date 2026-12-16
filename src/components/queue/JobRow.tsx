@@ -2,6 +2,7 @@ import { memo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import Tooltip from "../Tooltip";
 import ConfirmDialog from "../ConfirmDialog";
+import JobThumb from "./JobThumb";
 import {
   COOKIE_BANNER,
   ERROR_ACTIONS,
@@ -161,7 +162,7 @@ function JobRowInner({
       onKeyDown={onSpace}
     >
       <div className="row-thumb" aria-hidden>
-        {renderThumbnail ? renderThumbnail(job) : null}
+        {renderThumbnail ? renderThumbnail(job) : <JobThumb url={job.thumbnailUrl} />}
       </div>
       <div className="row-main">
         <div className="row-line1">

@@ -208,7 +208,7 @@ export const AUTH_LABELS = {
   source: "Cookie source",
   cookiesFile: "Cookies file",
   sourceDefault: "Same as other sites",
-  sourceBrowser: "Chrome (recommended)",
+  sourceBrowser: "Chrome cookies",
   sourceFile: "cookies.txt file",
   sourceNone: "None — download without cookies",
   // A-9 chips, computed locally only
@@ -225,7 +225,7 @@ export const AUTH_LABELS = {
   // A-10
   howTo: "How do I get cookies.txt?",
   hint:
-    "Chrome cookies help with bot checks. If Chrome's cookie store is locked, downloads retry once without cookies.",
+    "No cookies are used by default. If a site asks you to sign in, choose Chrome cookies (close Chrome first) or a cookies.txt file; if a browser store is locked, downloads retry once without cookies.",
 } as const;
 
 // A-5 refusal reasons (backend returns the key, this maps it to prose).

@@ -34,6 +34,7 @@ export interface Job {
   mode: string;
   platform: string;
   title: string;
+  thumbnailUrl?: string | null;
   batch?: JobBatch | null;
   state: JobState;
   held: boolean;

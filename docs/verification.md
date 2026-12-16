@@ -42,6 +42,29 @@ the earlier build and are the origin of PR #37.
 | A YouTube row in History had no thumbnail | the thumbnail fetch ignored the proxy setting | thumbnails go through the same proxy resolution as the platform's downloads |
 | Rutube previews had no thumbnail | the CDN host was not allowlisted | `pic.rtbcdn.ru` is allowlisted |
 
+## 1b. v0.1.1 live run (2026-12-16, commit `11d5de2`)
+
+Build: the Linux AppImage of `11d5de2` on Xvfb `:98` with an isolated
+profile (`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `HOME` under `/tmp`), fresh
+default settings, no proxy, XTEST input. The window was resized from 800×600
+to 1200×820 with `XResizeWindow` to exercise the responsive layout.
+
+| Check | Result | Date |
+| --- | --- | --- |
+| Fresh default settings, first download: engine argv | `--impersonate chrome … -f bv*[height<=720]+ba/b[height<=720]/bv*[height<=720]+ba/b …`, **no `--cookies` / `--cookies-from-browser`** (#52) | 2026-12-16 |
+| Link preview + queue row thumbnails (#46) | Rutube preview card shows the remote thumbnail; the downloading queue row shows its thumbnail; History row shows the cached thumbnail | 2026-12-16 |
+| Video · Universal MP4 at 720p (#43) | downloaded 335,260,223 B; `ffprobe`: h264 1280×720 video + aac audio — not a low-res progressive fallback | 2026-12-16 |
+| Queue order (#45) | a second link added while the first downloaded appeared at the top (display order; the first kept downloading, the second showed "waiting for another Rutube download") | 2026-12-16 |
+| Layout at 1200×820 (#49) | shell centred with margins up to 1180 px; preview card and format controls side by side; settings form spans the wider shell | 2026-12-16 |
+| Theme toggle (#50) | icon centred in its button in both themes (system → light crescent → dark sun) | 2026-12-16 |
+| History row | title, channel, `Video · Universal MP4 · 720p · mp4`, 41:01, 320 MB, thumbnail; `history.json` written with the 720p selector | 2026-12-16 |
+
+The live run caught one thing the unit tests could not: the default window
+size was still 800×600 in `tauri.conf.json` (the intended 960×700 edit had
+not landed in the commit). Fixed in the follow-up commit on the same branch.
+Not exercised live: Windows-only #44/#47/#51 (compiled and tested only by
+the Windows CI job) and the failed-row details button (#47, unit-tested).
+
 ## 2. Read-only probes with the bundled engine
 
 Recorded verbatim (engine output, exit codes) in [`platforms.md`](platforms.md).

@@ -88,7 +88,7 @@ interface ProxyTestResult {
 
 // Render-time fallback (dev/no-backend); real defaults live in the backend.
 const FALLBACK: Settings = {
-  schema_version: 2,
+  schema_version: 3,
   save_path: null,
   filename_template: "{title}",
   subfolders: true,
@@ -116,10 +116,10 @@ const FALLBACK: Settings = {
     instagram: { mode: "default", path: null },
     vk: { mode: "default", path: null },
     rutube: { mode: "default", path: null },
-    other: { mode: "browser", path: null },
+    other: { mode: "none", path: null },
   },
   cookie_file: null,
-  cookie_mode: "browser",
+  cookie_mode: "none",
   engine_path: null,
 };
 
@@ -187,14 +187,14 @@ function normalize(s: Partial<Settings>): Settings {
       rutube: s.auth?.rutube ?? FALLBACK.auth.rutube,
       other: s.auth?.other ?? FALLBACK.auth.other,
     },
-    // legacy cookie_mode: "chrome"/absent behaves as browser; a stored
-    // cookie file means file mode
+    // legacy cookie_mode: absent means no cookies (#52); a stored cookie
+    // file means file mode
     cookie_mode:
       s.cookie_mode === "file" || s.cookie_mode === "none"
         ? s.cookie_mode
         : s.cookie_file
           ? "file"
-          : "browser",
+          : "none",
   };
 }
 

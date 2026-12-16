@@ -35,6 +35,9 @@ interface Props {
 // gets Re-download; its removal is the offered way out (H-8).
 function HistoryRowInner({ entry, index, checked, missing, actions, flag }: Props) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // #47: controlled toggle instead of a native <details> — reliable on
+  // WebView2/Windows as well as WebKitGTK and WKWebView.
+  const [logOpen, setLogOpen] = useState(false);
   const failed = statusOf(entry) === "failed";
   const mode = entry.mode === "audio" ? "audio" : "video";
   const hasFile = !!entry.filePath;
@@ -112,10 +115,18 @@ function HistoryRowInner({ entry, index, checked, missing, actions, flag }: Prop
               {HISTORY.redownload}
             </button>
             {entry.engineOutput && (
-              <details className="row-log">
-                <summary>{TECHNICAL_DETAILS}</summary>
-                <pre>{entry.engineOutput}</pre>
-              </details>
+              <div className="row-log">
+                <button
+                  type="button"
+                  className="row-log-toggle"
+                  data-testid="technical-details"
+                  aria-expanded={logOpen}
+                  onClick={() => setLogOpen((o) => !o)}
+                >
+                  {TECHNICAL_DETAILS}
+                </button>
+                {logOpen && <pre data-testid="technical-details-output">{entry.engineOutput}</pre>}
+              </div>
             )}
           </div>
         )}

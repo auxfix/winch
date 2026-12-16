@@ -22,6 +22,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 import DownloadTab from "../src/components/DownloadTab";
+import { clearJobThumbCache } from "../src/components/queue/JobThumb";
 import type { Job } from "../src/components/queue/types";
 
 function emit(payload: unknown) {
@@ -53,12 +54,13 @@ describe("Queue UI", () => {
   beforeEach(() => {
     invokeMock.mockReset();
     invokeMock.mockImplementation((cmd: string) =>
-      cmd === "get_queue"
-        ? Promise.resolve({ jobs: [], recoveredPaused: 0, hold: null })
+      cmd === "fetch_thumbnail"
+        ? Promise.resolve("data:image/png;base64,AA")
         : Promise.resolve({ jobs: [], recoveredPaused: 0, hold: null })
     );
     openMock.mockReset();
     handlers.length = 0;
+    clearJobThumbCache();
   });
 
   const renderTab = () => render(<DownloadTab />);
@@ -69,6 +71,33 @@ describe("Queue UI", () => {
     expect(screen.getByTestId("queue-row")).toHaveTextContent("A clip");
     expect(screen.getByText("YouTube")).toBeInTheDocument();
     expect(screen.getByTestId("row-phase")).toHaveTextContent("Queued");
+  });
+
+  it("#45: newly added items appear at the top — newest first", () => {
+    renderTab();
+    emit({ type: "queueJob", job: job({ id: "old", title: "Older", createdAtMs: 1 }) });
+    emit({ type: "queueJob", job: job({ id: "new", title: "Newer", createdAtMs: 2 }) });
+    const titles = screen
+      .getAllByTestId("queue-row")
+      .map((row) => row.querySelector(".row-title")?.textContent);
+    expect(titles).toEqual(["Newer", "Older"]);
+  });
+
+  it("#46: a queue row loads its thumbnail only through fetch_thumbnail", async () => {
+    renderTab();
+    emit({
+      type: "queueJob",
+      job: job({
+        id: "thumb-1",
+        thumbnailUrl: "https://i.ytimg.com/vi/thumb-1/hq.jpg",
+      }),
+    });
+    await waitFor(() =>
+      expect(screen.getByAltText("Thumbnail")).toHaveAttribute("src", "data:image/png;base64,AA")
+    );
+    expect(invokeMock).toHaveBeenCalledWith("fetch_thumbnail", {
+      url: "https://i.ytimg.com/vi/thumb-1/hq.jpg",
+    });
   });
 
   it("Q-14: a downloading row shows percent, bytes, speed and ETA", () => {

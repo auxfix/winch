@@ -173,6 +173,18 @@ describe("History rows (H-4, H-10)", () => {
       "Sign in to confirm",
     );
     expect(screen.getByText("Technical details")).toBeInTheDocument();
+    // #47: the details toggle is a real button that reveals the raw engine
+    // output (controlled state — works on Windows/WebView2 too)
+    expect(screen.queryByTestId("technical-details-output")).not.toBeInTheDocument();
+    const toggle = screen.getByTestId("technical-details");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("technical-details-output")).toHaveTextContent(
+      "ERROR: Sign in to confirm your age",
+    );
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId("technical-details-output")).not.toBeInTheDocument();
   });
 
   it("renders 0.0.x-shaped entries with sensible defaults instead of crashing", async () => {

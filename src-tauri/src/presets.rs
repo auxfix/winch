@@ -164,17 +164,23 @@ fn codec_filter(kind: &str, codec: &str) -> String {
 /// uncapped fallback (F-1 with F-4's pre-muxed branches; F-2 lives in
 /// which branch sorts first, not in re-encoding — there is no
 /// re-encoding flag on video presets).
+///
+/// The height cap filters the VIDEO branch only: yt-dlp format filters
+/// reject formats that lack the field, and audio-only formats have no
+/// `height` — a `ba[height<=N]` branch matches nothing on YouTube and the
+/// selector fell through to the progressive `b[height<=N]` (360p) on every
+/// download. Keep `ba` unfiltered (an audio stream has no resolution cap).
 pub fn format_selector(preset: Preset, opts: &FormatOptions) -> Option<String> {
     let cap = height_filter(opts.resolution);
     match preset {
         Preset::AudioMp3 | Preset::AudioM4a | Preset::AudioOriginal => None,
         Preset::VideoMp4 => Some(if opts.resolution.is_some() {
-            format!("bv*{cap}+ba{cap}/b{cap}/bv*{cap}+ba/b")
+            format!("bv*{cap}+ba/b{cap}/bv*{cap}+ba/b")
         } else {
             "bv*+ba/b".to_string()
         }),
         Preset::VideoBest => Some(if opts.resolution.is_some() {
-            format!("bv*{cap}+ba{cap}/b{cap}/bv*+ba/b")
+            format!("bv*{cap}+ba/b{cap}/bv*+ba/b")
         } else {
             "bv*+ba/b".to_string()
         }),
@@ -559,7 +565,7 @@ mod tests {
             args,
             [
                 "-f",
-                "bv*[height<=1080]+ba[height<=1080]/b[height<=1080]/bv*[height<=1080]+ba/b",
+                "bv*[height<=1080]+ba/b[height<=1080]/bv*[height<=1080]+ba/b",
                 "-S",
                 "res:1080,vcodec:h264,acodec:aac",
                 "--merge-output-format",
@@ -568,11 +574,26 @@ mod tests {
                 "--embed-chapters",
             ]
         );
-        assert_eq!(selector_string(Preset::VideoMp4, &mp4_1080()), "-f bv*[height<=1080]+ba[height<=1080]/b[height<=1080]/bv*[height<=1080]+ba/b");
+        assert_eq!(selector_string(Preset::VideoMp4, &mp4_1080()), "-f bv*[height<=1080]+ba/b[height<=1080]/bv*[height<=1080]+ba/b");
         // F-1: the cap prefers lower, never an upscale — the selector
         // carries explicit height filters and the sort carries the cap
         assert!(args[1].contains("height<=1080"));
         assert!(args[3].starts_with("res:1080"));
+    }
+
+    #[test]
+    fn capped_selectors_never_height_filter_the_audio_branch() {
+        // audio-only formats have no `height`; a filter on `ba` excludes
+        // every one of them and drops YouTube downloads to 360p
+        for preset in [Preset::VideoMp4, Preset::VideoBest, Preset::Custom] {
+            for res in [Some(360), Some(720), Some(1080)] {
+                let sel = format_selector(preset, &opts(res)).unwrap();
+                assert!(
+                    !sel.contains("ba[height"),
+                    "{preset:?} {res:?}: {sel}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -582,7 +603,7 @@ mod tests {
             args,
             [
                 "-f",
-                "bv*[height<=2160]+ba[height<=2160]/b[height<=2160]/bv*+ba/b",
+                "bv*[height<=2160]+ba/b[height<=2160]/bv*+ba/b",
                 "-S",
                 "res:2160",
                 // F-3: the video presets' default merge target is MP4;

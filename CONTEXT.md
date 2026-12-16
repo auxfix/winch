@@ -14,12 +14,12 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.0.2** in the manifests (`package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, lockfiles — keep all equal). 0.0.2 is **tagged but not released**; the next release is **v0.1.0** under the new name — [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) is the brief |
-| Git HEAD | `main` = the v0.0.2 release commit `b8aa5f8` plus docs-only commits (#8 `ASSIGNMENT-v0.1.0.md`, then the `docs/context/` folder). Tag **`v0.0.2`** (annotated) sits on `b8aa5f8`, green on all five jobs ([run 48846587387](https://github.com/auxfix/yt-dlp-ui/actions/runs/48846587387), two macOS capacity retries). The PRs of this cycle (#4 Windows, #3 macOS, #7 licensing/docs/release) were fast-forward merged |
-| Remote | `git@github.com:auxfix/yt-dlp-ui.git` (**SSH**, switched from HTTPS so pushes are non-interactive). **Rename pending:** the repo becomes `auxfix/winch` (B-15) once the brand PR is green — the coordinator runs `gh repo rename`, then `git remote set-url origin git@github.com:auxfix/winch.git` |
-| Release | **v0.0.2 was never published.** Its tag run [48856471538](https://github.com/auxfix/yt-dlp-ui/actions/runs/48856471538) built and smoke-checked all four artifacts, then the `Release` job failed on a real bug (the Linux artifact is nested — §12, work log below). The owner's [`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) makes **v0.1.0** the next release ("replaces the prepared but never released 0.0.2"); the tag stays because that assignment forbids deleting tags. Latest published release: [v0.0.1](https://github.com/auxfix/yt-dlp-ui/releases/tag/v0.0.1) |
-| CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch |
-| Tests | cargo **208/208**, vitest **70/70**, `cargo clippy --all-targets` clean, `tsc` clean, `bash scripts/check-brand.sh` OK |
+| Version | **0.1.1** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal), on branch `fix/p1-batch` (iteration 21). Latest published release: **v0.1.0** |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main` merge: PR #41 (`286e403`); tag **`v0.1.0`** sits on `c6e4b82`. The P1 batch (issues #43–#52, context 21) sits on `fix/p1-batch`, branched from `docs/merge-rule` (`0f8d8d6`, which carries PR #42's docs commit) |
+| Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
+| Release | **v0.1.0** published and verified 2026-12-12 (tag run 48995772451; assets downloaded and checksum-verified, manifest schema 1, landing picked it up). **v0.1.1** is prepared on `fix/p1-batch`: version bumped, `.github/release-notes/v0.1.1.md` written; tag only after the owner merges the PR and `main` is green |
+| CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
+| Tests | cargo **275/275**, vitest **157/157**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
 | Iteration context | [`docs/context/`](docs/context/README.md) — one long-form file per work iteration (`NN_name_of_feature.context.md`), written when the task is done (AGENTS.md rule 14) |
@@ -469,6 +469,26 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
     macOS run failed with "yt-ui needs macOS 1267.0". The awk in
     `ci-smoke.sh` is tested against real Mach-O load commands (see the
     scratch harness described in the PR 3 work-log entry).
+17. **Every child spawn on Windows hides the console** (#44, iteration 21):
+    call `downloader::hide_console_window(&mut cmd)` (`CREATE_NO_WINDOW` on
+    Windows, no-op elsewhere) before `spawn()` in any new code that starts a
+    process — the download runner, the preflight version probe and the
+    metadata probe all do.
+18. **Cookies are opt-in since schema v3** (#52, iteration 21): default
+    `auth` is cookie-free on all platforms; `build_args` / `metadata_args`
+    add `--cookies-from-browser` only for an explicit `"browser"`/`"chrome"`
+    mode and `--cookies` only for an explicit file. Untouched v2 defaults
+    migrate to none; `settings::migrate` detects the default table.
+19. **The queue is rendered newest-first but scheduled FIFO** (#45,
+    iteration 21): `QueueList` renders `group(jobs).reverse()`; `group`
+    only merges consecutive jobs of the same non-null batch id. The Rust
+    scheduler order is untouched; playlist batches keep their internal
+    order.
+20. **Windows' default folder is the Videos known folder** (#51, iteration
+    21): `lib.rs::system_default_folder` uses `app.path().video_dir()` on
+    Windows, `resolve_folder` prefers an explicit `save_path` first. The
+    Windows branch is `#[cfg(windows)]` and is only compiled by the Windows
+    CI job — not by local Linux `cargo test`.
 
 ---
 
@@ -482,7 +502,7 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 | Intel Mac ffmpeg stops getting releases | ffmpeg.martin-riedl.de ends Intel **release** builds in January 2027 (snapshot builds continue) | find a new Intel source, or build ffmpeg in CI, before then (§13.4) |
 | `update_engine` has no timeout and no checksum | the updater downloads the nightly from a moving `latest` URL and only verifies that the file runs as yt-dlp | verify against the nightly `SHA2-256SUMS` (the fetch script already does) and add a timeout |
 | `update_engine` concurrency | frontend disables the button, but no backend guard against two concurrent invokes | low risk; could add an `AtomicBool` like `running` |
-| Cookie mode `file` with no file picked | `cookie_file` is empty, so the download silently falls back to Chrome cookies as if the mode were `chrome` | validate in Settings, or treat as `none` |
+| Cookie mode `file` with no file picked | in schema v3 an unset/blank `cookie_file` with mode `file` adds no cookie flags (treated like none on the Rust side); the Settings UI maps a leftover legacy `cookie_file` to `file` | no default browser fallback exists any more (#52, iteration 21); a UI validation hint is optional |
 | ~~`Release` failed on every tag~~ | `dist-linux` was nested (`appimage/`, `deb/`), so `ci-release.sh` found 0 AppImages (run 48856471538) | fixed in the v0.1.0 CI-hygiene PR: flat staging upload, nest-tolerant script, and a **Release rehearsal** job on every branch push |
 | Probe tests under load | `real_ytdlp_override_passes_verification` flakes ~2-3/10 on the dev machine **even unsaturated** (seen again 2026-12-11 during the brand PR: "engine did not answer --version" from a `#!/bin/sh; echo` stub despite the 8 s probe timeout; also fails on a bare `cargo test health::` loop); never in CI so far | diagnose the probe spawn/timeout path as its own RED→GREEN pass; re-run the gate when it hits |
 | Node 20 actions | `checkout@v4`, `setup-node@v4`, `upload-artifact@v4`, `download-artifact@v4` warn "Node.js 20 is deprecated … forced to run on Node.js 24" | move to the Node 24 majors before the forced mode ends (§13.5) |
@@ -1966,3 +1986,47 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   release, and the wrong "no playlists in v1" claim in Contributing.
 - Record: `docs/context/19_readable_readme.context.md`.
 
+### `main` is protected — the owner merges (iteration 20, post-release)
+
+- Request: "protect master branch", then "tanel must say his final word —
+  both for site and app". The default branch is `main` in both repos (there
+  is no `master`).
+- Final state, the same in `auxfix/winch` and `auxfix/winch-site` apart from
+  the check list (this repo: the seven CI jobs; the site: `gates`): checks
+  required, linear history required, no force pushes or deletions, one
+  approving review — and `enforce_admins` off, so the owner's admin click is
+  the bypass GitHub will not let him replace with a self-approval.
+- Consequence: the fast-forward merge (`git push origin <branch>:main`) is
+  retired. The agent opens the PR, waits for green, hands over the link.
+- Exercised for real by the landing site's PR #5 (owner's squash-merge,
+  2026-12-12 18:50 UTC); this file's own PR goes through the same path.
+- Record: `docs/context/20_branch_protection.context.md`.
+
+### The P1 batch (issues #43–#52) and v0.1.1 prep (iteration 21, 2026-12-16)
+
+- Request: "lets implement fix em and create 0.1.1 release" — the ten P1
+  manual-test issues #43–#52.
+- Fixes: #43 capped video selectors no longer height-filter the audio branch
+  (`presets.rs`); #44 `downloader::hide_console_window` on all three spawn
+  sites; #45 queue renders newest-first (`QueueList.group` merges only same
+  non-null batch ids, then reverse — scheduler stays FIFO); #46 queue rows
+  show thumbnails via `fetch_thumbnail` (`JobThumb.tsx`) + preview thumbnail
+  regression test; #47 failed-row technical details is a controlled button
+  instead of `<details>` (Windows/WebView2); #48 hover no longer
+  transforms/translates; #49 17 px base, responsive shell up to 1180 px,
+  preview/format controls wrap, default window 960×700; #50 `ThemeIcon` SVG
+  centred in `.theme-toggle`; #51 Windows default folder =
+  `app.path().video_dir()` known folder (explicit path wins); #52 schema v3,
+  cookie-free defaults, explicit-only cookie flags in download/metadata,
+  untouched v2 defaults migrate to none, Settings/strings updated.
+- Version bumped to `0.1.1` in all five manifests; notes in
+  `.github/release-notes/v0.1.1.md` (front matter + `<!-- pipelines -->`).
+- Tests: vitest 154 → **157**, cargo 270 → **275**, clippy clean, build
+  clean, `check-brand.sh` OK.
+- Live run of the built Linux AppImage (2026-12-16): verified cookie-free
+  argv, 720p video + audio output, thumbnails in preview/queue/history,
+  newest-on-top queue order, responsive 1200×820 layout and centred theme
+  icons (#43/#45/#46/#49/#50/#52); also caught that the default window size
+  was still 800×600 — fixed to 960×700 in the follow-up commit. See
+  `docs/verification.md` §1b.
+- Record: `docs/context/21_p1_fixes_v0.1.1.context.md`.

@@ -8,6 +8,11 @@ import type { PreviewError, PreviewInfo, PreviewState } from "./usePreview";
 // data: URL. They are cached per session alongside the preview itself.
 const thumbCache = new Map<string, string>();
 
+/** Test seam: the thumbnail cache is module state; clear it between tests. */
+export function clearPreviewThumbCache() {
+  thumbCache.clear();
+}
+
 function loadThumb(url: string): Promise<string> {
   const hit = thumbCache.get(url);
   if (hit) return Promise.resolve(hit);

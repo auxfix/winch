@@ -28,7 +28,7 @@ function group(jobs: Job[]): Block[] {
   for (const j of jobs) {
     const key = j.batch?.id ?? null;
     const last = blocks[blocks.length - 1];
-    if (last && (last.batch?.id ?? null) === key) {
+    if (last && key !== null && (last.batch?.id ?? null) === key) {
       last.jobs.push(j);
     } else {
       blocks.push({ batch: j.batch ?? null, jobs: [j] });
@@ -50,7 +50,10 @@ export default function QueueList({
   renderThumbnail,
 }: Props) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const blocks = group(jobs);
+  // #45: newest first visually — a freshly added block lands at the top.
+  // Display order only: the Rust scheduler keeps its FIFO order, and jobs
+  // inside one playlist batch keep their playlist order.
+  const blocks = group(jobs).reverse();
 
   return (
     <div className="queue-area">

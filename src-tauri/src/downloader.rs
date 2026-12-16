@@ -6,6 +6,23 @@ use std::io::{BufRead, BufReader};
 use std::path::PathBuf;
 use std::process::Command;
 
+/// Windows: start a child process without giving it a console window. A GUI
+/// app spawns yt-dlp (and its ffmpeg/ffprobe children) from a windowless
+/// process; without CREATE_NO_WINDOW every console child flashes an empty
+/// black window (issue #44). Applied to every process we spawn.
+pub(crate) fn hide_console_window(cmd: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = cmd;
+    }
+}
+
 pub static STDERR_TAIL_LIMIT: usize = 4000;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -50,6 +67,7 @@ where
     // (write-exclusion lingers a beat after fs::write returns); retry for a
     // bounded window rather than spinning forever if the file stays busy
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    hide_console_window(cmd);
     let mut child = loop {
         match cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn() {
             Ok(child) => break child,
@@ -127,7 +145,7 @@ pub struct EngineConfig {
     pub engine_dir: Option<String>,
     pub save_path: Option<String>,
     pub cookie_file: Option<String>,
-    /// "none" | "chrome" | "file"; None behaves as "chrome" for back-compat.
+    /// "none" | "browser" | "file"; None behaves as "none" (no cookie flags).
     /// Since PR 4 this carries the A-2-RESOLVED per-platform source.
     pub cookie_mode: Option<String>,
     /// X-1/X-3: the effective proxy address (platform override, else
@@ -264,10 +282,10 @@ pub fn build_args(config: &EngineConfig, url: &str, mode: DownloadMode) -> Vec<S
     }
     if let Some(file) = &config.cookie_file {
         args.extend(["--cookies".to_string(), file.clone()]);
-    } else if matches!(config.cookie_mode.as_deref(), Some("browser") | Some("chrome")) || config.cookie_mode.is_none() {
+    } else if matches!(config.cookie_mode.as_deref(), Some("browser") | Some("chrome")) {
         // "browser" is the resolved per-platform choice ("chrome" kept for
-        // hand-edited files); an unset mode keeps the historical chrome
-        // default; "none"/"file" add nothing here
+        // hand-edited files); unset/"none"/"file" add nothing here — a
+        // download never touches a browser cookie store unless configured
         args.extend(["--cookies-from-browser".to_string(), "chrome".to_string()]);
     }
     if let Some(addr) = &config.proxy {
@@ -760,9 +778,10 @@ mod args_tests {
     }
 
     #[test]
-    fn cookie_mode_unset_defaults_to_chrome() {
+    fn cookie_mode_unset_adds_no_cookie_flags() {
         let args = build_args(&config_with_mode(None, None), "u", DownloadMode::Audio);
-        assert!(args.contains(&"--cookies-from-browser".to_string()));
+        assert!(!args.contains(&"--cookies".to_string()));
+        assert!(!args.contains(&"--cookies-from-browser".to_string()));
     }
 
     #[test]
@@ -791,13 +810,12 @@ mod args_tests {
     }
 
     #[test]
-    fn cookies_default_to_chrome_browser_store() {
+    fn cookies_are_never_used_by_default() {
+        // #52: a first download must not touch Chrome's cookie database —
+        // no flag at all unless the resolved source explicitly says browser
         let args = build_args(&config(None, None), "u", DownloadMode::Video);
-        let i = args
-            .iter()
-            .position(|a| a == "--cookies-from-browser")
-            .unwrap();
-        assert_eq!(args[i + 1], "chrome");
+        assert!(!args.contains(&"--cookies".to_string()));
+        assert!(!args.contains(&"--cookies-from-browser".to_string()));
     }
 
     #[test]
