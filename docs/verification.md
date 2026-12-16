@@ -113,3 +113,29 @@ links above per preset, and compare the file on disk with the History row:
 the size shown there must be `stat` of the file, not what the engine
 streamed. For YouTube or Instagram from a network that blocks them, enter the
 proxy in Settings first — Winch never installs or changes one.
+
+## 5. v0.1.1 release and post-release checks (2026-12-16)
+
+- Tag `v0.1.1` on merged `main` `dbb4a20`; tag run
+  [49821140623](https://github.com/auxfix/winch/actions/runs/49821140623)
+  completed success after re-running the runner-cancelled macOS bundle job;
+  the **Release** job published
+  [Winch v0.1.1](https://github.com/auxfix/winch/releases/tag/v0.1.1) at
+  2026-12-16T15:12:26Z.
+- **C-12:** all four installers downloaded from the release and
+  `sha256sum -c SHA256SUMS` matched **4/4**; all download URLs answered 200;
+  release `latest.json` and `releases` branch `latest.json` are
+  byte-identical (SHA-256 `5ddb2ba6d41be2790ce3c8d5dff290364116b65d2f78708b636775cd79384ac4`),
+  schema 1, `latest: v0.1.1`, two releases listed. Per-file checksums are in
+  `docs/context/23_v0.1.1_release.context.md`.
+- **C-13:** the published v0.1.0 release notes carry a "Superseded by Winch
+  v0.1.1" line at the top.
+- **C-14:** winch-site Deploy run
+  [49829935619](https://github.com/auxfix/winch-site/actions/runs/49829935619)
+  logged `[releases] release manifest loaded (2 release(s)), latest v0.1.1`
+  and deployed after a rerun of the transient `deploy-pages` artifact error;
+  live `https://auxfix.github.io/winch-site/` and `/ru/` list
+  `Winch_0.1.1_*` installers, and live `screenshots/*.webp` match the local
+  files from iteration 22 byte-for-byte.
+- Not verified: the windowed app on real Windows/macOS desktops (same
+  limitation as §3); signing/notarization (no secrets).
