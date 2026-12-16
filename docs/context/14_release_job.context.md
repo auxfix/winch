@@ -114,7 +114,18 @@ configured auth header. Wired into the `frontend` job as
 `bash scripts/ci-step.sh test-mirror bash scripts/test-mirror.sh`. No cloud
 resources were created; the report says stub-verified, not works.
 
+## Why it is built this way
+
+The manifest is assembled from verified artifacts and the notes' front matter
+instead of typed values, so a byte count or URL cannot be wrong by hand. The
+mirror runs before the manifest build because a mirror link enters only when
+its public URL answered. Merge is keyed by tag and reads the previous
+`latest.json` from the `releases` branch so a re-run edits in place. The commit
+log comes from `gh release list` rather than `git tag`, because a tag can
+exist without a published release (v0.0.2 did).
+
 ## What went wrong
+
 
 - The stub `curl` in `test-mirror.sh` first took the last bare argument as
   the URL — but `curl -w '%{http_code}'`'s format string and `-H`'s value

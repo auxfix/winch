@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { PREVIEW } from "../../strings";
 
 // The wire shapes of `fetch_metadata` (M-2/M-3) — camelCase, straight from
 // `MetadataInfo`/`PlaylistInfo` in src-tauri/src/metadata.rs.
@@ -39,6 +40,11 @@ export type PreviewState = "idle" | "loading" | "ready" | "error";
 
 // M-1: exactly 500 ms of debounce after a typed link.
 export const PREVIEW_DEBOUNCE_MS = 500;
+
+// Client-side safety net for #61: the backend bounds metadata probes at 25 s,
+// so a request still pending after this is cancelled and surfaced as an error
+// instead of leaving the card stuck in "Fetching…" forever.
+export const PREVIEW_WATCHDOG_MS = 30_000;
 
 // M-9: the last 50 links live in memory for the session — never on disk.
 const CACHE_LIMIT = 50;
@@ -89,6 +95,7 @@ export function usePreview() {
   const [error, setError] = useState<PreviewError | null>(null);
 
   const timer = useRef<number | null>(null);
+  const watchdog = useRef<number | null>(null);
   // the link the newest request is for — anything older is stale (M-1)
   const current = useRef("");
   // the requestId of the in-flight fetch_metadata, for cancel_metadata
@@ -102,11 +109,24 @@ export function usePreview() {
     }
   };
 
-  useEffect(() => clearTimer, []);
+  const clearWatchdog = () => {
+    if (watchdog.current !== null) {
+      window.clearTimeout(watchdog.current);
+      watchdog.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearTimer();
+      clearWatchdog();
+    };
+  }, []);
 
   // A newer link makes an older in-flight result irrelevant — cancel it
   // server-side too (M-1).
   const cancelInflight = useCallback(() => {
+    clearWatchdog();
     const id = inflight.current;
     if (id) {
       inflight.current = null;
@@ -129,12 +149,23 @@ export function usePreview() {
       const requestId = `preview-${++seqRef.current}`;
       inflight.current = requestId;
       setState("loading");
+      clearWatchdog();
+      watchdog.current = window.setTimeout(() => {
+        watchdog.current = null;
+        if (current.current !== link || inflight.current !== requestId) return;
+        inflight.current = null;
+        invoke("cancel_metadata", { requestId }).catch(() => {});
+        setError({ class: "timeout", sentence: PREVIEW.timeout, message: "" });
+        setInfo(null);
+        setState("error");
+      }, PREVIEW_WATCHDOG_MS);
       invoke<PreviewInfo>("fetch_metadata", { url: link, requestId })
         .then((meta) => {
           if (current.current !== link || inflight.current !== requestId) {
             return; // stale — a newer link won
           }
           inflight.current = null;
+          clearWatchdog();
           if (!meta) {
             return; // dev/no-backend double resolves to nothing
           }
@@ -148,6 +179,7 @@ export function usePreview() {
             return;
           }
           inflight.current = null;
+          clearWatchdog();
           setError(toError(raw));
           setInfo(null);
           setState("error");

@@ -148,7 +148,18 @@ shipped had no screenshot until then):
 ![Settings page 2, dark](shots/09-settings-2-dark.png)
 ![Settings page 2, light](shots/09-settings-2-light.png)
 
+## Why it is built this way
+
+Cookie resolution, proxy resolution and error classification are pure tables
+and functions so every rule can be tested without a browser, a network or a
+GUI. One classifier owns every engine phrase so the preview, the queue and
+history cannot disagree about what a failure means; the captured phrases came
+from real engine output (`docs/platforms.md`). The cookie-store-missing family
+is its own `AuthRequired` shape because it triggers one cookie-free retry
+rather than sending the user to fix credentials they never configured.
+
 ## How to work with the result
+
 
 - The classifier is the only place that maps engine text to meaning:
   extend the bucket tables + `real_captured_output_maps_to_its_class`

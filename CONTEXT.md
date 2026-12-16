@@ -14,15 +14,15 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.1.1** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.1** (2026-12-16) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `76d78f9` (PR #54 screenshot docs) on top of `dbb4a20` (PR #53 P1 batch, tag **`v0.1.1`**). Iteration 23 release docs sit on `docs/v0.1.1-release` |
+| Version | **0.1.2** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.1** (2026-12-16); **v0.1.2** is prepared on `fix/v0.1.1-followups`, pending the owner's PR merge and tag |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `4c08de9` (v0.1.1 release docs). Active branch: `fix/v0.1.1-followups` (issues #55/#56/#58/#59/#60/#61, v0.1.2 prep) |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
 | Release | **v0.1.1** published 2026-12-16T15:12:26Z (tag run [49821140623](https://github.com/auxfix/winch/actions/runs/49821140623); assets downloaded and 4/4 `sha256sum -c SHA256SUMS` OK, `latest.json` schema 1 byte-identical on release + `releases` branch, landing rebuilt with `latest v0.1.1`, live EN/RU pages and screenshots verified). **v0.1.0** published 2026-12-12 and marked superseded on its notes; context [23](docs/context/23_v0.1.1_release.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
-| Tests | cargo **275/275**, vitest **157/157**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK |
+| Tests | cargo **286/286**, vitest **160/160**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
-| Iteration context | [`docs/context/`](docs/context/README.md) — one long-form file per work iteration (`NN_name_of_feature.context.md`), written when the task is done (AGENTS.md rule 14) |
+| Iteration context | [`docs/context/`](docs/context/README.md) — 30 long-form files (`00`–`29`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
 
 ---
 
@@ -30,18 +30,24 @@
 
 **Winch** is a small desktop GUI around [yt-dlp](https://github.com/yt-dlp/yt-dlp):
 paste a URL from YouTube, Instagram, VK, Rutube or any other supported site →
-pick mp3/video → live progress → file lands in the save folder. Personal-use MVP
-that became a public repo; **v0.1.0** (in progress) broadens it to four
-first-class platforms, a queue and richer output control —
-[`ASSIGNMENT-v0.1.0.md`](ASSIGNMENT-v0.1.0.md) is the brief. The installer is **plug-and-play**: the whole engine set (yt-dlp
-nightly, ffmpeg, ffprobe, deno) is bundled inside; nothing else to install.
+pick a preset → preview it, line it up in a persistent queue and get the file.
+The app is public under MIT; **v0.1.1** is the latest published release
+(2026-12-16) and **v0.1.2** is in progress on this branch. The installer is
+**plug-and-play**: the whole engine set (yt-dlp nightly, ffmpeg, ffprobe,
+deno) is bundled inside; nothing else to install.
 
-Core UX flows:
-- **Download tab**: URL input, mp3/video pills, live % / speed / ETA, live
-  engine log (warnings/retries stream in real time), cookie-fallback banner.
-- **History tab**: passive list of past downloads (✅/✖, mode icon, time).
-- **Settings tab**: save path, cookie source (Chrome | None | cookies.txt
-  file), engine override + version + "Update engine" (nightly → app-data).
+Core UX flows (post-v0.1.1):
+- **Download tab**: link field with preview card (title, channel, duration,
+  thumbnail, format/resolution picker, playlist checklist), preset picker,
+  "Add to queue", persistent queue list with pause/resume/cancel/retry,
+  hold/recovery banners, per-job logs and error sentences.
+- **History tab**: searchable, filterable, sortable list of up to 1,000
+  entries with cached thumbnails, file actions (open, reveal, copy path),
+  re-download options, trash-first delete and a permanent-confirm fallback.
+- **Settings tab**: save folder, filename template, six output presets,
+  per-platform auth (cookie-free by default; explicit browser/cookies.txt
+  only), per-platform proxy overrides, engine override + version + "Update
+  engine" (nightly → app-data), theme, quit guard.
 - **Preflight**: on launch a health check verifies engine/ffmpeg/ffprobe/deno
   (including a `--version` identity probe — a file that exists but isn't
   yt-dlp is rejected); missing components block Download with fix hints.
@@ -65,57 +71,84 @@ Core UX flows:
 
 ```
 src/                        React frontend
-  App.tsx                   shell: topbar (brand + theme toggle), segmented tabs,
-                            panels (ALL tabs stay mounted — in-flight state survives
-                            switching), preflight banner, footer
-  main.tsx                  imports App.css (was a real bug once: stylesheet unwired)
-  App.css                   the whole design system (dark-first + [data-theme=light])
+  App.tsx                   shell: topbar, theme toggle, segmented tabs
+                            (all tabs stay mounted), preflight banner, quit
+                            dialog, Ctrl/Cmd+1/2/3 shortcuts
+  App.css                   the design system (dark-first + [data-theme=light])
+  strings.ts                every user-visible word (S-5 strings lint gate)
   components/
-    DownloadTab.tsx         URL/mode/download UI, progress (throttled), engine log,
-                            error + cookie-banner flows
-    HistoryTab.tsx          history list; refetches on `active` prop flip
-    SettingsTab.tsx         settings draft, cookie source, engine override/update
-tests/                      vitest suites (app shell, download tab, history, cookie flow)
-public/favicon.svg          favicon (the brand glyph; the Vite/Tauri placeholders are gone)
+    DownloadTab.tsx         URL field, preview card, presets, queue list
+    preview/                link preview (one fetch_metadata in flight, 50-entry
+                            in-memory cache, thumbnail through fetch_thumbnail)
+    queue/                  JobRow (memoized), JobThumb, QueueList (newest
+                            batches on top, FIFO scheduler), useQueue (events
+                            + commands, Rule A/B)
+    history/                HistoryRow (memoized), Thumb (cache only), types,
+                            format
+    HistoryTab.tsx          search/filter/sort, file actions, trash-first delete
+    SettingsTab.tsx         settings draft, auth, proxy, presets, engine update
+    ConfirmDialog.tsx       shared prompt (incl. permanent delete alt action)
+    Tooltip.tsx             shared tooltip
+tests/                      vitest suites (shell, download UI, queue, history,
+                            settings, strings lint, docs gate, etc.)
+public/favicon.svg          favicon (the brand glyph)
 src-tauri/
-  src/lib.rs                commands, DownloadEvent enum, engine resolution,
-                            AppState, run() + kill-child-on-exit
-  src/downloader.rs         build_args, progress/error/final-file parsers,
-                            run_engine / run_engine_tracked (subprocess runner)
-  src/engine.rs             which yt-dlp runs: user (app-data) > bundled > PATH,
-                            and sibling_dir: where ffmpeg/ffprobe/deno come from
-  src/health.rs             preflight: existence + exec-bit + --version identity probe
-  src/history.rs            JSON history store (atomic writes, 200-entry cap)
-  src/settings.rs           JSON settings store (atomic writes)
-  src/updater.rs            nightly yt-dlp fetch: .part + verify + atomic rename
+  src/lib.rs                Tauri commands (queue, metadata, history, settings,
+                            thumbnails, file actions), DownloadEvent enum,
+                            engine resolution, Host seams, run()
+  src/queue/                persistent job model/scheduler/lifecycle (mod.rs),
+                            Runner/Clock seams and scripted tests (tests.rs)
+  src/downloader.rs         argv builder, --newline parsers, tracked subprocess
+                            runner, hide_console_window
+  src/presets.rs            six output presets + pure preset/options → argv
+  src/filenames.rs          template engine, triple-OS sanitizer, collision-free
+                            targets, partial siblings, folder probe/space math
+  src/metadata.rs           metadata-only probe (25 s + cancel), JSON parsing,
+                            YouTube oEmbed fallback helper (#59/#60)
+  src/platform.rs           platform profile table + offline link classifier
+  src/auth.rs               per-platform cookie chain, cookies.txt validation
+  src/proxy.rs              proxy validation, masking, override-before-global
+  src/errors.rs             the one error classifier (phrase tables → sentence
+                            + action + retry flag)
+  src/thumbnail.rs          allowlisted remote-image door (https + size cap →
+                            data: URL), proxy-aware
+  src/history.rs            history store (1,000 cap, cached thumbnails, trash)
+  src/settings.rs           settings store + one migration function (schema v3)
+  src/file_actions.rs       open/reveal/copy-path behind SystemBridge
+  src/quit_guard.rs         Q-10 close-request decision + QuitGuard flag
+  src/health.rs             preflight + --version identity probe
+  src/updater.rs            nightly yt-dlp fetch: .part + verify + rename
+  src/async_gate.rs         test: no sync command does I/O or spawns a process
   engine/                   FETCHED binaries — gitignored except README.txt
-                            (README.txt keeps the `engine/*` resource glob alive;
-                            see §11 quirk #4). Never commit binaries here.
-  tauri.conf.json           window, resources: ["engine/*"], csp: null, bundle config
+  tauri.conf.json           window (default 960×700), resources: ["engine/*"],
+                            strict CSP with img-src 'self' data:
   tauri.macos.conf.json     minimumSystemVersion 12.0, ad-hoc signingIdentity "-"
-  tauri.windows.conf.json   NSIS: per-user install + branded header/sidebar images
-  icons/                    generated from app-icon.svg (npx tauri icon)
-  installer/                Windows NSIS artwork (header + sidebar, SVG source + BMP)
-  capabilities/default.json core:default + dialog:default (opener removed)
+  tauri.windows.conf.json   NSIS: per-user install + branded artwork
+  icons/                    generated from app-icon.svg
+  installer/                Windows NSIS artwork (SVG + BMP)
+  capabilities/default.json core + dialog + opener scopes
 scripts/
   fetch-engine.sh           engine fetcher per build OS (bash; checksum-verified)
   ci-step.sh                CI step wrapper: saved log + summary line + failure tail
   ci-smoke.sh               bundle smoke checks (linux | windows | macos)
-  ci-release.sh             verifies artifacts, writes SHA256SUMS, publishes the release
-.github/workflows/ci.yml    the whole CI: Frontend + Rust gates, Linux/Windows/macOS
-                            bundle pipelines, Release (v* tags), CI report
-.github/actions/ci-report/  composite action that uploads a job's step logs
-.github/release-notes/      per-tag hand-crafted notes + screenshots (v0.0.1, v0.0.2)
+  ci-release.sh             verifies artifacts, SHA256SUMS, manifest, release
+  check-brand.sh            brand gate (brand/brand.json vs mirrors)
+  check-context.mjs         context/docs freshness gate (#56)
+  test-check-context.mjs    self-test for check-context (8 deliberate failures)
+  test-mirror.sh            stub test for the optional mirror scripts
+.github/workflows/ci.yml    Frontend + Rust gates, Linux/Windows/macOS bundles,
+                            Release (v* tags), Release rehearsal, CI report
+.github/actions/ci-report/  composite action uploading a job's step logs
+.github/release-notes/      per-tag notes + screenshots (v0.0.1, v0.1.0, v0.1.1, v0.1.2)
 licenses/                   gpl-3.0.txt, deno-MIT.txt
-LICENSE                     MIT (yt-ui's own code)
-THIRD-PARTY-LICENSES.md     full attribution + GPL source-availability offer
-ASSIGNMENT-v0.1.0.md        the owner's brief for the next cycle: new name, v0.1.0, a separate landing repository
-PLAN.md                     locked product decisions (v1 scope) + decision log
+LICENSE                     MIT (Winch's own code)
+THIRD-PARTY-LICENSES.md     attribution + GPL source-availability offer
+ASSIGNMENT-v0.1.0.md        the owner's brief for the v0.1.0 cycle
+PLAN.md                     locked product decisions + decision log (v2)
 AGENTS.md                   operating rules for coding agents
 CONTEXT.md                  ← this file
 docs/context/               one long-form file per work iteration (README.md = index)
 ```
-
 ---
 
 ## 5. Commands
@@ -123,14 +156,18 @@ docs/context/               one long-form file per work iteration (README.md = i
 ```bash
 # frontend
 npm install
-npm run dev                  # vite only (browser; Tauri APIs absent — guard mentally)
+npm run dev                  # vite only (browser; Tauri APIs absent)
 npm run build                # tsc + vite build (the typecheck gate)
-npx vitest run               # frontend tests (34)
+npx vitest run               # frontend tests (160)
 npx tsc --noEmit             # types only
 
 # backend (from src-tauri/)
-cargo test                   # 77 tests
+cargo test                   # 286 tests
 cargo clippy --all-targets   # must stay warning-free (CI uses -D warnings)
+
+# docs/context gate
+node scripts/check-context.mjs
+node scripts/test-check-context.mjs
 
 # engine binaries: one fetch per build OS (downloads are checksum-verified)
 bash scripts/fetch-engine.sh linux      # or: windows (Git-Bash) / macos
@@ -141,61 +178,81 @@ npm run tauri build -- --bundles appimage,deb                             # Linu
 npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis      # Windows
 npm run tauri build -- --target universal-apple-darwin --bundles dmg       # macOS
 
-# reading a CI run without a token (step logs live on this branch)
+# reading a CI run without a token (step logs live on the ci-report branch)
 git fetch origin ci-report && git show FETCH_HEAD:ci-report/index.md
-git show FETCH_HEAD:ci-report/ci-report-linux/index.md     # per job
+git show FETCH_HEAD:ci-report-linux/index.md     # per job (see CI report layout)
 
 # CI helpers (what the workflow runs; usable locally on a built tree)
 bash scripts/ci-step.sh <name> <cmd>…    # run a step with saved log + summary
 bash scripts/ci-smoke.sh linux|windows|macos   # smoke-check built bundles
 bash scripts/ci-release.sh               # publish from dist/ (needs GH_TOKEN)
+RELEASE_DRY_RUN=1 bash scripts/ci-release.sh   # rehearse: verify + assemble, publish nothing
 
 # release — tag-driven, all inside ci.yml (README "Releases" has the flow)
-# 1. bump version in package.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml
-# 2. npm install (sync package-lock), cargo update -p yt-ui (sync Cargo.lock)
-# 3. REQUIRED: .github/release-notes/vX.Y.Z.md (with a `<!-- pipelines -->` line
-#    where the pipeline links go) and a vX.Y.Z/ dir with the screenshots
-# 4. commit → wait for three green pipelines on main →
-#    git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z
+# 1. bump version in package.json, package-lock.json, src-tauri/tauri.conf.json,
+#    src-tauri/Cargo.toml, src-tauri/Cargo.lock (run `cargo check` to sync the lock)
+# 2. REQUIRED: .github/release-notes/vX.Y.Z.md with `<!-- pipelines -->`
+#    (and screenshots under .github/release-notes/vX.Y.Z/ when changed)
+# 3. node scripts/check-context.mjs → green on the branch, CI green on head,
+#    owner merges the PR
+# 4. after merge: git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z
 #    (re-pushing a tag is safe: the release is refreshed in place)
 ```
+
+Note: main is protected — never push to `main`; branch → PR → green CI on the
+branch head → hand the owner the merge link. Local cargo target dir on the dev
+machine: `CARGO_TARGET_DIR=/home/auxfix/code/mii/cargo-target`.
 
 ---
 
 ## 6. Locked decisions (do not re-litigate silently)
 
-From `PLAN.md` + this project's history:
+PLAN v2 (2026-12-11) superseded the v1 rows; the full decision log is at the
+end of [`PLAN.md`](PLAN.md). Current rules:
 
-1. **Tauri v2**, React+Vite+TS frontend.
+1. **Tauri v2**, React + Vite + TypeScript frontend.
 2. **Engine delivery = bundled** in the installer; "Update engine" downloads
-   the newest **nightly** into app-data, which **overrides** the bundled copy.
-   Bundled = baseline, app-data = fresher override. **The tools are resolved
-   separately**: whichever yt-dlp runs, ffmpeg/ffprobe/deno come from the
-   bundle (`engine::sibling_dir`).
-3. **Cookies optional**: Chrome store by default → on cookie-shaped failure,
-   retry **exactly once** without cookies → then surface the failure with the
-   cookies.txt picker banner. Settings expose chrome | none | file.
-4. **One download at a time**; Download disabled while running. **No cancel in
-   v1** (stuck download = quit app; exit now kills the child — see §7 P1-4).
-5. Video capped ≤1080p (`-S res:1080`); mp3 = yt-dlp default preset;
-   `--impersonate chrome`; filename template `{title}`.
-6. **Linux, Windows and macOS are all first-class** (changed 2026-12-11; was
-   "Linux first, Windows deferred"). Three pipelines, every push; nothing
-   merges or ships with one red. macOS ships one universal DMG, macOS 12+.
+   the newest **nightly** into app-data which **overrides** the bundled copy;
+   a manual Settings override wins over both, PATH is the dev fallback.
+   **Tools are resolved separately**: whichever yt-dlp runs, ffmpeg/ffprobe/
+   deno come from the bundle (`engine::sibling_dir`).
+3. **Cookies are opt-in (schema v3, #52)**: every platform defaults to
+   cookie-free; `--cookies-from-browser` / `--cookies` are added only for an
+   explicit browser/file choice. On the cookie-store-missing auth family the
+   download/preview retries once without browser cookies. Auth is per platform
+   (`auth.rs`); legacy v2 default rows migrate to cookie-free.
+4. **Queue**: persistent job queue with 2 parallel jobs, 1 per platform,
+   automatic retries for transient classes, pause/resume/cancel/retry/restart,
+   startup recovery (running → paused, waiting → held), quit guard when work
+   is unfinished. No legacy single-download path remains.
+5. **Formats**: six output presets plus custom, resolution picker up to the
+   source maximum; the original v1 1080p cap is superseded through the preset
+   system. `--impersonate chrome`, filename template `{title}`, triple-OS
+   sanitizer, collision-free targets and partial siblings (`filenames.rs`).
+6. **Linux, Windows and macOS are all first-class**; three pipelines plus
+   gates run on every push, and nothing merges or ships with one red. macOS
+   ships one universal DMG, macOS 12+.
 7. **Licensing**: app code MIT; bundled ffmpeg/ffprobe are **GPL-3.0-or-later**
-   (`--enable-gpl --enable-version3` builds) run as **separate processes**;
-   ffplay **excluded from bundles on purpose**; deno MIT; yt-dlp Unlicense. See
-   `THIRD-PARTY-LICENSES.md` — don't change bundling without re-reading it,
-   and never bundle a `--enable-nonfree` build (the pipelines enforce it).
-8. **No `cargo fmt` gate** — the codebase is intentionally not rustfmt-formatted.
-9. UI conventions: **all tabs stay mounted** (hidden via `hidden` attr) so
-   in-flight download state survives tab switches; Settings/History **refetch
-   on activation** (`active` prop).
-10. **Every binary is checksum-verified at build time** against the SHA-256 its
-    upstream publishes; a source without a checksum file is not a source.
-11. **Unsigned builds are accepted for now**: Windows SmartScreen and macOS
-    Gatekeeper show a one-time warning. Signing/notarization switch on when
-    `APPLE_*` / `WINDOWS_CERTIFICATE` secrets exist (hooks are in `ci.yml`).
+   (`--enable-gpl --enable-version3`) run as **separate processes**; ffplay is
+   never bundled; deno MIT; yt-dlp Unlicense. See `THIRD-PARTY-LICENSES.md`;
+   never bundle `--enable-nonfree` (pipelines enforce it).
+8. **Strict CSP** (`tauri.conf.json`): `img-src 'self' data:`, no remote hosts.
+   Remote thumbnails go only through `fetch_thumbnail` (https + allowlist +
+   size cap → data: URL, proxy-aware). `script-src` sha256 matches the pre-paint
+   theme script in `index.html` — change both together.
+9. **No `cargo fmt` gate** — the codebase is intentionally not rustfmt-formatted.
+10. UI conventions: **all tabs stay mounted** (hidden via `hidden` attr) so
+    in-flight state survives switches; Settings/History refetch on `active`;
+    no animated blur/perpetual expensive animations; every user-visible word
+    lives in `src/strings.ts` (S-5 gate); icon buttons carry both an
+    accessible label and a tooltip.
+11. **Every binary is checksum-verified at build time**; a source without a
+    checksum file is not a source.
+12. **Unsigned builds are accepted for now**; signing/notarization switches on
+    with the `APPLE_*` / `WINDOWS_CERTIFICATE` secrets (hooks in `ci.yml`).
+13. **`main` is protected in both `auxfix/winch` and `auxfix/winch-site`**:
+    branch → PR → green checks on head → owner's approving merge click;
+    never merge or push to `main` yourself.
 
 ---
 
@@ -343,19 +400,29 @@ and nothing tagged until all three pipelines are green.
 
 ## 9. Event & command protocol (frontend ↔ Rust)
 
-**Commands** (`invoke`): `get_settings`, `set_settings` (→ `Result<(),String>`),
-`set_cookie_file` (→ `Result`), `get_history`, `start_download(url, mode)`,
-`engine_version` (async, 5 s probe), `health_check` (async), `update_engine`
-(async, verified atomic download).
+All commands are async (`async_gate` enforces no I/O or process spawn in sync
+commands). Registered commands: `get_settings`, `set_settings`, `set_cookie_file`,
+`get_history`, `check_history_files`, `remove_history_entries`,
+`delete_history_file`, `load_cached_thumbnail`, `clear_history`,
+`migration_status`, `engine_version`, `health_check`, `update_engine`,
+`classify_link`, `auth_status`, `test_proxy`, `open_guide`, `fetch_metadata`,
+`cancel_metadata`, `fetch_thumbnail`, `toggle_support`, `add_to_queue`,
+`add_playlist`, `pause_job`, `resume_job`, `cancel_job`, `retry_job`,
+`restart_job`, `pause_all`, `resume_all`, `dismiss_job`, `get_queue`,
+`open_file`, `show_in_folder`, `copy_file_path`, `set_quit_guard`,
+`confirm_quit`.
 
-**Events** (`download-event`), Rust `DownloadEvent` enum, serde camelCase + tag:
-- `started { url }`
-- `progress { pct, speed?, eta? }` — throttled ≥100 ms / ≥1 % in Rust
-- `finished { ok, message, stderrTail, cookieIssue }`
-- `log { line }` — narrative engine output (frontend caps display at 60 lines)
+**Events** (`download-event`), Rust `DownloadEvent` enum, camelCase + tag
+`type`: `queueJob { job }` (full row snapshot for one job),
+`queueRemoved { id }`, `jobLog { id, line, phase }`, `appLog { line, phase }`,
+`queueRecovered { paused }`, `quitRequested { unfinished }`. Progress is
+throttled in Rust (≥100 ms or ≥1 % delta) and coalesced in the frontend;
+Rule A replays events logged while a command was in flight; Rule B lets a
+queue-wide folder hold arrive by event and only a later snapshot clear it.
 
-`cookieIssue: true` + failure → cookie banner with "Pick cookies.txt" (persists
-via `set_cookie_file`, dismisses banner; cancel keeps it).
+History progress logs are job-keyed; one change re-renders one memoized row
+(Q-13). Remote thumbnails use `fetch_thumbnail` for live rows and
+`load_cached_thumbnail` for history only.
 
 ---
 
@@ -367,8 +434,8 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 - Tauri v2 docs — especially "Calling Rust from the Frontend" (sync commands
   run on the main thread; `#[tauri::command(async)]` for anything blocking)
 - GitHub project board — https://github.com/users/auxfix/projects/3/ (the
-  owner's tracking board; `gh project` needs the `read:project` scope which
-  the current gh token lacks — see quirk 22)
+  owner's tracking board, titled Winch; columns Todo / Testing / In Progress /
+  Done; the dev `gh` token has `project`/`read:project` scopes — see quirk 22)
 - Landing site — https://auxfix.github.io/winch-site/ (repo
   `auxfix/winch-site`, pages built from the `releases` branch `latest.json`)
 
@@ -500,10 +567,26 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
     build and `upload-pages-artifact` steps succeeded (seen twice on
     2026-12-16: runs 49827755120 and 49829935619). The build is fine — rerun
     the run (`gh run rerun <id> --repo auxfix/winch-site`); it succeeds.
-22. **The gh token has no `read:project` scope** (scopes: repo, workflow,
-    read:org, gist). `gh project list --owner auxfix` fails with "missing
-    required scopes [read:project]"; adding issues to project board #3 needs
-    the GitHub UI or an owner-run `gh auth refresh -s read:project`.
+22. **The dev gh token has project scopes now** (refreshed 2026-12-16:
+    `gist, project, read:org, repo, workflow`). `gh project ...` and project
+    board #3 item edits work (`gh project item-edit 3 --owner auxfix --url
+    <issue> --field Status --value "In Progress"`). If a fresh token lacks
+    them, run `gh auth refresh --hostname github.com -s read:project,project`.
+    The board has four status options: Todo, Testing, In Progress, Done.
+23. **Freshly written executable fixtures can hit ETXTBSY** on Linux —
+    `Command::spawn` returns `ExecutableFileBusy` transiently. Both
+    `downloader::run_engine_tracked` and `health::probe_engine_version` retry
+    for a bounded 2 s window; don't add a third spawn site without the same
+    guard (it was the root cause of the old health-probe test flake).
+24. **Engine lines can contain invalid UTF-8** — `BufReader::lines()` yields
+    an error and `.map_while(Result::ok)` silently stops the whole stream.
+    Both stdout and stderr readers in `downloader.rs` use `read_until(b'\n')`
+    + `String::from_utf8_lossy` so one bad line never silences later ones.
+25. **A child exit does not guarantee EOF on its pipes** — a grandchild
+    holding stdout/stderr can block a reader join forever. `metadata::run`
+    collects reader buffers over channels with one shared 1 s deadline after
+    the child exits; `usePreview` adds a 30 s watchdog that cancels and shows
+    a timeout error.
 
 ---
 
@@ -519,12 +602,14 @@ via `set_cookie_file`, dismisses banner; cancel keeps it).
 | `update_engine` concurrency | frontend disables the button, but no backend guard against two concurrent invokes | low risk; could add an `AtomicBool` like `running` |
 | Cookie mode `file` with no file picked | in schema v3 an unset/blank `cookie_file` with mode `file` adds no cookie flags (treated like none on the Rust side); the Settings UI maps a leftover legacy `cookie_file` to `file` | no default browser fallback exists any more (#52, iteration 21); a UI validation hint is optional |
 | ~~`Release` failed on every tag~~ | `dist-linux` was nested (`appimage/`, `deb/`), so `ci-release.sh` found 0 AppImages (run 48856471538) | fixed in the v0.1.0 CI-hygiene PR: flat staging upload, nest-tolerant script, and a **Release rehearsal** job on every branch push |
-| Probe tests under load | `real_ytdlp_override_passes_verification` flakes ~2-3/10 on the dev machine **even unsaturated** (seen again 2026-12-11 during the brand PR: "engine did not answer --version" from a `#!/bin/sh; echo` stub despite the 8 s probe timeout; also fails on a bare `cargo test health::` loop); never in CI so far | diagnose the probe spawn/timeout path as its own RED→GREEN pass; re-run the gate when it hits |
+| ~~Probe test flake~~ | `real_ytdlp_override_passes_verification` flaked ~2-3/10 ("engine did not answer --version" on a freshly written stub). Root cause: `probe_engine_version` did not retry `ExecutableFileBusy`/ETXTBSY on spawn, unlike `run_engine` | fixed in iteration 28 with a bounded 2 s spawn retry; 15/15 consecutive passes and a clean full run (2026-12-16) |
 | Node 20 actions | `checkout@v4`, `setup-node@v4`, `upload-artifact@v4`, `download-artifact@v4` warn "Node.js 20 is deprecated … forced to run on Node.js 24" | move to the Node 24 majors before the forced mode ends (§13.5) |
 | `refs/original/` + 354 MB .git | pre-rewrite backup ref from the filter-branch incident still holds the 636 MB binary blobs | After confirming history is fine: `git update-ref -d refs/original/refs/heads/main && git reflog expire --expire=now --all && git gc --prune=now` |
 | `vite.config.ts` TS diagnostic | `watch` not in `UserConfigExport` (vitest v5 typing) — pre-existing, build passes anyway | fix typing if desired (e.g. `defineConfig` from `vitest/config`) |
 | `act(...)` warnings in app.test.tsx | HistoryTab async fetch resolves outside act — pre-existing, cosmetic | wrap or ignore |
-| `csp: null` | no Content-Security-Policy (Tauri warns) | deliberate for now; revisit before any remote content |
+| ~~`csp: null`~~ | superseded: `tauri.conf.json` now sets a strict CSP; remote images load only through the allowlisted `fetch_thumbnail` door (V-2, quirk rule 17) | keep CSP and pre-paint script hash in sync |
+| v0.1.2 pending | version 0.1.2 + `.github/release-notes/v0.1.2.md` are on `fix/v0.1.1-followups`; app PR and winch-site PR #9 await the owner's merge; tag `v0.1.2`, release assets, live deploy and C-12/C-13/C-14 checks are not done yet | after merge: tag, verify release/manifest/site, update board/issues and write the release context |
+| YouTube oEmbed fallback | queue metadata recovers title/channel/thumbnail from YouTube's public oEmbed when the cookie-free yt-dlp probe hits a bot-check (#59/#60); preview `fetch_metadata` still uses yt-dlp directly | live-verify a bot-checked YouTube queue row on a branch build; add preview fallback only if the owner asks |
 
 Resolved in v0.0.2 (kept here so nobody re-opens them): stale `ffplay`
 in `src-tauri/engine/` (the fetch script now deletes it), unverified
@@ -535,35 +620,34 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 
 ## 13. Backlog / next steps (suggested order)
 
-**Open tracking issues (created 2026-12-16, not yet on project board #3 —
-see quirk 22):** [#55](https://github.com/auxfix/winch/issues/55) stability
-test coverage across Rust, TypeScript/UI and integration;
-[#56](https://github.com/auxfix/winch/issues/56) context & AGENTS docs
-freshness audit and gate.
+**Open work as of 2026-12-16:** issues [#55](https://github.com/auxfix/winch/issues/55)
+(stability test coverage), [#56](https://github.com/auxfix/winch/issues/56)
+(context/AGENTS docs audit + gate), [#58](https://github.com/auxfix/winch/issues/58)
+(compact 960×700 screenshots), [#59](https://github.com/auxfix/winch/issues/59)
+(broken thumbnails), [#60](https://github.com/auxfix/winch/issues/60)
+(filename falls back to URL), [#61](https://github.com/auxfix/winch/issues/61)
+(Instagram reel URI reportedly hangs the app) are all addressed on
+`fix/v0.1.1-followups` for **v0.1.2**; the app PR and site PR #9 wait for the
+owner's merge click, then the tag/release verification remains. Issues stay
+open until the merge/release handoff is recorded on the board.
 
-**Before anything is tagged:** a green **Release rehearsal** on that exact commit. It has run on every branch push since the v0.1.0 CI-hygiene PR — it downloads the real artifacts and runs `ci-release.sh` with `RELEASE_DRY_RUN=1`.
+**Before anything is tagged:** a green **Release rehearsal** on that exact
+commit and green checks on the branch head, then the owner's merge click.
+Never push to `main`; never merge yourself.
 
-1. **Hand-test the released artifacts**: Windows 10/11 (SmartScreen → run →
-   real mp3 + video download), macOS Apple Silicon (Gatekeeper → "Open
-   anyway"), and an Intel Mac if one is available. CI proves the packaged
-   engine runs; it cannot prove the window opens.
-2. **Code signing + notarization**: add the repository secrets; the workflow
-   is ready. Verify with `codesign -dv --verbose=4` and `spctl -a -vv`.
-3. **Updater hardening**: verify the nightly against `SHA2-256SUMS`, add a
-   network timeout, guard against concurrent invokes.
-4. **macOS Intel ffmpeg source before January 2027** — a new binary source
-   with checksums, or build from source in the macOS job.
-5. **Bump the actions to their Node 24 majors** (one PR, all three pipelines
-   green on its head).
-6. **Stop running every push twice while a pull request is open** (`push` and
-   `pull_request` both trigger the whole workflow, macOS included), and add a
-   `concurrency` group per ref that cancels a superseded run — amended
-   commits left several full runs queued for the scarce macOS runners. One
-   workflow PR, three green pipelines on its head.
-7. **v0.0.3 candidates** (deferred by PLAN, not forgotten): cancel button
-   (child handle already tracked — kill is half the work), quality/bitrate
-   picker, playlists/queue, Firefox cookies.
-8. Housekeeping from §12 (`refs/original` cleanup, `vite.config` typing).
+1. **Hand-test the released artifacts** on real Windows/macOS: window opens,
+   real mp3 + video download; CI proves the packaged engine runs, not the GUI.
+2. **Code signing + notarization**: add repository secrets; verify with
+   `codesign -dv --verbose=4` and `spctl -a -vv`.
+3. **Updater hardening**: verify nightly against `SHA2-256SUMS`, add timeout,
+   guard concurrent invokes.
+4. **macOS Intel ffmpeg source before January 2027** — new checksummed source
+   or build from source in the macOS job.
+5. **Node 24 action majors** when convenient.
+6. **Remaining polish candidates** not in v0.1.2: Firefox cookie source,
+   auto engine update-check (deliberately deferred), Windows/macOS GUI
+   automation in CI.
+7. Housekeeping from §12 (`refs/original` cleanup, `vite.config` typing).
 
 ---
 
@@ -2083,3 +2167,46 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
 - Issues #55 and #56 opened for the owner's two follow-up tasks; adding them
   to project board #3 was blocked by the missing `read:project` scope.
 - Record: `docs/context/23_v0.1.1_release.context.md`.
+
+### Context and docs freshness audit + gate (iteration 24, issue #56)
+
+- Added `scripts/check-context.mjs` (index/numbering/links/sections/AGENTS
+  paths/versions/release-notes marker) and `scripts/test-check-context.mjs`
+  (8 deliberate failures), wired both into the `frontend` CI job.
+- Patched missing template sections in historical context files 03–05, 09,
+  14, 17–23; added `11_missing_iteration_11.context.md`; fixed the merged
+  index row 05/06; refreshed stale CONTEXT/AGENTS/PLAN/README facts and
+  documented the mechanical-vs-human audit boundary.
+- Record: `docs/context/24_docs_freshness_gate.context.md`.
+
+### YouTube metadata oEmbed fallback (#59/#60) and Reels hang hardening (#61)
+
+- Cookie-free metadata bot-check root cause: `Host::probe_metadata` now falls
+  back to YouTube's public oEmbed for title/channel/thumbnail (proxy-aware,
+  10 s bound) so filenames use the metadata title and queue/history rows keep
+  their thumbnails; tests in `metadata.rs`, `queue/tests.rs`, `queue-ui` and
+  `history-tab`.
+- `metadata::run` bounds pipe-reader joins at 1 s after child exit;
+  `usePreview` has a 30 s watchdog that cancels stuck `fetch_metadata` and
+  shows a timeout sentence. Live Instagram Reel test did not reproduce a hang
+  (metadata ~3–4 s, AppImage preview/download ~4–6 s); hardening is defensive.
+- Records: `docs/context/25_youtube_metadata_oembed.context.md`,
+  `docs/context/26_preview_hang_hardening.context.md`.
+
+### Compact screenshots (#58), stability coverage (#55) and v0.1.2 prep
+
+- Retook dark/light Download/History/Settings at the default 960×700 window
+  from the Linux AppImage with a real profile; replaced
+  `.github/release-notes/v0.1.1/*.png`, regenerated the 12 landing webp
+  assets, updated `Screenshot.astro`/CSS aspect ratio and opened winch-site
+  PR #9 (plus RU v0.1.2 changelog).
+- Added stability tests (settings migration idempotence, preset cross-product
+  invariant, thumbnail MIME sniffing, non-UTF8 engine lines) and fixed the
+  real bugs they exposed (WebP 12-byte header, stream truncation on invalid
+  UTF-8, health probe ETXTBSY retry). Cargo 286, vitest 160.
+- Bumped all five manifests to **0.1.2**, added
+  `.github/release-notes/v0.1.2.md`, refreshed README/PLAN/verification/docs;
+  tag and release verification await the owner's merge.
+- Records: `docs/context/27_compact_screenshots.context.md`,
+  `docs/context/28_stability_test_coverage.context.md`,
+  `docs/context/29_v0.1.2_release_prep.context.md`.

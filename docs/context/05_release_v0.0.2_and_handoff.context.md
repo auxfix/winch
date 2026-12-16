@@ -102,7 +102,7 @@ published):
 Every pipeline's smoke check also printed
 `ffmpeg license: GPL-3.0-or-later (--enable-gpl --enable-version3, no nonfree)`.
 
-#### What the tag run actually did
+### What went wrong — what the tag run actually did
 
 | Tag run [48856471538](https://github.com/auxfix/yt-dlp-ui/actions/runs/48856471538) (push of `refs/tags/v0.0.2`, 19:16:46 UTC) | Result |
 | --- | --- |
@@ -151,7 +151,7 @@ had landed minutes earlier: re-pointing the tag onto it would have cost a
 full extra pipeline cycle — with the macOS queue — for a zero-artifact-delta
 docs commit.
 
-### Verifying what was published
+### Evidence — verifying what was published
 
 The verification ran against the **public** API (no repo admin needed):
 

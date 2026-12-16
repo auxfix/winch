@@ -91,7 +91,7 @@ redirect URL (appending `.sha256` to the redirect is a 404).
 > for macOS Intel"* (snapshot builds continue). The Intel slice will then be
 > frozen until a new source exists. Tracked in `CONTEXT.md` §13.4.
 
-## What the macOS smoke check proves (`scripts/ci-smoke.sh macos`)
+## Evidence — what the macOS smoke check proves (`scripts/ci-smoke.sh macos`)
 
 | Check | How |
 | --- | --- |

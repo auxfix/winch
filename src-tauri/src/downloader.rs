@@ -93,7 +93,21 @@ where
     let (status, stderr_tail) = std::thread::scope(|scope| -> std::io::Result<_> {
         let stderr_handle = scope.spawn(|| {
             let mut tail = String::new();
-            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            let mut reader = BufReader::new(stderr);
+            let mut buf = Vec::new();
+            loop {
+                buf.clear();
+                match reader.read_until(b'\n', &mut buf) {
+                    Ok(0) => break,
+                    Ok(_) => {}
+                    Err(_) => break,
+                }
+                while matches!(buf.last(), Some(b'\n' | b'\r')) {
+                    buf.pop();
+                }
+                // Decode lossily instead of `.lines()`: one malformed byte
+                // used to end the iterator and silence every later line.
+                let line = String::from_utf8_lossy(&buf);
                 if let Ok(mut cb) = shared.lock() {
                     cb(&line);
                 }
@@ -112,7 +126,19 @@ where
             tail
         });
 
-        for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+        let mut reader = BufReader::new(stdout);
+        let mut buf = Vec::new();
+        loop {
+            buf.clear();
+            match reader.read_until(b'\n', &mut buf) {
+                Ok(0) => break,
+                Ok(_) => {}
+                Err(_) => break,
+            }
+            while matches!(buf.last(), Some(b'\n' | b'\r')) {
+                buf.pop();
+            }
+            let line = String::from_utf8_lossy(&buf);
             if let Ok(mut cb) = shared.lock() {
                 cb(&line);
             }
@@ -526,6 +552,24 @@ mod runner_tests {
         let script = fixture_script("\ni=0; while [ $i -lt 4000 ]; do printf '\u{e6fc}\u{0935}'; i=$((i+1)); done >&2; echo done >&2; echo handled >&2");
         let result = run_engine(&mut Command::new(&script), &mut |_| {});
         assert!(result.is_ok() && result.unwrap().ok);
+    }
+
+    #[test]
+    fn non_utf8_lines_are_skipped_without_losing_later_lines() {
+        // engine output can carry malformed bytes (broken locale, truncated
+        // multi-byte chunk); the stream must keep going and still report ok
+        let script = fixture_script(
+            "printf 'before\\n\\377\\376bad\\nafter\\n'; printf 'err-before\\n\\377bad\\nerr-after\\n' >&2",
+        );
+        let mut lines = Vec::new();
+        let result = run_engine(&mut Command::new(&script), &mut |line| {
+            lines.push(line.to_string())
+        })
+        .unwrap();
+        assert!(result.ok);
+        assert!(lines.iter().any(|l| l == "before"), "got {lines:?}");
+        assert!(lines.iter().any(|l| l == "after"), "got {lines:?}");
+        assert!(result.stderr_tail.contains("err-after"));
     }
 
     #[test]

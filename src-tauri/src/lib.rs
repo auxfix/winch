@@ -445,7 +445,7 @@ impl queue::Host for QueueHost {
         let config = MetadataConfig {
             cookie_file,
             cookie_mode: Some(if cookie_browser { "browser" } else { "none" }.to_string()),
-            proxy: proxy_addr,
+            proxy: proxy_addr.clone(),
             impersonate,
         };
         // A-4: the same fallback as the preview (below in fetch_metadata).
@@ -467,19 +467,49 @@ impl queue::Host for QueueHost {
                 )
             },
         );
-        match outcome {
-            RunOutcome::Json(stdout) => metadata::parse_metadata(platform, &stdout).map(|m| queue::Meta {
-                title: Some(m.title).filter(|t| !t.is_empty()),
-                channel: m.channel.clone(),
-                estimated_bytes: m.estimated_bytes,
-                is_live: m.is_live,
-                upload_date: m.upload_date,
-                video_id: m.video_id,
-                thumbnail: m.thumbnail,
-                duration_secs: m.duration_secs,
-            }),
+        let fallback_allowed = matches!(
+            &outcome,
+            RunOutcome::Json(_) | RunOutcome::Failed(_) | RunOutcome::Timeout
+        );
+        let parsed = match outcome {
+            RunOutcome::Json(stdout) => metadata::parse_metadata(platform, &stdout),
             _ => None,
+        };
+        if let Some(m) = parsed {
+            let needs_oembed =
+                platform == Platform::Youtube && m.title.is_empty() && !m.is_live;
+            if !needs_oembed {
+                return Some(queue::Meta {
+                    title: Some(m.title).filter(|t| !t.is_empty()),
+                    channel: m.channel.clone(),
+                    estimated_bytes: m.estimated_bytes,
+                    is_live: m.is_live,
+                    upload_date: m.upload_date,
+                    video_id: m.video_id,
+                    thumbnail: m.thumbnail,
+                    duration_secs: m.duration_secs,
+                });
+            }
         }
+        // #59/#60: YouTube's anonymous metadata probe can hit its bot-check
+        // while the download passes. oEmbed supplies the title and cover
+        // image without cookies, so the job is named from metadata and the
+        // queue/history thumbnails are not lost to a silent `None`.
+        if platform == Platform::Youtube && fallback_allowed {
+            return metadata::fetch_youtube_oembed(url, proxy_addr.as_deref()).map(|o| {
+                queue::Meta {
+                    title: Some(o.title),
+                    channel: o.channel,
+                    estimated_bytes: None,
+                    is_live: false,
+                    upload_date: None,
+                    video_id: o.video_id,
+                    thumbnail: o.thumbnail,
+                    duration_secs: None,
+                }
+            });
+        }
+        None
     }
 
     fn cancel_metadata(&self, request_id: &str) {

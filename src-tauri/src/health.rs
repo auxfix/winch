@@ -135,7 +135,22 @@ pub fn probe_engine_version(path: &Path, timeout: std::time::Duration) -> Option
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null());
     crate::downloader::hide_console_window(&mut cmd);
-    let mut child = cmd.spawn().ok()?;
+    // Freshly written fixtures / updater output can transiently refuse exec
+    // with ETXTBSY; the downloader retries it, so must the probe (this was
+    // the source of the intermittent "engine did not answer --version").
+    let spawn_deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    let mut child = loop {
+        match cmd.spawn() {
+            Ok(child) => break child,
+            Err(e)
+                if e.kind() == std::io::ErrorKind::ExecutableFileBusy
+                    && std::time::Instant::now() < spawn_deadline =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Err(_) => return None,
+        }
+    };
     let deadline = std::time::Instant::now() + timeout;
     loop {
         match child.try_wait() {

@@ -171,6 +171,22 @@ How the screenshots were made (no manual clicking, no mock data in the repo):
 `cargo update -p yt-ui --offline` for `src-tauri/Cargo.lock`. All four must
 stay equal (`AGENTS.md`, "Releases").
 
+## Why it is built this way
+
+The bundled engine is what makes a fresh install work without setup, so the
+licence of every bundled binary is stated plainly and enforced by the smoke
+checks rather than trusted. The release job is a script that verifies real
+artifacts and notes so a tag cannot publish an incomplete or mislabelled
+release. The brand lives in one JSON file so the name, identifier, icon and
+release title cannot drift between manifests.
+
+## Evidence
+
+The header table carries the CI evidence for this iteration: cargo 77/77,
+clippy clean, vitest 34/34, `npm run build` green, `check-brand.sh` green,
+runs 48842775341, 48842786536 and 48846587387. The license facts were read
+from the binaries and upstream licence texts, not assumed.
+
 ## What went wrong
 
 | Where | Symptom | Cause | Fix |
@@ -181,7 +197,7 @@ stay equal (`AGENTS.md`, "Releases").
 | `PLAN.md` | the three pipeline boxes were ticked before any run was green | written ahead of the evidence | left ticked only after runs 48831612000 (Linux, Windows) and 48838490791 (macOS) |
 | `THIRD-PARTY-LICENSES.md` | "Static builds" for macOS | assumption | the binaries link `libbz2`, `libc++`, `libiconv`, `libobjc`, `libSystem`; wording changed |
 
-## How to cut the next release
+## How to work with it — cutting the next release
 
 1. Land the work as branches that are green on their own heads; fast-forward
    `main`.

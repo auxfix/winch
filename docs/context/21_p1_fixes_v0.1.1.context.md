@@ -215,7 +215,18 @@ both made the attempt.
 **PLAN.md rule 8:** this changes the v0.1.0 cookie default; recorded in
 PLAN.md's Decision log ("2026-12-16 — cookie-free default").
 
+## Why it is built this way
+
+Each P1 was fixed at its root rather than only in the screen where it was
+seen: the selector bug in the preset builder, the console flash in one spawn
+helper called by every process site, the queue display order while the
+scheduler stays FIFO, thumbnails through the single allowlisted door, and
+cookies opt-in by schema migration rather than hidden defaults. Regression
+tests live at the same seam as each fix so the next release cannot silently
+undo the batch.
+
 ## What went wrong while building it
+
 
 1. **Three migration tests failed after the v2→v3 change**
    (`partial_v2_file_backfills_missing_fields`,

@@ -24,6 +24,7 @@ import DownloadTab from "../src/components/DownloadTab";
 import { clearPreviewThumbCache } from "../src/components/preview/PreviewCard";
 import {
   clearPreviewCache,
+  PREVIEW_WATCHDOG_MS,
   type PreviewInfo,
 } from "../src/components/preview/usePreview";
 
@@ -227,6 +228,39 @@ describe("Download tab preview (M-1, M-7)", () => {
     first.resolve({ ...VIDEO, title: "OLD" }); // the stale result arrives late
     await flush();
     expect(screen.getByTestId("preview-title")).toHaveTextContent("New");
+  });
+
+  it("a stuck fetch_metadata is cancelled by the watchdog and shown as a timeout error", async () => {
+    vi.useFakeTimers();
+    const pending = deferred<PreviewInfo>();
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "fetch_metadata") return pending.promise;
+      if (cmd === "classify_link") {
+        return Promise.resolve({ normalized: CLIP, displayName: "Rutube" });
+      }
+      if (cmd === "get_settings") {
+        return Promise.resolve({ settings: { resolution: 1080 } });
+      }
+      if (cmd === "get_queue") {
+        return Promise.resolve({ jobs: [], recoveredPaused: 0, hold: null });
+      }
+      return Promise.resolve(undefined);
+    });
+    render(<DownloadTab />);
+    paste(CLIP);
+    await act(async () => {});
+    expect(screen.getByTestId("preview-skeleton")).toBeInTheDocument();
+    await act(async () => {
+      vi.advanceTimersByTime(PREVIEW_WATCHDOG_MS);
+    });
+    const err = screen.getByTestId("preview-error");
+    expect(err).toHaveTextContent("The link took too long to preview.");
+    expect(cancelCalls()).toHaveLength(1);
+    expect(cancelCalls()[0][1]).toEqual({ requestId: "preview-1" });
+    // a late answer must not resurrect the card
+    pending.resolve({ ...VIDEO });
+    await act(async () => {});
+    expect(screen.queryByTestId("preview-card")).not.toBeInTheDocument();
   });
 
   it("Esc cancels the preview: cancel_metadata fires and no card appears", async () => {
