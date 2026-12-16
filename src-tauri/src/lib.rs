@@ -200,7 +200,10 @@ mod start_helpers_tests {
 
     #[test]
     fn folders_resolve_explicit_then_system_default_then_fallback() {
-        let videos = std::path::PathBuf::from("/home/me/Videos");
+        // temp_dir is absolute on every platform (a Unix-style `/home/...`
+        // is not absolute to `Path::is_absolute` on Windows, which made this
+        // test fail on the Windows CI job).
+        let videos = std::env::temp_dir().join("winch-videos-default");
         assert_eq!(
             resolve_folder(Some("/media/music"), Some(videos.clone())),
             std::path::PathBuf::from("/media/music"),
