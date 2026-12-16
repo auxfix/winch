@@ -73,7 +73,18 @@ assembly, manifest build + schema-1 validation, nothing published.
 - `latest.json` attached to the release and identical on the `releases`
   branch (`https://raw.githubusercontent.com/auxfix/winch/releases/latest.json`).
 
+## Why it is built this way
+
+The tag was pushed only once the exact commit was green, the macOS job had
+completed (not merely started), and the dry-run rehearsal had passed; that
+removed the need for another confirmation round on `main`. The release notes
+compare against the previous published release from `gh release list`, not a
+tag, so the tagged-but-unpublished v0.0.2 could not empty the generated notes.
+The landing site was deployed by `workflow_dispatch` so the release could be
+verified immediately instead of waiting for an hourly schedule.
+
 ## The rest of the checklist
+
 
 - **C-13**: one line on the published v0.0.1 release notes: superseded by
   Winch v0.1.0.
@@ -96,7 +107,17 @@ assembly, manifest build + schema-1 validation, nothing published.
 - The v0.1.0 notes compare against **v0.0.1**, not the tagged-but-unreleased
   v0.0.2 (`gh release list` picks v0.0.1; `ci-release.sh` documents why).
 
+## How to work with it
+
+The release path is tag-driven: bump the version in the manifests, write
+`.github/release-notes/vX.Y.Z.md` with the `<!-- pipelines -->` marker, let
+the pipelines and Release rehearsal go green on the branch, merge through the
+owner's PR click, then push the tag and watch the tag run. Verify the published
+release with the downloaded assets, `SHA256SUMS` and `latest.json`; record the
+result in `docs/verification.md` and the next context file.
+
 ## Only the owner can do next
+
 
 - Signing: `APPLE_CERTIFICATE` / `WINDOWS_CERTIFICATE` (+ notarization
   secrets) — without them the builds are unsigned and SmartScreen/Gatekeeper

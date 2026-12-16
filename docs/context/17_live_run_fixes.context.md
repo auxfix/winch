@@ -55,7 +55,17 @@ the file on disk, `ffprobe`, and the app's own `history.json`.
 A sixth, small one: Rutube's preview images come from `pic.rtbcdn.ru`, which
 was not on the thumbnail allowlist.
 
+## Why it is built this way
+
+The live run is deliberately before the tag: unit suites cannot see real
+network, filesystem or profile interactions, and this run found five defects
+that neither suite had exercised. Each fix was pinned at the seam it crossed
+(classifier, event replay, file size, thumbnail proxy, metadata fallback)
+instead of patched only in the UI. Test harness bounds are generation limits,
+not assertions, so a slow CI runner cannot turn a correct run into a failure.
+
 ## What went wrong / how it was found
+
 
 - The first run was sent the wrong way by the test profile itself: the
    settings file's keys are the Rust field names (`save_path`), and a

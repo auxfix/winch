@@ -16,7 +16,31 @@ required" was ambiguous (a clarifying question was declined); the follow-up
 **nothing lands anywhere without the owner's explicit click**, in
 `auxfix/winch` and in `auxfix/winch-site` alike.
 
+## What was built
+
+Branch protection was enabled on the default branch of both `auxfix/winch`
+and `auxfix/winch-site`: the seven CI jobs are required checks, linear history
+is required, one approving review is required, and `enforce_admins` is off so
+the owner's own merge click can approve the PR.
+
+## Why it is built this way
+
+GitHub forbids self-approval, so keeping `enforce_admins` on would have
+deadlocked every PR opened from the owner's account. Turning it off lets the
+owner's merge click be the approval while protection still blocks everyone
+else. `strict: false` is deliberate: each PR is tested on its own head and
+merges into linear history.
+
+## What went wrong
+
+The first protection pass left `enforce_admins` on with no review requirement,
+which still allowed the agent's fast-forward push to `main`. The owner asked
+for the approval to be required; the second pass added the approving review
+and turned `enforce_admins` off. AGENTS.md's old fast-forward merge rule was
+replaced.
+
 ## The final settings
+
 
 Read back from `GET /repos/auxfix/winch/branches/main/protection` and the
 same call for `winch-site` on 2026-12-12 (again while this file was written):

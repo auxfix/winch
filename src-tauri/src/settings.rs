@@ -732,6 +732,25 @@ mod tests {
     }
 
     #[test]
+    fn migration_is_idempotent_and_preserves_unknown_keys() {
+        // Loading a v2 file twice through serialize → migrate must reach the
+        // same v3 settings and never invent notices or lose extra keys.
+        let first = load_str(
+            r#"{"schemaVersion": 2, "save_path": "/x", "future_key": {"a": 1}}"#,
+        );
+        assert_eq!(first.notice, None);
+        let mut value = serde_json::to_value(&first.settings).unwrap();
+        let second = migrate(value.clone());
+        assert_eq!(second.notice, None);
+        assert_eq!(second.settings, first.settings);
+        value = serde_json::to_value(&second.settings).unwrap();
+        assert_eq!(value.get("schemaVersion"), Some(&Value::from(SCHEMA_VERSION)));
+        assert_eq!(value.get("future_key"), Some(&serde_json::json!({"a": 1})));
+        let third = migrate(value);
+        assert_eq!(third.settings, first.settings);
+    }
+
+    #[test]
     fn unknown_schema_version_still_loads_preserving_keys() {
         let loaded = load_str(r#"{"schemaVersion": 4, "save_path": "/future"}"#);
         assert_eq!(loaded.settings.save_path.as_deref(), Some("/future"));

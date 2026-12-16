@@ -8,7 +8,15 @@
 | Request | the owner, 2026-12-16 (after merging PR #53): "when done pls update screnshots on landing, read.me with new UI" |
 | Test counts | unchanged: vitest 157, cargo 275 (only images + docs changed) |
 
+## Request and goal
+
+The owner, after merging PR #53: "when done pls update screnshots on landing,
+read.me with new UI". The goal was fresh dark and light screenshots of the new
+responsive UI for the README and landing page, captured from the real built
+app with a real profile rather than mock-ups.
+
 ## What was built
+
 
 Fresh screenshots of the **v0.1.1** UI at **1600×1200**, captured from the
 built Linux AppImage (`11d5de2` UI; run on Xvfb `:99` at 1600×1200, window
@@ -27,7 +35,23 @@ real thumbnails.
   centred vector theme icons (#50), and the link preview with the format /
   resolution panel (#43, #49).
 
+## Why it is built this way
+
+The screenshots came from the built Linux AppImage on Xvfb with an isolated
+profile that already held real downloads and thumbnails, so History and the
+queue row show real content. The same 1600×1200 PNGs were downscaled to the
+12 webp filenames the landing site already referenced, avoiding a site layout
+change in the same step.
+
+## What went wrong
+
+No capture failed in this iteration, but the 1600×1200 widened window made the
+app content sit inside large empty outer padding because the responsive shell
+centres itself there. The owner reported this as issue #58; the compact
+960×700 retake is a follow-up iteration.
+
 ## How it was captured
+
 
 1. Xvfb `:99 -screen 0 1600x1200x24`, AppImage launched with an isolated
    `HOME`/`XDG_CONFIG_HOME`/`XDG_DATA_HOME`, `WEBKIT_DISABLE_SANDBOX_THIS_IS_DANGEROUS=1`.

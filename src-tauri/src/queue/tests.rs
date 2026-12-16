@@ -314,6 +314,48 @@ fn meta(title: &str, estimated: Option<u64>, live: bool) -> Meta {
     }
 }
 
+// #60: the job's output base is the sanitized metadata title, not the URL.
+#[test]
+fn metadata_title_drives_the_output_base() {
+    let h = harness();
+    *lock(&h.host.meta) = Some(Meta {
+        title: Some("My: Video / Title".to_string()),
+        ..meta("", None, false)
+    });
+    h.program(YT_URL, vec![vec![Step::Hang]]);
+    let id = h.add(YT_URL);
+    assert!(h.wait_state(&id, JobState::Downloading), "job starts");
+    let base = h.job(&id).output_base.unwrap();
+    let stem = std::path::Path::new(&base)
+        .file_name()
+        .unwrap()
+        .to_string_lossy();
+    assert_eq!(stem, crate::filenames::sanitize("My: Video / Title"));
+    assert!(!stem.contains("https_"), "the URL fallback must not name the file");
+}
+
+// #59: metadata's title and thumbnail reach the job row (the queue's
+// thumbnail door then fetches the cover through the allowlist).
+#[test]
+fn metadata_title_and_thumbnail_reach_the_job() {
+    let h = harness();
+    *lock(&h.host.meta) = Some(Meta {
+        title: Some("A Real Title".to_string()),
+        thumbnail: Some("https://i.ytimg.com/vi/z_NSw3aLWwk/hqdefault.jpg".to_string()),
+        video_id: Some("z_NSw3aLWwk".to_string()),
+        ..meta("", None, false)
+    });
+    h.program(YT_URL, vec![vec![Step::Hang]]);
+    let id = h.add(YT_URL);
+    assert!(h.wait_state(&id, JobState::Downloading), "job starts");
+    let job = h.job(&id);
+    assert_eq!(job.title.as_deref(), Some("A Real Title"));
+    assert_eq!(
+        job.thumbnail_url.as_deref(),
+        Some("https://i.ytimg.com/vi/z_NSw3aLWwk/hqdefault.jpg")
+    );
+}
+
 // H-1: a paused job writes nothing — only completed and failed jobs do.
 #[test]
 fn paused_jobs_never_write_history() {

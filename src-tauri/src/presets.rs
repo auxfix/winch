@@ -762,6 +762,87 @@ mod tests {
     // --- P-7 support surface ----------------------------------------------
 
     #[test]
+    fn every_preset_option_keeps_audio_branches_free_of_height_filters() {
+        // #43 invariant across every preset × resolution × bitrate: a cap
+        // may filter video branches, never an audio-only branch, and the
+        // selector must stay non-empty for every preset.
+        let presets = [
+            Preset::AudioMp3,
+            Preset::AudioM4a,
+            Preset::AudioOriginal,
+            Preset::VideoMp4,
+            Preset::VideoBest,
+            Preset::Custom,
+        ];
+        let resolutions = [None, Some(144), Some(720), Some(1080), Some(2160), Some(4320)];
+        let bitrates = [
+            AudioBitrate::Auto,
+            AudioBitrate::K128,
+            AudioBitrate::K192,
+            AudioBitrate::K320,
+        ];
+        let customs = [
+            None,
+            Some(CustomFormat {
+                container: "mp4".into(),
+                video_codec: "h264".into(),
+                audio_codec: "aac".into(),
+                fps_cap: Some(30),
+                sdr_only: true,
+            }),
+            Some(CustomFormat {
+                container: "webm".into(),
+                video_codec: "av1".into(),
+                audio_codec: "opus".into(),
+                fps_cap: None,
+                sdr_only: false,
+            }),
+        ];
+        for preset in presets {
+            for resolution in resolutions {
+                for audio_bitrate in bitrates {
+                    for custom in &customs {
+                        let opts = FormatOptions {
+                            resolution,
+                            audio_bitrate,
+                            embed_metadata: true,
+                            embed_chapters: true,
+                            embed_cover: true,
+                            custom: custom.clone(),
+                        };
+                        let selector = selector_string(preset, &opts);
+                        assert!(!selector.is_empty(), "{preset:?} has a selector");
+                        let is_audio = matches!(
+                            preset,
+                            Preset::AudioMp3 | Preset::AudioM4a | Preset::AudioOriginal
+                        );
+                        if is_audio {
+                            assert!(!selector.contains("[height<="), "{preset:?} never caps audio");
+                        }
+                        for branch in selector.split('/') {
+                            let audio_only = branch.starts_with("ba")
+                                || branch.starts_with("bestaudio")
+                                || branch.starts_with("a[");
+                            if audio_only {
+                                assert!(
+                                    !branch.contains("[height<="),
+                                    "{preset:?} {resolution:?}: audio branch was height-filtered: {selector}"
+                                );
+                            }
+                        }
+                        if resolution.is_none() {
+                            assert!(
+                                !selector.contains("[height<="),
+                                "{preset:?}: best-available omits caps: {selector}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn every_preset_id_parses_and_labels() {
         // the ids the settings UI and the remembered-preset store use
         const IDS: [&str; 6] = [

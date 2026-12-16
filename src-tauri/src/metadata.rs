@@ -248,6 +248,79 @@ fn playlist_info(platform: Platform, v: &serde_json::Value) -> MetadataInfo {
     }
 }
 
+/// A small YouTube oEmbed answer — the queue's metadata fallback when
+/// yt-dlp's anonymous metadata probe hits YouTube's intermittent bot-check
+/// (the download itself may still pass; without a title/thumbnail the job
+/// was named after the URL and had no picture). oEmbed needs no cookies.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OEmbedInfo {
+    pub title: String,
+    pub channel: Option<String>,
+    pub thumbnail: Option<String>,
+    pub video_id: Option<String>,
+}
+
+fn percent_encode_query(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() * 2);
+    for b in value.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                out.push(b as char);
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// The public YouTube oEmbed endpoint for one video URL.
+pub fn youtube_oembed_url(url: &str) -> String {
+    format!(
+        "https://www.youtube.com/oembed?url={}&format=json",
+        percent_encode_query(url)
+    )
+}
+
+/// Parse YouTube's oEmbed JSON: title is required; channel, https
+/// thumbnail and the video id (from `/vi/<id>/` in the thumbnail URL)
+/// are optional.
+pub fn parse_oembed(body: &str) -> Option<OEmbedInfo> {
+    let v: serde_json::Value = serde_json::from_str(body).ok()?;
+    let title = opt_str(&v, "title")?;
+    let thumbnail = opt_str(&v, "thumbnail_url").filter(|u| u.starts_with("https://"));
+    let video_id = thumbnail.as_deref().and_then(|u| {
+        let rest = u.split("/vi/").nth(1)?;
+        let id = rest.split('/').next()?.trim();
+        (!id.is_empty()).then(|| id.to_string())
+    });
+    Some(OEmbedInfo {
+        title,
+        channel: opt_str(&v, "author_name"),
+        thumbnail,
+        video_id,
+    })
+}
+
+/// Fetch and parse the public YouTube oEmbed answer. Bounded, proxy-aware
+/// and silent on any failure — this is a best-effort fallback only.
+pub fn fetch_youtube_oembed(url: &str, proxy: Option<&str>) -> Option<OEmbedInfo> {
+    let proxy = proxy.map(str::to_string).filter(|a| !a.trim().is_empty());
+    let mut builder = reqwest::blocking::Client::builder().timeout(Duration::from_secs(10));
+    if let Some(addr) = proxy.as_deref() {
+        builder = builder.proxy(reqwest::Proxy::all(addr).ok()?);
+    }
+    let client = builder.build().ok()?;
+    let response = client
+        .get(youtube_oembed_url(url))
+        .header(reqwest::header::USER_AGENT, "Winch")
+        .send()
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    parse_oembed(&response.text().ok()?)
+}
+
 /// The failure classification for a metadata run: engine output through
 /// the one classifier (run phase — the engine started and answered).
 pub fn classify_failure(tail: &str, platform: Platform) -> ClassifiedError {
@@ -357,25 +430,30 @@ pub fn run(
         return RunOutcome::Failed("could not start engine".to_string());
     };
 
-    // stdout + stderr collectors so the pipes never back up a blocked engine
-    let stdout_handle = {
+    // stdout + stderr collectors so the pipes never back up a blocked engine.
+    // Results come over channels with a bounded receive after the child ends:
+    // a grandchild that inherited the pipes must never pin the probe forever
+    // (#61 — a metadata run that appeared to hang the app).
+    let (out_tx, out_rx) = std::sync::mpsc::channel();
+    let (err_tx, err_rx) = std::sync::mpsc::channel();
+    {
         let mut out = child.stdout.take().expect("stdout piped");
         std::thread::spawn(move || {
             use std::io::Read;
             let mut buf = String::new();
             let _ = out.read_to_string(&mut buf);
-            buf
-        })
-    };
-    let stderr_handle = {
+            let _ = out_tx.send(buf);
+        });
+    }
+    {
         let mut err = child.stderr.take().expect("stderr piped");
         std::thread::spawn(move || {
             use std::io::Read;
             let mut buf = Vec::new();
             let _ = err.read_to_end(&mut buf);
-            String::from_utf8_lossy(&buf).to_string()
-        })
-    };
+            let _ = err_tx.send(String::from_utf8_lossy(&buf).to_string());
+        });
+    }
 
     let deadline = Instant::now() + timeout;
     let status = loop {
@@ -400,26 +478,34 @@ pub fn run(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .remove(request_id);
-    let stdout = stdout_handle.join().unwrap_or_default();
-    let tail = stderr_handle.join().unwrap_or_default();
 
-    if cancelled.load(Ordering::SeqCst) {
-        return RunOutcome::Cancelled;
-    }
-    match status {
-        None => RunOutcome::Timeout,
-        Some(st) if st.success() && !stdout.trim().is_empty() => {
-            // exit 0 with no JSON is still a failure to preview
-            RunOutcome::Json(stdout)
-        }
-        Some(_) => {
-            let tail = if tail.trim().is_empty() {
-                stdout.trim().to_string()
-            } else {
-                tail
-            };
-            RunOutcome::Failed(tail)
-        }
+    // Killed by timeout or cancellation: do not wait on pipe readers at all
+    // if the child left something behind holding them open.
+    let Some(status) = status else {
+        return if cancelled.load(Ordering::SeqCst) {
+            RunOutcome::Cancelled
+        } else {
+            RunOutcome::Timeout
+        };
+    };
+    let output_deadline = Instant::now() + Duration::from_secs(1);
+    let remaining = || {
+        output_deadline
+            .checked_duration_since(Instant::now())
+            .unwrap_or_default()
+    };
+    let stdout = out_rx.recv_timeout(remaining()).unwrap_or_default();
+    let tail = err_rx.recv_timeout(remaining()).unwrap_or_default();
+    if status.success() && !stdout.trim().is_empty() {
+        // exit 0 with no JSON is still a failure to preview
+        RunOutcome::Json(stdout)
+    } else {
+        let tail = if tail.trim().is_empty() {
+            stdout.trim().to_string()
+        } else {
+            tail
+        };
+        RunOutcome::Failed(tail)
     }
 }
 
@@ -591,6 +677,42 @@ mod tests {
         assert!(parse_metadata(platform(), "total nonsense").is_none());
     }
 
+    // --- oEmbed fallback (#59/#60) ------------------------------------------
+
+    #[test]
+    fn oembed_url_percent_encodes_the_video_url() {
+        assert_eq!(
+            youtube_oembed_url("https://www.youtube.com/watch?v=z_NSw3aLWwk"),
+            "https://www.youtube.com/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dz_NSw3aLWwk&format=json"
+        );
+    }
+
+    #[test]
+    fn parses_oembed_title_channel_thumbnail_and_id() {
+        let body = r#"{"title":"ChatGPT Skydive is truly a game changer!","author_name":"Maximilian Schwarzm\u00fcller","thumbnail_url":"https://i.ytimg.com/vi/z_NSw3aLWwk/hqdefault.jpg","provider_name":"YouTube"}"#;
+        let o = parse_oembed(body).unwrap();
+        assert_eq!(o.title, "ChatGPT Skydive is truly a game changer!");
+        assert_eq!(o.channel.as_deref(), Some("Maximilian Schwarzmüller"));
+        assert_eq!(
+            o.thumbnail.as_deref(),
+            Some("https://i.ytimg.com/vi/z_NSw3aLWwk/hqdefault.jpg")
+        );
+        assert_eq!(o.video_id.as_deref(), Some("z_NSw3aLWwk"));
+    }
+
+    #[test]
+    fn oembed_rejects_bad_or_insecure_answers() {
+        assert!(parse_oembed("not json").is_none());
+        assert!(parse_oembed(r#"{"author_name":"Nobody"}"#).is_none());
+        assert!(parse_oembed(r#"{"title":""}"#).is_none());
+        let insecure = parse_oembed(
+            r#"{"title":"Video","thumbnail_url":"http://i.ytimg.com/vi/x/hq.jpg"}"#,
+        )
+        .unwrap();
+        assert_eq!(insecure.thumbnail, None);
+        assert_eq!(insecure.video_id, None);
+    }
+
     // --- error classification -------------------------------------------------
 
     #[test]
@@ -698,6 +820,47 @@ mod tests {
             assert_eq!(attempts, 1, "no browser source, no retry ({config:?})");
             assert_eq!(calls, 1, "no browser source, no retry ({config:?})");
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_does_not_hang_on_a_grandchild_holding_the_pipes() {
+        let started = Instant::now();
+        let outcome = run(
+            std::path::Path::new("/bin/sh"),
+            &["-c".to_string(), "(sleep 2) & exit 0".to_string()],
+            &format!("grandchild-{}", std::process::id()),
+            Duration::from_secs(5),
+            None,
+        );
+        assert!(
+            matches!(outcome, RunOutcome::Failed(_)),
+            "no JSON on stdout, so this is a failure: {outcome:?}"
+        );
+        assert!(
+            started.elapsed() < Duration::from_millis(1800),
+            "must not wait for the inherited pipe: {:?}",
+            started.elapsed()
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_times_out_and_kills_a_hung_engine() {
+        let started = Instant::now();
+        let outcome = run(
+            std::path::Path::new("/bin/sh"),
+            &["-c".to_string(), "sleep 5".to_string()],
+            &format!("timeout-{}", std::process::id()),
+            Duration::from_millis(150),
+            None,
+        );
+        assert_eq!(outcome, RunOutcome::Timeout);
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "the timeout must return promptly: {:?}",
+            started.elapsed()
+        );
     }
 
     #[test]

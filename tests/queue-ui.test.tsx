@@ -100,6 +100,30 @@ describe("Queue UI", () => {
     });
   });
 
+  it("#59: a thumbnail failure leaves the row usable with its placeholder", async () => {
+    invokeMock.mockImplementation((cmd: string) =>
+      cmd === "fetch_thumbnail"
+        ? Promise.reject(new Error("remote image unavailable"))
+        : Promise.resolve({ jobs: [], recoveredPaused: 0, hold: null })
+    );
+    renderTab();
+    emit({
+      type: "queueJob",
+      job: job({
+        id: "thumb-fail",
+        title: "Still visible",
+        thumbnailUrl: "https://i.ytimg.com/vi/thumb-fail/hq.jpg",
+      }),
+    });
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("fetch_thumbnail", {
+        url: "https://i.ytimg.com/vi/thumb-fail/hq.jpg",
+      })
+    );
+    expect(screen.getByText("Still visible")).toBeInTheDocument();
+    expect(screen.queryByAltText("Thumbnail")).not.toBeInTheDocument();
+  });
+
   it("Q-14: a downloading row shows percent, bytes, speed and ETA", () => {
     renderTab();
     emit({

@@ -16,11 +16,13 @@ session can pick the work up without re-deriving it.
 | 02 | [Windows pipeline and a readable CI report](02_windows_pipeline_and_ci_report.context.md) | the NSIS pipeline, smoke checks that run the packaged engine, checksum-verified fetch for all three OSes, the `ci-report` branch — and eight failed runs in order |
 | 03 | [macOS universal DMG pipeline](03_macos_universal_dmg_pipeline.context.md) | the ffmpeg source for macOS and why, the universal build, the smoke check, signing hooks, why macOS 12 — and every failed attempt |
 | 04 | [Licensing correction, docs, icon, release job, v0.0.2](04_licensing_docs_icon_release_v0.0.2.context.md) | GPL-2 → GPL-3 correction enforced by the pipelines, the `Release` job and its dry run, screenshots, branding, the three merged PRs |
-| 05 | [The v0.0.2 tag, the failed Release job, handoff to v0.1.0](05_release_v0.0.2_and_handoff.context.md) | the tag and its run, why `Release` failed (the Linux artifact is nested), why 0.0.2 stays unreleased, the token episode, how the pull requests really came about, this context folder || 06 | [CI hygiene](06_ci_hygiene.context.md) | one run per push (no `pull_request` trigger), a concurrency group per ref, the automatic macOS re-queue and its nine stub scenarios, the v0.1.0 pre-flight |
+| 05 | [The v0.0.2 tag, the failed Release job, handoff to v0.1.0](05_release_v0.0.2_and_handoff.context.md) | the tag and its run, why `Release` failed (the Linux artifact is nested), why 0.0.2 stays unreleased, the token episode, how the pull requests really came about, this context folder |
+| 06 | [CI hygiene](06_ci_hygiene.context.md) | one run per push (no `pull_request` trigger), a concurrency group per ref, the automatic macOS re-queue and its nine stub scenarios, the v0.1.0 pre-flight |
 | 07 | [Brand — Winch](07_brand.context.md) | the name and its evidence, `brand/brand.json` + `brand/logo.svg` + palette, the `check-brand.sh` gate and its allowlist, the 0.0.x data migration with ten temp-dir tests, PLAN v2 — and the four bundler-path assumptions only a real runner can confirm |
 | 08 | [Platforms and settings schema v2](08_platforms_settings.context.md) | the platform profile table and the pure link classifier (P-1…P-7), settings schema v2 with the one migration function and the S-3 defaults table (S-1…S-5), the theme move into settings — and the two classifier bugs the tests caught |
 | 09 | [Per-platform auth, proxy, error classifier](09_auth_network_errors.context.md) | cookie source per platform with the pure A-2 chain, migration and validation (A-1…A-11), proxy validation/masking/test-connection (X-1…X-6), the one error classifier with real-captured phrases and the E-1…E-5 UI/history wiring — plus what the `--simulate` probes could and could not verify (`docs/platforms.md`) |
 | 10 | [Formats, files, metadata](10_formats_files.context.md) | the metadata-only preview command (M-2, 25 s + cancel), six output presets as a pure argv function (F-1…F-9 incl. the MKV rescue and the phase classifier), the template engine and triple-OS sanitizer (N-1…N-7), the `start_download` rewiring with typed folder/space outcomes, and the UI half: Downloads/Output settings sections, the outcome prompts, the async-command gate (U-7) and the real CSP with the thumbnail allowlist (V-2) |
+| 11 | [The missing iteration number (10 → 12)](11_missing_iteration_11.context.md) | a recorded placeholder for the number skipped between the formats/metadata iteration (10) and the queue engine (12), added so the index is contiguous and the context gate can enforce numbering |
 | 12 | [The queue engine](12_queue_engine.context.md) | the persistent job queue (Q-1…Q-13): job model with the tested transition table, FIFO scheduler with concurrency and per-platform caps, pause/resume/cancel/retry, automatic retries (15 s/60 s) for the transient classes, the stall watchdog, `queue.json` recovery (running → paused, waiting → held), the per-job folder/space/cookie/live checks, job-keyed events with the legacy mirror for the transition — and the host/clock/runner seams that make every rule a state-machine test |
 | 13 | [The queue UI](13_queue_ui.context.md) | the Download tab goes queue-first (PR 8's UI half): memoized job rows with the thumbnail hook, hold prose, retry countdown, N-7 prompt, E-1 error rows and the job menu, "Add to queue" (Q-1), collapsible batch headers (Q-2), the recovery banner (Q-11), the quit dialog (Q-10), the U-6 keyboard map — and the end-to-end removal of the legacy single-download path, the mirror replaced by the job-keyed log event |
 | 14 | [The release job: manifest, mirror, notification](14_release_job.context.md) | the schema-1 manifest (R-5/R-6) built from verified artifacts + notes front matter and published to the `releases` branch, the previous-release trap (`gh release list`, not tags), the rehearsal that exercises the manifest on every push, the stub-verified S3 mirror + CDN purge and the optional landing dispatch (C-5…C-7, S3-1…S3-6) |
@@ -32,7 +34,13 @@ session can pick the work up without re-deriving it.
 | 20 | [`main` is protected: the owner merges](20_branch_protection.context.md) | the owner's request to protect the default branch in both repos and to make his click the final word: the settings, why `enforce_admins` is off (GitHub forbids self-approval), how the retired fast-forward merge is replaced by branch → PR → green → hand over the link |
 | 21 | [The P1 fix batch (#43–#52) and v0.1.1](21_p1_fixes_v0.1.1.context.md) | the ten manual-test P1 issues: best video+audio selector (#43), `CREATE_NO_WINDOW` on every spawn (#44), newest queue item on top (#45), queue-row and preview thumbnails (#46), controlled technical-details toggle for WebView2 (#47), hover without movement (#48), larger responsive layout (#49), centred theme icon (#50), Windows Videos known folder default (#51), cookie-free schema v3 defaults with explicit-only cookie flags (#52) — plus the 0.1.1 version bump and notes |
 | 22 | [New-UI screenshots for the README and landing page](22_ui_screenshots_v0.1.1.context.md) | the owner's request after the v0.1.1 merge: dark/light 1600×1200 screenshots of the new UI captured from the built AppImage with a real profile, README links switched to `.github/release-notes/v0.1.1/`, and the 12 site webp variants regenerated |
-| 23 | [The v0.1.1 release: tag, publish, verification, handoff](23_v0.1.1_release.context.md) | tag run 49821140623, the Release job and published v0.1.1, C-12/C-13/C-14 verification (4/4 checksums, byte-identical `latest.json`, superseded v0.1.0 note, live site v0.1.1 + new screenshots), PR #54/site PR #8 merge, issue cleanup, and the new tracking issues #55/#56 (project board add blocked by `read:project` scope) |
+| 23 | [The v0.1.1 release: tag, publish, verification, handoff](23_v0.1.1_release.context.md) | tag run 49821140623, the Release job and published v0.1.1, C-12/C-13/C-14 verification (4/4 checksums, byte-identical `latest.json`, superseded v0.1.0 note, live site v0.1.1 + new screenshots), PR #54/site PR #8 merge, issue cleanup, and the new tracking issues #55/#56 (both added to the project board once the `project` scope was granted) |
+| 24 | [Context and docs freshness audit + gate](24_docs_freshness_gate.context.md) | issue #56: audit of CONTEXT/AGENTS/PLAN/README/context docs, stale facts fixed, missing template sections patched, gap-note 11, `scripts/check-context.mjs` + self-test wired into frontend CI, mechanical vs human audit boundary |
+| 25 | [YouTube metadata oEmbed fallback for titles and thumbnails](25_youtube_metadata_oembed.context.md) | issues #59/#60: cookie-free metadata bot-check root cause; oEmbed fallback in `Host::probe_metadata`; queue filename/thumbnail and History/JobThumb failure regression tests |
+| 26 | [Instagram Reels paste hang hardening](26_preview_hang_hardening.context.md) | issue #61: bounded metadata pipe collection after child exit, timeout/grandchild tests, 30 s preview watchdog with cancel and timeout sentence; live non-reproduction recorded |
+| 27 | [Compact 960×700 screenshots for README and landing](27_compact_screenshots.context.md) | issue #58: compact dark/light Download/History/Settings captures, README PNG replacement, 12 site webp variants and aspect-ratio update, site PR #9 with RU v0.1.2 changelog |
+| 28 | [Stability test coverage audit and additions](28_stability_test_coverage.context.md) | issue #55: module/test coverage map, cross-product preset invariant, migration idempotence, MIME sniffing, non-UTF8 stream and health spawn-retry fixes, P1 #43–#52 regression map, manual-only checks |
+| 29 | [v0.1.2 release preparation and handoff](29_v0.1.2_release_prep.context.md) | version 0.1.2 across five manifests, `.github/release-notes/v0.1.2.md`, docs refresh, site PR #9, gates green; tag/publish pending owner merge |
 
 ## How to add an iteration
 
@@ -62,3 +70,33 @@ Only verified statements belong here. Where something could not be verified,
 the file says so instead of guessing.
 
 
+
+## The mechanical gate and the human audit
+
+`node scripts/check-context.mjs` (and `scripts/test-check-context.mjs`, its
+self-test) runs in the `frontend` CI job. It is pure, offline and fast, and
+fails with a one-line `check-context: FAIL — <file>: <reason>` for:
+
+- an iteration file not listed in the index, an index row pointing at a
+  missing file, a file listed twice, or a number that disagrees with its
+  filename;
+- a gap in the numbering (`00`, `01`, … must be contiguous);
+- an iteration file missing its `# NN` title, header table, or one of the
+  seven template sections above;
+- a broken relative markdown link or image in `CONTEXT.md`, `AGENTS.md`,
+  `PLAN.md`, `README.md`, `docs/context/README.md`, `docs/verification.md`,
+  `docs/brand.md`, `docs/platforms.md`, `THIRD-PARTY-LICENSES.md` or any
+  iteration file;
+- a `scripts/*.sh|mjs|js` reference or inline path in `AGENTS.md` that does
+  not exist;
+- disagreement among the five versions (`package.json`, `package-lock.json`,
+  `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock`),
+  or a missing `.github/release-notes/v<version>.md` / missing
+  `<!-- pipelines -->` marker.
+
+It **cannot** judge truth. Prose facts — test counts, the current release,
+architecture descriptions, whether a "left open" item really is open, and
+whether a link target is the *right* document — remain a human/agent audit
+responsibility (rule 14 in `AGENTS.md`). The self-test proves the eight
+mechanical failure classes are caught; a green gate is necessary, not
+sufficient.

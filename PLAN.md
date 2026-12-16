@@ -8,7 +8,11 @@ A Tauri desktop GUI around yt-dlp: one link in, a file on your disk — YouTube,
   macOS pipelines and made all three platforms first-class. **v0.1.0**
   (2026-12-12) is the first stable release under the new name: platforms,
   formats, the queue, authorization, proxy, errors and history with file
-  actions; the ui-polish PR was sacrificed (issue #38).
+  actions; the ui-polish PR was sacrificed (issue #38). **v0.1.1**
+  (2026-12-16) fixed the ten manual-test issues #43–#52. **v0.1.2** is in
+  progress on `fix/v0.1.1-followups`: docs freshness gate (#56), compact
+  screenshots (#58), thumbnail/filename fixes (#59/#60), Reels hang hardening
+  (#61) and stability tests (#55).
 - **Built via:** grill-me interview — all decisions below are locked.
   Changes since are dated and listed under "Decision log" at the end.
 
@@ -208,3 +212,15 @@ Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → pr
   Chrome cookies for every download. Record:
   `docs/context/21_p1_fixes_v0.1.1.context.md`.
 
+- **2026-12-16** — **v0.1.1 shipped**: P1 batch #43–#52 (best video+audio
+  selector, Windows console hiding, newest-first display, queue thumbnails,
+  WebView2-safe details toggle, responsive layout, centred theme icon,
+  Windows Videos folder default, cookie-free schema v3 default); tag
+  `v0.1.1`, release notes and verification recorded in iteration 23.
+- **2026-12-16** — **v0.1.2 scope**: post-v0.1.1 follow-ups from the owner's
+  issues #55/#56/#58/#59/#60 plus #61 (Instagram Reels paste hang): docs
+  freshness gate, compact 960×700 screenshots, YouTube metadata oEmbed
+  fallback when the cookie-free probe hits a bot-check (title + thumbnail,
+  fixing URL-named files), bounded metadata pipe collection + preview
+  watchdog, and a targeted stability-test layer. No locked product decision
+  is reversed; v0.1.1's cookie-free default stays.

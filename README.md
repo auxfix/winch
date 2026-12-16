@@ -30,7 +30,7 @@ press the big orange button, done. ✨
 > yt-dlp, ffmpeg, ffprobe, deno — so there is nothing else to install:
 > download, install, paste a link. It just works. 🚀
 
-| 🧪 424 tests green | 🌍 4 platforms + friends | 📦 3 installers | 🎚️ 6 presets | 🧩 563 crates, licence-checked |
+| 🧪 446 tests green | 🌍 4 platforms + friends | 📦 3 installers | 🎚️ 6 presets | 🧩 563 crates, licence-checked |
 | :---: | :---: | :---: | :---: | :---: |
 | every push, all 3 OSes | YouTube · Instagram · VK · Rutube + the long tail | AppImage · .deb · exe · DMG | pick one, forget codecs | re-read from crates.io |
 
@@ -80,7 +80,7 @@ press the big orange button, done. ✨
 | Platform | Recognised from | Sign-in | What was verified |
 | --- | --- | --- | --- |
 | YouTube | `youtube.com`, `youtu.be`, `youtube-nocookie.com` | optional: browser cookies or `cookies.txt` | anonymous video, audio-only, best quality and playlists — yes; login-only videos — covered by tests with recorded engine output, not by a live run |
-| Instagram | `instagram.com` | a login is usually required: browser cookies or `cookies.txt` | the login wall itself — yes; a download with cookies — covered by tests with recorded engine output, not by a live run |
+| Instagram | `instagram.com` | a login is usually required: browser cookies or `cookies.txt` | the login wall itself — yes; a public Reel downloaded anonymously — yes (live, 2026-12-16); a download with cookies — covered by tests with recorded engine output, not by a live run |
 | VK | `vk.com`, `vk.ru`, `vkvideo.ru` | optional | the real failure shapes (restricted, deleted) — yes; an anonymous download — not verifiable from the build network |
 | Rutube | `rutube.ru` | optional | an anonymous video and the "video missing" failure — yes; playlists and format variants ride the generic path |
 | Any other site | everything yt-dlp supports | per site | whatever yt-dlp can do with the link |
@@ -185,28 +185,38 @@ skipped when it's present.
 <summary><b>Architecture</b></summary>
 
 ```
-┌─ Tauri v2 app ────────────────────────────────────────────┐
-│  React webview (Download | History | Settings)            │
-│        │ invoke() / download-event                        │
-│  Rust commands: get/set settings · set cookie file ·      │
-│   start_download · get_history · health_check ·           │
-│   engine_version · update_engine                          │
-│        │ spawn                                           │
-│  yt-dlp ── ffmpeg / ffprobe (media) · deno (YouTube JS)  │
-└───────────────────────────────────────────────────────────┘
+┌─ Tauri v2 app ─────────────────────────────────────────────┐
+│  React webview (Download | History | Settings)              │
+│        │ invoke() / download-event                          │
+│  Rust commands: preview + queue + history + settings +      │
+│   thumbnails + file actions · metadata/engine/health         │
+│        │ spawn                                              │
+│  yt-dlp ── ffmpeg / ffprobe (media) · deno (YouTube JS)    │
+└─────────────────────────────────────────────────────────────┘
 ```
 
-- `src/App.tsx` — shell (topbar, theme toggle, tabs, preflight banner); all
-  tabs stay mounted so an in-flight download survives tab switches.
-- `src/components/` — the three panels.
+- `src/App.tsx` — shell (topbar, theme toggle, tabs, preflight banner, quit
+  dialog, Ctrl/Cmd+1/2/3); all tabs stay mounted so state survives switches.
+- `src/components/` — the three panels plus `preview/`, `queue/` and
+  `history/`; every visible word lives in `src/strings.ts`.
 - `src-tauri/src/lib.rs` — Tauri commands, the `download-event` channel,
-  engine resolution.
+  engine resolution and the production `Host` seams.
+- `src-tauri/src/queue/` — persistent job model, FIFO scheduler, retries,
+  holds, recovery and the `Runner`/`Clock` test seams.
 - `src-tauri/src/downloader.rs` — argv builder, `--newline` parsers, the
-  subprocess runner.
+  tracked subprocess runner and `hide_console_window`.
+- `src-tauri/src/presets.rs` / `filenames.rs` / `metadata.rs` — six presets
+  and pure argv, template/sanitizer/collision helpers, bounded metadata
+  probe with cancellation and YouTube oEmbed fallback.
+- `src-tauri/src/platform.rs` / `auth.rs` / `proxy.rs` / `errors.rs` — link
+  classification, cookie-free-by-default auth chain, proxy resolution and the
+  one error classifier.
+- `src-tauri/src/thumbnail.rs` — the one allowlisted remote-image door.
 - `src-tauri/src/engine.rs` / `health.rs` — which yt-dlp runs and where its
-  sibling tools come from; the preflight.
-- `src-tauri/src/settings.rs` / `history.rs` / `updater.rs` — JSON stores and
-  the nightly updater.
+  sibling tools come from; the preflight identity probe.
+- `src-tauri/src/settings.rs` / `history.rs` / `updater.rs` — JSON stores
+  (schema v3 migration, 1,000-entry history with cached thumbnails, trash),
+  and the nightly updater.
 
 **Which engine runs:** a manual override from Settings → the nightly
 downloaded by *Update engine* (app-data) → the bundled one → bare `yt-dlp` on
@@ -231,11 +241,13 @@ All gates must be green at all times; fixes land as a RED→GREEN pass per
 unit:
 
 ```bash
-cd src-tauri && cargo test            # Rust: 270 tests
-npx vitest run                        # front-end: 154 tests
+cd src-tauri && cargo test            # Rust: 286 tests
+npx vitest run                        # front-end: 160 tests
 cd src-tauri && cargo clippy --all-targets   # no warnings
 npx tsc --noEmit                      # types clean
 bash scripts/check-brand.sh           # names/strings agree with brand/brand.json
+node scripts/check-context.mjs        # context/docs index, links, sections, versions, notes
+node scripts/test-check-context.mjs   # deliberate-failure self-test for the gate
 ```
 
 CI runs these gates plus the three bundle pipelines — Linux, Windows and

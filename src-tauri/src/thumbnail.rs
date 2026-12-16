@@ -168,7 +168,7 @@ pub(crate) fn image_mime(bytes: &[u8]) -> &'static str {
         "image/jpeg"
     } else if bytes.starts_with(b"GIF8") {
         "image/gif"
-    } else if bytes.len() > 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+    } else if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
         "image/webp"
     } else {
         "image/png"
@@ -228,6 +228,19 @@ mod tests {
         assert_eq!(https_host("https://user:pw@i.ytimg.com/x.jpg"), None);
         assert_eq!(https_host("file:///etc/passwd"), None);
         assert_eq!(https_host("https://"), None);
+    }
+
+    #[test]
+    fn image_mime_sniffs_png_jpeg_gif_and_webp() {
+        assert_eq!(image_mime(&[0x89, b'P', b'N', b'G', 0x0d]), "image/png");
+        assert_eq!(image_mime(&[0xFF, 0xD8, 0xFF]), "image/jpeg");
+        assert_eq!(image_mime(b"GIF89a"), "image/gif");
+        assert_eq!(image_mime(b"RIFF\x00\x00\x00\x00WEBP"), "image/webp");
+        // unknown or truncated payloads fall back to PNG so <img> can show
+        // its placeholder via the error path rather than breaking the row
+        assert_eq!(image_mime(b"not an image"), "image/png");
+        assert_eq!(image_mime(&[]), "image/png");
+        assert_eq!(data_url(&[0x89, b'P', b'N', b'G']), "data:image/png;base64,iVBORw==");
     }
 
     #[test]

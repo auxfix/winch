@@ -315,6 +315,28 @@ describe("History thumbnails (H-2, rule 17)", () => {
     );
   });
 
+  it("#59: a failed cached-thumbnail load falls back to the placeholder, never a broken image", async () => {
+    const row = {
+      ...NEW_COMPLETED,
+      id: "job-59",
+      thumbPath: "/app-data/thumbnails/job-59",
+    };
+    invokeMock.mockImplementation((cmd: string) => {
+      if (cmd === "get_history") return Promise.resolve([row]);
+      if (cmd === "load_cached_thumbnail") {
+        return Promise.reject(new Error("missing cache file"));
+      }
+      return Promise.resolve([]);
+    });
+    render(<HistoryTab />);
+    expect(await screen.findByText("A day in the mountains")).toBeInTheDocument();
+    await waitFor(() =>
+      expect(invokeMock).toHaveBeenCalledWith("load_cached_thumbnail", { id: "job-59" }),
+    );
+    await waitFor(() => expect(screen.getByTestId("thumb-fallback")).toBeInTheDocument());
+    expect(screen.queryByTestId("history-thumb")).not.toBeInTheDocument();
+  });
+
   it("never fetches for rows without a cached copy and leaves the placeholder", async () => {
     invokeMock.mockResolvedValue([ENTRY_OK, NEW_FAILED]);
     render(<HistoryTab />);

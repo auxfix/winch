@@ -411,6 +411,7 @@ export const PREVIEW = {
     "This playlist has more than 200 entries — adding them all takes a while and fills the queue.",
   addSelected: (n: number) => `Add ${n} to queue`,
   retryFetch: "Try again",
+  timeout: "The link took too long to preview.",
   duration: "Duration",
 } as const;
 

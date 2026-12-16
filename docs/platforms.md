@@ -30,6 +30,13 @@ bundled engine **read-only** (`--simulate`, nothing downloaded).
 | profile pages | not probed (extractor `instagram:user` is marked CURRENTLY BROKEN upstream; see the platform's known-limitations text and PR 3) |
 | with cookies | **not verifiable** — no Instagram account was available for this run; the A-4 retry chain and cookie-file path are covered by unit tests with fixture output instead. |
 
+**Update 2026-12-16:** a public Reel ([`https://www.instagram.com/reels/DhAefkaTxkj/`](https://www.instagram.com/reels/DhAefkaTxkj/))
+was extracted anonymously in ~3–4 s by local yt-dlp `2026.12.10.232943` and
+the AppImage-bundled `2026.12.14.235905`, and previewed/downloaded through the
+v0.1.1 Linux AppImage (~4 s preview, ~6 s mp3/video) on 2026-12-16. The
+2026-12-12 login-wall probe above remains accurate for the restricted post it
+used; login-only content still needs cookies (unverified with an account).
+
 ## VK
 
 | Case | Result | Evidence |

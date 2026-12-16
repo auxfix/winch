@@ -14,9 +14,11 @@ npm run build                           # tsc + vite build (typecheck gate)
 cd src-tauri && cargo test              # Rust unit tests (live beside the code)
 cd src-tauri && cargo clippy --all-targets   # MUST stay warning-free
 bash scripts/check-brand.sh             # brand gate (needs `git add` first: it greps tracked files)
+node scripts/check-context.mjs          # context/docs gate (index, links, sections, versions, notes)
+node scripts/test-check-context.mjs     # gate self-test: 8 deliberate failures are caught
 ```
 
-All five are green in CI (`-D warnings` on clippy). A change that breaks any
+All seven are green in CI (`-D warnings` on clippy). A change that breaks any
 gate is not done. **No `cargo fmt` gate — the codebase is intentionally not
 rustfmt-formatted; do not reformat en masse.**
 
@@ -107,6 +109,17 @@ start such commands with `unset ARGV0;`.
     the evidence (commit, PR and run links, test counts), how to work with
     the result, what is left open. Write down only what you verified, and
     name what you could not. `docs/context/02_…` is the example to follow.
+    `node scripts/check-context.mjs` (in the `frontend` CI job) mechanically
+    checks the index (every file listed once, every row resolves, numbers
+    contiguous), the header table and seven required sections of every
+    iteration file, relative links/images across the docs, paths/scripts
+    referenced by `AGENTS.md`, agreement of the five version manifests, and
+    `.github/release-notes/v<version>.md` containing `<!-- pipelines -->`.
+    It cannot check whether prose is *true*: test counts, release state and
+    architecture descriptions still need the human/agent audit this rule
+    demands. Add the index row and context file in the same change as any
+    version bump (the gate fails if the notes file for the manifest version
+    is missing).
 15. **`brand/brand.json` is the single source of truth for the brand**: name
     (`Winch`), slug (`winch`), identifier (`com.auxfix.winch`), tagline,
     one-liner, links, attribution, disclaimer. `scripts/check-brand.sh` (runs
@@ -470,8 +483,17 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   twice on 2026-12-16, runs 49827755120 and 49829935619). The build is fine:
   re-run the run with `gh run rerun <id> --repo auxfix/winch-site`; it
   succeeds. Don't change the workflow for it.
-- **The `gh` token has no `read:project` scope.** `gh project ...` fails
-  with "missing required scopes [read:project]"; adding an issue to the
-  owner's project board (#3) needs the GitHub UI or an interactive
-  `gh auth refresh -s read:project`. Record it, don't try to work around it.
+- **Project board access** — the dev-machine `gh` token was refreshed on
+  2026-12-16 with `project`/`read:project` scopes (`gist, project, read:org,
+  repo, workflow`), so `gh project` and item edits on board #3 work. A token
+  without those scopes fails with "missing required scopes [read:project]";
+  fix it with `gh auth refresh --hostname github.com -s read:project,project`
+  rather than working around it.
+- **`node scripts/check-context.mjs` is strict about context structure** —
+  every `docs/context/NN_*.context.md` needs a header table near the top and
+  the seven template sections (request, what was built, why, what went
+  wrong, evidence, how to work, left open); historical wording is accepted
+  through per-section synonyms, and `00_v0.0.1_baseline.context.md` is exempt.
+  If you bump the manifest version, add `.github/release-notes/vX.Y.Z.md`
+  with the `<!-- pipelines -->` marker in the same change or the gate fails.
 

@@ -85,17 +85,18 @@ Recorded verbatim (engine output, exit codes) in [`platforms.md`](platforms.md).
 - **A login-only YouTube video** (age-gated, members-only): no stable public
   link was available and no account was used. The sign-in path is covered by
   unit tests with recorded engine output only.
-- **Instagram with cookies, and any Instagram download**: no Instagram
-  account was available. The login wall was verified live; everything past it
-  is unit-tested only.
+- **Instagram with cookies, and login-only Instagram posts**: no Instagram
+  account was available. The login wall was verified live on 2026-12-12; a
+  public Reel was downloaded anonymously live on 2026-12-16 (§6), while
+  everything behind a login remains unit-tested only.
 - **An anonymous VK video download**: VK served its video catalog only after
   login from this network. VK's failure shapes were verified live; a
   successful VK download was not.
-- **Video presets end-to-end** (Video · Universal MP4, Video · Best quality,
-  M4A, Custom): the live runs above used Audio · MP3 only. The argument
-  builder, the merge/MKV rescue and the re-encode rules are unit-tested
-  against recorded engine output; no video file was produced through the
-  window before the tag.
+- **Video presets end-to-end**: the v0.1.1 live run produced a Video ·
+  Universal MP4 at 720p through the window (§1b); Audio · MP3, M4A,
+  Video · Best quality and Custom were not each driven live end-to-end. The
+  argument builder, the merge/MKV rescue and the re-encode rules are
+  unit-tested against recorded engine output.
 - **The windowed app on Windows and macOS**: each pipeline builds, installs
   or mounts its bundle and runs the bundled engine from it in CI; no human
   clicked through the app on those systems, and neither did this run.
@@ -139,3 +140,33 @@ proxy in Settings first — Winch never installs or changes one.
   files from iteration 22 byte-for-byte.
 - Not verified: the windowed app on real Windows/macOS desktops (same
   limitation as §3); signing/notarization (no secrets).
+
+## 6. v0.1.2 follow-up checks (2026-12-16)
+
+- **YouTube oEmbed fallback (#59/#60):** live `GET
+  https://www.youtube.com/oembed?url=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dz_NSw3aLWwk&format=json`
+  returned HTTP 200 with title `ChatGPT Skydive is truly a game changer!`,
+  author `Maximilian Schwarzmüller` and thumbnail
+  `https://i.ytimg.com/vi/z_NSw3aLWwk/hqdefault.jpg` — the shape pinned by
+  `metadata::tests::parses_oembed_title_channel_thumbnail_and_id`. The
+  branch AppImage was not rebuilt for a live YouTube download; the queue
+  filename/thumbnail regression tests and oEmbed parser tests cover the
+  mapping.
+- **Instagram Reel URI (#61):** `https://www.instagram.com/reels/DhAefkaTxkj/`
+  extracted in ~3–4 s with local yt-dlp `2026.12.10.232943` and the
+  AppImage-bundled `2026.12.14.235905` (direct and through the local socks
+  proxy). The v0.1.1 Linux AppImage preview showed the title, channel,
+  resolutions and thumbnail in ~4 s; mp3 and video downloads finished in ~6 s
+  and wrote history. **No hang reproduced** on Linux/Xvfb. Clipboard paste
+  via a custom X11 helper was inconclusive (WebKitGTK requested its custom
+  pasteboard format), so the URL was typed. Hardening is covered by the Rust
+  grandchild-pipe/timeout tests and the preview watchdog vitest.
+- **Compact screenshots (#58):** captures are 960×700; README PNGs replaced
+  and the 12 landing webp variants are 1600×1167/800×583. Site checks: 40
+  tests, typecheck 0 errors, build 6 pages. Live site hash verification is
+  pending merge of winch-site PR #9.
+- **v0.1.2 release:** version 0.1.2 and the release notes exist on the
+  branch; the tag, release assets and C-12/C-13/C-14 checks are pending the
+  owner's merge of the PR (main is protected).
+- Not re-verified live: Windows/macOS windowed app, real desktop trash and
+  file actions, login-only platform flows, signing/notarization.

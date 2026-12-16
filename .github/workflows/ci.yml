@@ -25,7 +25,7 @@ env:
 
 jobs:
   frontend:
-    name: Frontend (vitest + typecheck + build + brand)
+    name: Frontend (vitest + typecheck + build + brand + context)
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +41,10 @@ jobs:
         run: bash scripts/ci-step.sh build npm run build
       - name: Brand gate (everything agrees with brand/brand.json)
         run: bash scripts/ci-step.sh check-brand bash scripts/check-brand.sh
+      - name: Context gate (index, links, sections, versions, notes)
+        run: bash scripts/ci-step.sh check-context node scripts/check-context.mjs
+      - name: Context gate self-test (deliberate failures are caught)
+        run: bash scripts/ci-step.sh test-check-context node scripts/test-check-context.mjs
       - name: Mirror scripts against a stub aws/curl (no cloud, no secrets)
         run: bash scripts/ci-step.sh test-mirror bash scripts/test-mirror.sh
       - uses: ./.github/actions/ci-report
