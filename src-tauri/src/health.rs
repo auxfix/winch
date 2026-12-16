@@ -130,12 +130,12 @@ pub fn looks_like_ytdlp(version_output: &str) -> bool {
 /// Run `<engine> --version` with a hard timeout (a wrong binary may hang).
 /// Returns the trimmed stdout on success.
 pub fn probe_engine_version(path: &Path, timeout: std::time::Duration) -> Option<String> {
-    let mut child = std::process::Command::new(path)
-        .arg("--version")
+    let mut cmd = std::process::Command::new(path);
+    cmd.arg("--version")
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .ok()?;
+        .stderr(std::process::Stdio::null());
+    crate::downloader::hide_console_window(&mut cmd);
+    let mut child = cmd.spawn().ok()?;
     let deadline = std::time::Instant::now() + timeout;
     loop {
         match child.try_wait() {

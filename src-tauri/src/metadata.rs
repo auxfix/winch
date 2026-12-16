@@ -28,7 +28,7 @@ pub const PLAYLIST_PREVIEW: u32 = 100;
 #[derive(Debug, Clone, Default)]
 pub struct MetadataConfig {
     pub cookie_file: Option<String>,
-    /// "none" | "browser"; None behaves as browser (back-compat).
+    /// "none" | "browser"; None behaves as none (no cookie flags).
     pub cookie_mode: Option<String>,
     pub proxy: Option<String>,
     pub impersonate: bool,
@@ -50,9 +50,7 @@ pub fn metadata_args(config: &MetadataConfig, url: &str) -> Vec<String> {
     .collect();
     if let Some(file) = &config.cookie_file {
         args.extend(["--cookies".to_string(), file.clone()]);
-    } else if matches!(config.cookie_mode.as_deref(), Some("browser") | Some("chrome"))
-        || config.cookie_mode.is_none()
-    {
+    } else if matches!(config.cookie_mode.as_deref(), Some("browser") | Some("chrome")) {
         args.extend(["--cookies-from-browser".to_string(), "chrome".to_string()]);
     }
     if let Some(addr) = &config.proxy {
@@ -257,10 +255,11 @@ pub fn classify_failure(tail: &str, platform: Platform) -> ClassifiedError {
 }
 
 /// Whether this config reads the browser's cookie store: no cookies.txt
-/// file and a mode that is not "none" (`None` behaves as browser for
-/// back-compat, exactly as in [`metadata_args`]).
+/// file and an explicit browser mode (`None` means no cookies and never
+/// retries — #52).
 fn uses_browser_cookies(config: &MetadataConfig) -> bool {
-    config.cookie_file.is_none() && !matches!(config.cookie_mode.as_deref(), Some("none"))
+    config.cookie_file.is_none()
+        && matches!(config.cookie_mode.as_deref(), Some("browser") | Some("chrome"))
 }
 
 /// The fallback probe config: the same run, signed out (A-4).
@@ -346,6 +345,7 @@ pub fn run(
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
+    crate::downloader::hide_console_window(&mut cmd);
     if let Some(p) = env_path {
         cmd.env("PATH", p);
     }
@@ -489,15 +489,23 @@ mod tests {
         assert_eq!(args[pos + 1], "socks5h://127.0.0.1:9050");
         assert!(args.contains(&"--impersonate".to_string()));
 
-        // negative: no proxy, impersonate off → neither flag appears
+        // negative: no proxy, impersonate off, no cookie source → none of
+        // those flags appear (#52: default is cookie-free)
         let plain = metadata_args(
             &MetadataConfig { impersonate: false, ..MetadataConfig::default() },
             "https://youtu.be/abc",
         );
         assert!(!plain.contains(&"--proxy".to_string()));
         assert!(!plain.contains(&"--impersonate".to_string()));
-        // default mode falls back to the Chrome store (0.0.x behavior)
-        assert!(plain.contains(&"--cookies-from-browser".to_string()));
+        assert!(!plain.contains(&"--cookies-from-browser".to_string()));
+        assert!(!plain.contains(&"--cookies".to_string()));
+        // an explicit browser mode still passes the Chrome store
+        let browser = metadata_args(&browser_config(), "https://youtu.be/abc");
+        let i = browser
+            .iter()
+            .position(|a| a == "--cookies-from-browser")
+            .unwrap();
+        assert_eq!(browser[i + 1], "chrome");
     }
 
     // --- JSON parsing fixtures ----------------------------------------------

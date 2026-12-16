@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
 
 /// `system | light | dark` (S-3 Interface). `null`/missing in the file
 /// behaves as System — there is no carry-over from a 0.0.x install: its
@@ -75,7 +75,8 @@ pub struct Settings {
     /// A cookie source per first-class platform + the Other-sites profile.
     pub auth: AuthSettings,
     pub cookie_file: Option<String>,
-    /// "none" | "chrome" | "file"; absent (legacy) behaves as chrome.
+    /// "none" | "chrome" | "file"; legacy 0.0.x field — runtime reads `auth`
+    /// (absent means no cookies, #52).
     pub cookie_mode: Option<String>,
     /// Manual engine-binary override; empty string means "auto chain".
     pub engine_path: Option<String>,
@@ -115,7 +116,7 @@ impl Default for Settings {
             theme: Some(Theme::System),
             auth: AuthSettings::table(),
             cookie_file: None,
-            cookie_mode: None, // caller treats None as chrome
+            cookie_mode: None, // legacy key; absent means no cookies
             engine_path: None,
             extra: Map::new(),
         }
@@ -135,15 +136,15 @@ pub struct CookieSource {
 
 impl Default for CookieSource {
     fn default() -> Self {
-        Self { mode: "default".into(), path: None }
+        Self { mode: "none".into(), path: None }
     }
 }
 
 /// A cookie source per first-class platform plus the Other-sites profile
-/// (A-1). The DEFAULT TABLE (S-4) is `table()`: first-class rows say
-/// `default` and the Other profile says `browser` — that keeps the 0.0.x
-/// behavior (Chrome everywhere) while every row stays individually
-/// overridable.
+/// (A-1). The DEFAULT TABLE (S-4) is `table()`: cookie-free (#52) —
+/// first-class rows say `default` and inherit the Other profile, which is
+/// `none`. Chrome's cookie store is touched only when the user configures a
+/// browser source.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AuthSettings {
@@ -157,11 +158,11 @@ pub struct AuthSettings {
 impl AuthSettings {
     pub fn table() -> Self {
         Self {
-            youtube: CookieSource::default(),
-            instagram: CookieSource::default(),
-            vk: CookieSource::default(),
-            rutube: CookieSource::default(),
-            other: CookieSource { mode: "browser".into(), path: None },
+            youtube: CookieSource { mode: "default".into(), path: None },
+            instagram: CookieSource { mode: "default".into(), path: None },
+            vk: CookieSource { mode: "default".into(), path: None },
+            rutube: CookieSource { mode: "default".into(), path: None },
+            other: CookieSource::default(),
         }
     }
 }
@@ -242,9 +243,9 @@ pub(crate) fn atomic_write(path: &std::path::Path, bytes: &[u8]) -> Result<(), S
 const NOTICE: &str = "Some settings had invalid values and were reset to their defaults.";
 
 /// The ONE migration function every load passes through (S-1). Accepts the
-/// version-less 0.0.x format, the current v2 format, and anything in
-/// between: unknown keys survive, invalid values fall back to their default
-/// and produce exactly one notice.
+/// version-less 0.0.x format, the v2 format, the current v3 format, and
+/// anything in between: unknown keys survive, invalid values fall back to
+/// their default and produce exactly one notice.
 pub fn migrate(raw: Value) -> LoadedSettings {
     let mut obj = match raw {
         Value::Object(map) => map,
@@ -252,7 +253,17 @@ pub fn migrate(raw: Value) -> LoadedSettings {
     };
     match obj.get("schemaVersion").and_then(Value::as_u64) {
         // version-less file: the 0.0.x format
-        None => legacy_to_v2(&mut obj),
+        None => legacy_to_v3(&mut obj),
+        // v2: cookie defaults were Chrome everywhere (#52); rewrite the
+        // untouched default table to cookie-free before parsing
+        Some(2) => {
+            migrate_v2_to_v3(&mut obj);
+            let (settings, invalid) = sanitize_and_parse(&mut obj);
+            LoadedSettings {
+                settings,
+                notice: invalid.then_some(NOTICE.to_string()),
+            }
+        }
         // current (or future) version: load what we know, keep the rest
         Some(_) => {
             let (settings, invalid) = sanitize_and_parse(&mut obj);
@@ -264,26 +275,36 @@ pub fn migrate(raw: Value) -> LoadedSettings {
     }
 }
 
-/// Map the 0.0.x settings into v2: carry the four legacy keys (type-checked)
-/// and default everything else, theme included (System — the old webview
-/// choice is unreachable). A-3: the 0.0.x global cookie source becomes BOTH
-/// YouTube's source and the Other-sites default (0.0.x applied it to every
-/// link); Instagram, VK and Rutube start as `default` and inherit it.
-fn legacy_to_v2(obj: &mut Map<String, Value>) -> LoadedSettings {
+/// Map the 0.0.x settings into the current schema: carry the four legacy
+/// keys (type-checked) and default everything else, theme included (System
+/// — the old webview choice is unreachable). A-3: the 0.0.x global cookie
+/// source becomes BOTH YouTube's source and the Other-sites default (0.0.x
+/// applied it to every link); Instagram, VK and Rutube start as `default`
+/// and inherit it. #52: an absent `cookie_mode` (the old default was
+/// Chrome) migrates to cookie-free unless the file names an explicit source.
+fn legacy_to_v3(obj: &mut Map<String, Value>) -> LoadedSettings {
     let mut settings = Settings::default();
     let mut invalid = false;
     settings.save_path = opt_string(obj, "save_path", &mut invalid);
     settings.cookie_file = opt_string(obj, "cookie_file", &mut invalid);
     settings.engine_path = opt_string(obj, "engine_path", &mut invalid);
     settings.cookie_mode = opt_enum(obj, "cookie_mode", &["none", "chrome", "file"], &mut invalid);
-    // the legacy source; an absent cookie_mode behaves as chrome
+    let has_file = settings
+        .cookie_file
+        .as_deref()
+        .map(|p| !p.trim().is_empty())
+        .unwrap_or(false);
     let source = match settings.cookie_mode.as_deref() {
         Some("none") => CookieSource { mode: "none".into(), path: None },
+        Some("chrome") => CookieSource { mode: "browser".into(), path: None },
         Some("file") => CookieSource {
             mode: "file".into(),
             path: settings.cookie_file.clone().filter(|p| !p.trim().is_empty()),
         },
-        _ => CookieSource { mode: "browser".into(), path: None },
+        // absent: an explicit cookies.txt file still counts as configured
+        None if has_file => CookieSource { mode: "file".into(), path: settings.cookie_file.clone() },
+        None => CookieSource { mode: "none".into(), path: None },
+        Some(_) => unreachable!("opt_enum admits only known modes"),
     };
     settings.auth.youtube = source.clone();
     settings.auth.other = source;
@@ -291,6 +312,78 @@ fn legacy_to_v2(obj: &mut Map<String, Value>) -> LoadedSettings {
         settings,
         notice: invalid.then_some(NOTICE.to_string()),
     }
+}
+
+/// v2 → v3 (#52): v2's default auth table was "browser" everywhere
+/// (`default` first-class rows inheriting the Other profile's `browser`).
+/// A file that still carries exactly that untouched default table is
+/// rewritten to the cookie-free v3 default; a user who touched any row keeps
+/// their sources. A v2 file with no `auth` key (or a non-object one) gets the
+/// v3 defaults; an explicit legacy `cookie_mode`/`cookie_file` is honored.
+fn migrate_v2_to_v3(obj: &mut Map<String, Value>) {
+    obj.insert("schemaVersion".into(), Value::from(SCHEMA_VERSION));
+    match obj.get("auth") {
+        None | Some(Value::Null) => {
+            let cookie_file = obj
+                .get("cookie_file")
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|p| !p.is_empty())
+                .map(str::to_string);
+            let mode = obj.get("cookie_mode").and_then(Value::as_str);
+            let source = match mode {
+                Some("none") => Some(serde_json::json!({"mode": "none", "path": null})),
+                Some("chrome") => Some(serde_json::json!({"mode": "browser", "path": null})),
+                Some("file") => Some(serde_json::json!({"mode": "file", "path": cookie_file})),
+                None if cookie_file.is_some() => {
+                    Some(serde_json::json!({"mode": "file", "path": cookie_file}))
+                }
+                _ => None,
+            };
+            if let Some(source) = source {
+                let mut auth = Map::new();
+                auth.insert("youtube".into(), source.clone());
+                auth.insert("other".into(), source);
+                obj.insert("auth".into(), Value::Object(auth));
+            }
+        }
+        Some(Value::Object(_)) => {
+            if let Some(Value::Object(auth)) = obj.get_mut("auth")
+                && is_v2_default_auth(auth)
+            {
+                auth.insert("other".into(), serde_json::json!({"mode": "none", "path": null}));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Whether an `auth` object is exactly the old v2 default table: every
+/// first-class row `default` (or absent) with no path, Other `browser` with
+/// no path.
+fn is_v2_default_auth(auth: &Map<String, Value>) -> bool {
+    let first_class_default = ["youtube", "instagram", "vk", "rutube"].iter().all(|k| {
+        match auth.get(*k) {
+            None | Some(Value::Null) => true,
+            Some(Value::Object(source)) => {
+                let mode_ok = match source.get("mode") {
+                    None | Some(Value::Null) => true,
+                    Some(Value::String(m)) => m == "default",
+                    _ => false,
+                };
+                mode_ok && matches!(source.get("path"), None | Some(Value::Null))
+            }
+            _ => false,
+        }
+    });
+    let other_default = match auth.get("other") {
+        Some(Value::Object(source)) => {
+            matches!(source.get("mode"), Some(Value::String(m)) if m == "browser")
+                && matches!(source.get("path"), None | Some(Value::Null))
+        }
+        _ => false,
+    };
+    first_class_default && other_default
 }
 
 fn opt_string(obj: &Map<String, Value>, key: &str, invalid: &mut bool) -> Option<String> {
@@ -480,7 +573,7 @@ mod tests {
     #[test]
     fn s3_defaults_table() {
         let d = Settings::default();
-        assert_eq!(d.schema_version, 2);
+        assert_eq!(d.schema_version, 3);
         assert_eq!(d.save_path, None, "Download folder: the system Downloads folder");
         assert_eq!(d.filename_template, "{title}", "Filename template");
         assert!(d.subfolders, "Subfolders: on");
@@ -497,8 +590,8 @@ mod tests {
         assert_eq!(d.proxy, "", "Proxy: empty");
         assert_eq!(d.proxy_overrides, ProxyOverrides::default(), "no per-platform proxy overrides");
         assert_eq!(d.theme, Some(Theme::System), "Theme: system");
-        // A-1/A-3 defaults: first-class rows inherit the Other profile; the
-        // Other profile keeps the 0.0.x behavior (Chrome everywhere)
+        // A-1/A-3/#52 defaults: first-class rows inherit the Other profile;
+        // the Other profile is cookie-free (no Chrome touch unless configured)
         for (name, source) in [
             ("youtube", &d.auth.youtube),
             ("instagram", &d.auth.instagram),
@@ -508,10 +601,10 @@ mod tests {
             assert_eq!(source.mode, "default", "{name}: default (inherits Other)");
             assert_eq!(source.path, None);
         }
-        assert_eq!(d.auth.other.mode, "browser", "Other sites: Chrome");
+        assert_eq!(d.auth.other.mode, "none", "Other sites: no cookies");
         assert_eq!(d.auth.other.path, None);
         assert_eq!(d.cookie_file, None);
-        assert_eq!(d.cookie_mode, None, "cookie_mode: absent behaves as chrome");
+        assert_eq!(d.cookie_mode, None, "cookie_mode: absent means no cookies");
         assert_eq!(d.engine_path, None, "Engine override: auto chain");
         assert!(d.extra.is_empty());
     }
@@ -640,9 +733,66 @@ mod tests {
 
     #[test]
     fn unknown_schema_version_still_loads_preserving_keys() {
-        let loaded = load_str(r#"{"schemaVersion": 3, "save_path": "/future"}"#);
+        let loaded = load_str(r#"{"schemaVersion": 4, "save_path": "/future"}"#);
         assert_eq!(loaded.settings.save_path.as_deref(), Some("/future"));
         assert_eq!(loaded.notice, None);
+    }
+
+    // --- #52: v2's untouched Chrome default table migrates to cookie-free ---
+
+    #[test]
+    fn v2_untouched_default_auth_migrates_to_cookie_free() {
+        let loaded = load_str(
+            r#"{
+                "schemaVersion": 2,
+                "auth": {
+                    "youtube": { "mode": "default", "path": null },
+                    "instagram": { "mode": "default", "path": null },
+                    "vk": { "mode": "default", "path": null },
+                    "rutube": { "mode": "default", "path": null },
+                    "other": { "mode": "browser", "path": null }
+                }
+            }"#,
+        );
+        assert_eq!(loaded.settings.auth, AuthSettings::table());
+        assert_eq!(loaded.settings.auth.other.mode, "none");
+        assert_eq!(loaded.notice, None);
+    }
+
+    #[test]
+    fn v2_configured_auth_is_kept_as_is() {
+        let loaded = load_str(
+            r#"{
+                "schemaVersion": 2,
+                "auth": {
+                    "youtube": { "mode": "file", "path": "/yt.txt" },
+                    "instagram": { "mode": "default", "path": null },
+                    "vk": { "mode": "default", "path": null },
+                    "rutube": { "mode": "default", "path": null },
+                    "other": { "mode": "browser", "path": null }
+                }
+            }"#,
+        );
+        assert_eq!(loaded.settings.auth.youtube.mode, "file");
+        assert_eq!(loaded.settings.auth.youtube.path.as_deref(), Some("/yt.txt"));
+        assert_eq!(loaded.settings.auth.other.mode, "browser", "user's Other choice kept");
+        assert_eq!(loaded.notice, None);
+    }
+
+    #[test]
+    fn v2_file_without_auth_key_is_cookie_free() {
+        let loaded = load_str(r#"{"schemaVersion": 2, "save_path": "/x"}"#);
+        assert_eq!(loaded.settings.auth, AuthSettings::table());
+        assert_eq!(loaded.notice, None);
+    }
+
+    #[test]
+    fn v2_file_without_auth_honors_an_explicit_legacy_source() {
+        let loaded = load_str(r#"{"schemaVersion": 2, "cookie_mode": "chrome"}"#);
+        assert_eq!(loaded.settings.auth.youtube.mode, "browser");
+        assert_eq!(loaded.settings.auth.other.mode, "browser");
+        let none = load_str(r#"{"schemaVersion": 2}"#);
+        assert_eq!(none.settings.auth.other.mode, "none");
     }
 
     // --- store behavior (unchanged contract, through migrate) --------------
@@ -722,11 +872,11 @@ mod tests {
     }
 
     #[test]
-    fn cookie_mode_persists_and_defaults_to_chrome_semantics() {
+    fn cookie_mode_persists_and_absent_means_none() {
         let path = temp_dir("cookie_mode");
         let store = SettingsStore::new(&path);
         let mut s = store.load();
-        assert_eq!(s.cookie_mode, None); // caller treats None as chrome
+        assert_eq!(s.cookie_mode, None); // absent means no cookies
         s.cookie_mode = Some("none".into());
         store.save(&s).unwrap();
         let reloaded = SettingsStore::new(&path).load();
@@ -772,7 +922,7 @@ mod tests {
         assert_eq!(s.auth.youtube.mode, "default", "bad mode → row default");
         assert_eq!(s.auth.instagram.mode, "default", "non-object row → row default");
         assert_eq!(s.auth.vk.mode, "default", "bad path type → row default");
-        assert_eq!(s.auth.other.mode, "browser", "untouched row kept");
+        assert_eq!(s.auth.other.mode, "none", "untouched row kept (cookie-free default)");
         assert_eq!(loaded.notice.as_deref(), Some(NOTICE));
     }
 

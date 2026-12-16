@@ -197,4 +197,14 @@ Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → pr
   command was in flight; history records the finished file's size, not the
   streamed total; thumbnail fetches use the platform's proxy resolution
   (override, else global). PR 10 (ui-polish) was sacrificed under §9.
+- **2026-12-16** — **cookie-free default (v0.1.1, issues #52, #43–#51)**:
+  the owner's manual-test issue #52 asked for the first download to run
+  without cookies at all and to touch a browser cookie store only when a
+  site asks for credentials. Accepted: settings schema **v3** with all
+  platforms defaulting to no cookie source; `--cookies-from-browser` /
+  `--cookies` are added only when the user explicitly chooses browser or a
+  file; untouched v2 default auth tables migrate to cookie-free while
+  configured rows are kept. This supersedes the v0.1.0 default of reading
+  Chrome cookies for every download. Record:
+  `docs/context/21_p1_fixes_v0.1.1.context.md`.
 

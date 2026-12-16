@@ -21,6 +21,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 }));
 
 import DownloadTab from "../src/components/DownloadTab";
+import { clearPreviewThumbCache } from "../src/components/preview/PreviewCard";
 import {
   clearPreviewCache,
   type PreviewInfo,
@@ -109,6 +110,7 @@ beforeEach(() => {
   invokeMock.mockReset();
   handlers.length = 0;
   clearPreviewCache();
+  clearPreviewThumbCache();
   metadata = VIDEO;
   authRows = [];
   cap = 1080;
@@ -167,6 +169,19 @@ describe("Download tab preview (M-1, M-7)", () => {
     expect(screen.getByTestId("preview-title")).toHaveTextContent("A clip");
     expect(screen.getByText("Chan")).toBeInTheDocument();
     expect(screen.getByText("Rutube")).toBeInTheDocument();
+  });
+
+  it("loads the preview thumbnail through fetch_thumbnail and renders its data URL", async () => {
+    render(<DownloadTab />);
+    paste(CLIP);
+    await screen.findByTestId("preview-card");
+    await waitFor(() =>
+      expect(screen.getByAltText("Thumbnail")).toHaveAttribute(
+        "src",
+        "data:image/png;base64,AA",
+      ),
+    );
+    expect(invokeMock).toHaveBeenCalledWith("fetch_thumbnail", { url: VIDEO.thumbnail });
   });
 
   it("Enter adds immediately without waiting for the preview (M-7)", async () => {

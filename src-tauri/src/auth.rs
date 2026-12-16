@@ -249,13 +249,14 @@ mod tests {
     // --- A-1/A-2: resolution ------------------------------------------------
 
     #[test]
-    fn defaults_resolve_to_chrome_everywhere() {
-        // youtube/instagram/vk/rutube default → other profile; the other
-        // profile defaults to the browser (0.0.x and PR-3 behavior kept)
+    fn defaults_resolve_to_none_everywhere() {
+        // #52: first-class rows default → other profile; the other profile
+        // defaults to none — no Chrome cookie store is touched unless the
+        // user configures a browser source
         for p in [Platform::Youtube, Platform::Instagram, Platform::Vk, Platform::Rutube] {
-            assert_eq!(resolve(p, &auth()), ResolvedAuth::Browser, "{p:?}");
+            assert_eq!(resolve(p, &auth()), ResolvedAuth::None, "{p:?}");
         }
-        assert_eq!(resolve(Platform::Other, &auth()), ResolvedAuth::Browser);
+        assert_eq!(resolve(Platform::Other, &auth()), ResolvedAuth::None);
     }
 
     #[test]
@@ -285,7 +286,7 @@ mod tests {
         assert_eq!(resolve(Platform::Youtube, &a), ResolvedAuth::None);
     }
 
-    // --- A-3: the 0.0.x migration (wired in settings::legacy_to_v2) ---------
+    // --- A-3: the 0.0.x migration (wired in settings::legacy_to_v3) ---------
 
     #[test]
     fn legacy_global_source_becomes_youtube_and_other_default() {
@@ -312,10 +313,13 @@ mod tests {
     }
 
     #[test]
-    fn absent_legacy_cookie_mode_behaves_as_chrome() {
+    fn absent_legacy_cookie_mode_is_cookie_free() {
+        // #52: the old default was Chrome, so an untouched 0.0.x file
+        // migrates to no cookies instead of touching Chrome's store
         let loaded = crate::settings::migrate(serde_json::from_str("{}").unwrap());
-        assert_eq!(loaded.settings.auth.youtube.mode, "browser");
-        assert_eq!(loaded.settings.auth.other.mode, "browser");
+        assert_eq!(loaded.settings.auth.youtube.mode, "none");
+        assert_eq!(loaded.settings.auth.other.mode, "none");
+        assert_eq!(resolve(Platform::Youtube, &loaded.settings.auth), ResolvedAuth::None);
     }
 
     // --- A-5: validation ------------------------------------------------------
@@ -383,9 +387,16 @@ mod tests {
 
     #[test]
     fn chips_cover_all_states() {
-        // defaults: everything resolves to chrome → browser chips
+        // defaults: cookie-free → no_login chips (#52)
         for p in [Platform::Youtube, Platform::Other] {
-            assert_eq!(status(p, &auth()).chip, "browser");
+            assert_eq!(status(p, &auth()).chip, "no_login");
+            assert_eq!(status(p, &auth()).resolved, "none");
+        }
+        // an explicit browser source → browser chips everywhere
+        let mut browser = auth();
+        browser.other.mode = "browser".into();
+        for p in [Platform::Youtube, Platform::Instagram, Platform::Other] {
+            assert_eq!(status(p, &browser).chip, "browser", "{p:?}");
         }
         // instagram with everything off → login expected
         let mut a = auth();
@@ -419,6 +430,12 @@ mod tests {
     #[test]
     fn login_expected_without_source_warns() {
         let mut a = auth();
+        assert_eq!(
+            login_warning(Platform::Instagram, &a),
+            Some("login_expected"),
+            "cookie-free by default (#52)"
+        );
+        a.other.mode = "browser".into();
         assert_eq!(login_warning(Platform::Instagram, &a), None, "chrome is configured");
         a.other.mode = "none".into();
         assert_eq!(login_warning(Platform::Instagram, &a), Some("login_expected"));

@@ -199,12 +199,23 @@ mod start_helpers_tests {
     }
 
     #[test]
-    fn folders_resolve_from_settings_or_the_system_downloads_dir() {
-        assert_eq!(resolve_folder(Some("/media/music")), std::path::PathBuf::from("/media/music"));
-        assert_eq!(resolve_folder(Some("  /media/music  ")), std::path::PathBuf::from("/media/music"));
-        assert_eq!(resolve_folder(Some("")), resolve_folder(None));
-        // fallback exists (HOME/Downloads, XDG or cwd) and is absolute
-        assert!(resolve_folder(None).is_absolute() || resolve_folder(None).is_relative());
+    fn folders_resolve_explicit_then_system_default_then_fallback() {
+        let videos = std::path::PathBuf::from("/home/me/Videos");
+        assert_eq!(
+            resolve_folder(Some("/media/music"), Some(videos.clone())),
+            std::path::PathBuf::from("/media/music"),
+            "an explicit configured path always wins (#51)"
+        );
+        assert_eq!(
+            resolve_folder(Some("  /media/music  "), None),
+            std::path::PathBuf::from("/media/music")
+        );
+        assert_eq!(resolve_folder(Some(""), Some(videos.clone())), videos, "blank path uses the default");
+        assert_eq!(resolve_folder(None, Some(videos.clone())), videos);
+        // a relative system default is ignored; the Downloads fallback runs
+        assert_eq!(resolve_folder(None, Some("relative".into())), resolve_folder(None, None));
+        // fallback exists (XDG or HOME/Downloads or cwd)
+        assert!(resolve_folder(None, None).is_absolute() || resolve_folder(None, None).is_relative());
     }
 
     #[test]
@@ -474,7 +485,7 @@ impl queue::Host for QueueHost {
 
     fn download_folder(&self) -> std::path::PathBuf {
         let settings = lock(&self.store).load();
-        resolve_folder(settings.save_path.as_deref())
+        resolve_folder(settings.save_path.as_deref(), system_default_folder(&self.app))
     }
 
     fn folder_writable(&self) -> Result<(), String> {
@@ -898,16 +909,43 @@ pub(crate) fn format_options(settings: &Settings, options: &DownloadOptions, pre
     }
 }
 
-/// The save folder of a job: the configured path, else the system
-/// Downloads folder (S-3), resolved when the job starts.
-fn resolve_folder(save_path: Option<&str>) -> std::path::PathBuf {
+/// The platform's default save folder when the user has not configured
+/// one (#51): on Windows the per-user Videos known folder, resolved through
+/// Tauri's path resolver (the OS shell known-folder API, so a moved Videos
+/// folder is honored); other platforms return None and keep the system
+/// Downloads folder (S-3).
+fn system_default_folder(app: &AppHandle) -> Option<std::path::PathBuf> {
+    #[cfg(windows)]
+    {
+        app.path().video_dir().ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        None
+    }
+}
+
+/// The save folder of a job: the configured path, else the platform default
+/// (`system_default_folder`), else the system Downloads folder (S-3),
+/// resolved when the job starts.
+fn resolve_folder(
+    save_path: Option<&str>,
+    system_default: Option<std::path::PathBuf>,
+) -> std::path::PathBuf {
     if let Some(p) = save_path.map(str::trim).filter(|p| !p.is_empty()) {
         return std::path::PathBuf::from(p);
+    }
+    if let Some(p) = system_default.filter(|p| p.is_absolute()) {
+        return p;
     }
     std::env::var_os("XDG_DOWNLOAD_DIR")
         .map(std::path::PathBuf::from)
         .filter(|p| p.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join("Downloads")))
+        .or_else(|| {
+            std::env::var_os("USERPROFILE").map(|h| std::path::PathBuf::from(h).join("Downloads"))
+        })
         .unwrap_or_else(|| {
             std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
         })

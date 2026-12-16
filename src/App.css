@@ -2,7 +2,7 @@
 
 :root {
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 17px;
   line-height: 1.5;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -106,13 +106,16 @@ body {
 .app-shell {
   position: relative;
   z-index: 1;
-  max-width: 780px;
+  width: 100%;
+  /* #49: use the window width gracefully on a desktop screen instead of a
+     fixed 780px column; still bounded so 4K windows stay readable. */
+  max-width: 1180px;
   margin: 0 auto;
   min-height: 100%;
-  padding: 20px 24px 12px;
+  padding: clamp(18px, 2.6vw, 30px) clamp(16px, 2.8vw, 34px) 14px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
 }
 
 /* ── top bar ────────────────────────────────────────────── */
@@ -176,8 +179,12 @@ body {
   flex: none;
   width: 42px;
   height: 42px;
-  display: grid;
-  place-items: center;
+  /* #50: the global button padding (9px 15px) shifted the icon into the
+     corner; zero it and centre with flex so the SVG is dead-centre. */
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   font-size: 1.1rem;
   line-height: 1;
   background: var(--surface);
@@ -185,17 +192,16 @@ body {
   border-radius: 12px;
   color: var(--text);
   cursor: pointer;
-  transition: transform 0.12s ease, border-color 0.2s ease, background 0.2s ease;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.theme-toggle svg {
+  display: block;
 }
 
 .theme-toggle:hover {
   border-color: var(--border-strong);
-  transform: translateY(-1px);
-}
-
-.theme-toggle:active {
-  transform: translateY(0);
-  scale: 0.96;
+  background: var(--surface-2-hover);
 }
 
 /* ── tabs (segmented control) ───────────────────────────── */
@@ -278,12 +284,12 @@ input:focus-visible {
   border-radius: 18px;
   padding: 20px;
   box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  transition: border-color 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease;
 }
 
+/* #48: no hover movement — colour/highlight only */
 .card:hover {
   border-color: var(--border-strong);
-  transform: translateY(-2px);
 }
 
 /* ── inputs & buttons ───────────────────────────────────── */
@@ -331,16 +337,12 @@ button {
   border-radius: 11px;
   padding: 9px 15px;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, transform 0.06s ease, box-shadow 0.18s ease;
+  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 button:hover:not(:disabled) {
   border-color: var(--border-strong);
   background: var(--surface-2-hover);
-}
-
-button:active:not(:disabled) {
-  transform: translateY(1px);
 }
 
 button:disabled {
@@ -545,6 +547,23 @@ details summary {
   font-weight: 600;
 }
 
+.row-log-toggle {
+  cursor: pointer;
+  color: var(--text-dim);
+  font-size: 0.88rem;
+  font-weight: 600;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.row-log-toggle:hover:not(:disabled) {
+  color: var(--text);
+  background: none;
+  border: 0;
+}
+
 details pre {
   margin: 10px 0 0;
   background: var(--surface-solid);
@@ -585,12 +604,11 @@ details pre {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
-  transition: border-color 0.18s ease, transform 0.18s ease;
+  transition: border-color 0.18s ease;
 }
 
 .history-row:hover {
   border-color: var(--border-strong);
-  transform: translateX(3px);
 }
 
 .history-row .status-dot {
@@ -962,6 +980,13 @@ pre::-webkit-scrollbar {
   }
 }
 
+/* #49: narrow windows stack the preview and its format controls */
+@media (max-width: 640px) {
+  .preview-row > .format-controls {
+    flex: 1 1 100%;
+  }
+}
+
 /* PR 3: platform badge under the URL input and settings section heads */
 .section-head {
   display: flex;
@@ -1125,8 +1150,12 @@ pre::-webkit-scrollbar {
 .queue-row:focus-visible { outline: 2px solid var(--accent, #6aa9ff); outline-offset: -2px; }
 
 .row-thumb {
-  width: 64px; height: 40px; border-radius: 6px; flex: 0 0 auto;
+  width: 72px; height: 44px; border-radius: 6px; flex: 0 0 auto;
+  overflow: hidden;
   background: var(--thumb-bg, rgba(128, 128, 128, 0.25));
+}
+.row-thumb-img {
+  width: 100%; height: 100%; object-fit: cover; display: block;
 }
 .row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .row-line1 { display: flex; gap: 8px; align-items: center; min-width: 0; }
@@ -1191,16 +1220,18 @@ pre::-webkit-scrollbar {
    Static skeleton blocks only — no animations here (U-5). --- */
 .link-row { display: flex; gap: 8px; align-items: center; }
 .link-row .url-input { flex: 1 1 auto; }
-.preview-row { display: flex; gap: 12px; align-items: stretch; }
+.preview-row { display: flex; gap: 12px; align-items: stretch; flex-wrap: wrap; }
 .preview-row > .preview-card,
 .preview-row > .preview-error,
 .preview-row > .preview-skeleton { flex: 1 1 auto; min-width: 0; }
 .preview-card, .preview-error, .preview-skeleton { display: flex; flex-direction: column; gap: 10px; }
 .preview-media { display: flex; gap: 12px; align-items: flex-start; }
 .preview-thumb {
-  width: 168px; height: 94px; border-radius: 8px;
+  /* #49: the preview grows with the window up to a sane ceiling */
+  width: clamp(168px, 17vw, 250px); aspect-ratio: 16 / 9; height: auto; border-radius: 8px;
   object-fit: cover; background: var(--surface-2); flex: 0 0 auto;
 }
+.preview-thumb.empty { display: block; }
 .preview-body { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .preview-title { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .preview-error p { margin: 0; }
@@ -1210,10 +1241,10 @@ pre::-webkit-scrollbar {
   overflow-y: auto; display: flex; flex-direction: column; gap: 4px;
 }
 .playlist-entries label { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
-.format-controls { flex: 0 0 200px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.format-controls { flex: 0 0 220px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .format-controls .hint { margin: 0; }
 .preview-skeleton { flex-direction: row; }
-.sk-thumb { width: 168px; height: 94px; border-radius: 8px; background: var(--surface-2); flex: 0 0 auto; }
+.sk-thumb { width: clamp(168px, 17vw, 250px); aspect-ratio: 16 / 9; height: auto; border-radius: 8px; background: var(--surface-2); flex: 0 0 auto; }
 .sk-lines { flex: 1 1 auto; display: flex; flex-direction: column; gap: 10px; justify-content: center; }
 .sk-line { height: 14px; border-radius: 7px; background: var(--surface-2); }
 .sk-line.short { width: 55%; }

@@ -305,7 +305,7 @@ describe("Winch tabs shell", () => {
         expect.objectContaining({
           settings: expect.objectContaining({
             save_path: "/home/me/Videos",
-            cookie_mode: "browser",
+            cookie_mode: "none",
             theme: "system",
           }),
         })
