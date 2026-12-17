@@ -491,12 +491,17 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
 - **macOS arm64 runners are scarce.** Around 17:00 UTC only one of three
   attempts got a runner; the rest were cancelled after eight minutes of
   queueing ("not acquired by Runner of type hosted"). A cancelled attempt is
-  not a code failure. `macos-requeue.yml` re-runs it by itself after every
-  CI run (`scripts/macos-requeue.sh`: only when the macOS job is the sole
-  non-green job, the run is for the branch tip or a tag, and fewer than
-  three attempts were made). If it did not, re-run in place with
-  `gh run rerun <id> --failed`. Never cancel a queued run whose commit is
-  still the branch tip — the re-queue would start it again.
+  not a code failure. `macos-requeue.yml` re-runs branch runs automatically
+  (`scripts/macos-requeue.sh`: only when the macOS job is the sole non-green
+  job, the branch tip still matches, and fewer than three attempts were
+  made). **Tag runs are never re-queued by the script** — its branch-tip
+  check queries `git/ref/heads/<tag>`, gets a 404 and logs "nothing to do"
+  (seen on v0.1.4 and v0.1.3). Re-run in place with
+  `gh run rerun <id> --failed`; on v0.1.4 three attempts in a row were
+  capacity-cancelled around 17:00 UTC and attempt 4 acquired a runner, so
+  keep retrying rather than touching code. If a branch run did not re-queue,
+  re-run it the same way. Never cancel a queued run whose commit is still
+  the branch tip — the re-queue would start it again.
   Do not push throwaway branches at the commit: every pushed branch runs
   the whole workflow again, twice if a pull request is open for it (`push`
   and `pull_request`), which competes for the same scarce runners. A macOS

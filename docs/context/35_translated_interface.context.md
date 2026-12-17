@@ -5,7 +5,7 @@
 | Iteration | 35 |
 | Branch | `feat/v0.1.4-ui-i18n-updates` (branched from `main` / `324ca9f`) |
 | Issue | [#22](https://github.com/auxfix/winch/issues/22) — out of scope: translated interface |
-| Pull request | v0.1.4 PR on `auxfix/winch` — opened on push; the owner merges |
+| Pull request | [#69](https://github.com/auxfix/winch/pull/69) on `auxfix/winch` — merged as `ef1193e` |
 | Request | the owner, 2026-12-17: implement the four In Progress issues and release v0.1.4 |
 | Tests | vitest **160 → 175** (9 new v0.1.4 tests + 6 design-system gates); cargo **287 → 289** |
 

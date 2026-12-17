@@ -5,7 +5,7 @@
 | Iteration | 37 |
 | Branch | `feat/v0.1.4-ui-i18n-updates` |
 | Issue | [#38](https://github.com/auxfix/winch/issues/38) — PR 10 (ui-polish) was sacrificed: design system, contrast gate, motion rules, About box |
-| Pull request | v0.1.4 PR on `auxfix/winch` — opened on push; the owner merges |
+| Pull request | [#69](https://github.com/auxfix/winch/pull/69) on `auxfix/winch` — merged as `ef1193e` |
 | Request | the owner, 2026-12-17: implement the In Progress issues and release v0.1.4 |
 | Tests | vitest **+6 design-system gates +1 About box test** |
 
