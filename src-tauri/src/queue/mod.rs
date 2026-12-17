@@ -1595,29 +1595,29 @@ impl Queue {
                 .unwrap_or("mkv"),
             _ => preset.nominal_ext().unwrap_or("media"),
         };
-        let _target = filenames::free_target(&folder, &base, ext);
-        let final_base = _target
+        let use_subfolders = job.options.subfolders.unwrap_or(settings.subfolders);
+        let subfolder = use_subfolders.then(|| filenames::subfolder(platform));
+        let target_dir = match subfolder {
+            Some(name) => folder.join(name),
+            None => folder.clone(),
+        };
+        // #64: probe the folder the engine will actually write to — with
+        // subfolders on that is `folder/<Platform>/`, not `folder/`.
+        let target = filenames::free_target(&target_dir, &base, ext);
+        let final_base = target
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())
             .unwrap_or(base);
-        let use_subfolders = job.options.subfolders.unwrap_or(settings.subfolders);
-        let output = if use_subfolders {
-            format!(
+        let output = match subfolder {
+            Some(name) => format!(
                 "{}{}{}.%(ext)s",
-                filenames::subfolder(platform),
+                name,
                 std::path::MAIN_SEPARATOR,
                 final_base
-            )
-        } else {
-            format!("{final_base}.%(ext)s")
+            ),
+            None => format!("{final_base}.%(ext)s"),
         };
-        let abs_base = if use_subfolders {
-            folder
-                .join(filenames::subfolder(platform))
-                .join(&final_base)
-        } else {
-            folder.join(&final_base)
-        };
+        let abs_base = target_dir.join(&final_base);
 
         // mark the job as downloading and remember what a restart needs
         let stopped_while_preparing = {

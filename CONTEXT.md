@@ -15,14 +15,14 @@
 | Item | Value |
 | --- | --- |
 | Version | **0.1.2** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.2** (2026-12-16) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `1bcc441` (PR #62, v0.1.2). Active branch: `docs/v0.1.2-release` (release context/docs only) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `fdb13ba` (release docs PR #63). Active branch: `fix/instagram-filenames-legal` (#64 + #65; site branch `docs/legal-pages`) |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
 | Release | **v0.1.2** published 2026-12-16T21:37:04Z (tag on `1bcc441`, tag run [49908693384](https://github.com/auxfix/winch/actions/runs/49908693384) success on attempt 1; assets downloaded and 4/4 `sha256sum -c SHA256SUMS` OK, all URLs 200, `latest.json` schema 1 latest v0.1.2 byte-identical on release + `releases` branch SHA-256 `f83c076d…`, landing deploy run [49989624078](https://github.com/auxfix/winch-site/actions/runs/49989624078) loaded `latest v0.1.2`, live EN/RU pages and 12/12 screenshot hashes verified). **v0.1.1** published 2026-12-16T15:12:26Z and now marked superseded; **v0.1.0** was superseded by v0.1.1. Contexts [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
-| Tests | cargo **286/286**, vitest **160/160**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
+| Tests | cargo **287/287**, vitest **160/160**, site **42/42**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
-| Iteration context | [`docs/context/`](docs/context/README.md) — 31 long-form files (`00`–`30`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
+| Iteration context | [`docs/context/`](docs/context/README.md) — 33 long-form files (`00`–`32`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
 
 ---
 
@@ -143,6 +143,8 @@ scripts/
 licenses/                   gpl-3.0.txt, deno-MIT.txt
 LICENSE                     MIT (Winch's own code)
 THIRD-PARTY-LICENSES.md     attribution + GPL source-availability offer
+LEGAL.md                    legal reference: all #65 blocks, templates, checklist
+LEGAL_CHANGELOG.md          history of legal-text changes
 ASSIGNMENT-v0.1.0.md        the owner's brief for the v0.1.0 cycle
 PLAN.md                     locked product decisions + decision log (v2)
 AGENTS.md                   operating rules for coding agents
@@ -162,7 +164,7 @@ npx vitest run               # frontend tests (160)
 npx tsc --noEmit             # types only
 
 # backend (from src-tauri/)
-cargo test                   # 286 tests
+cargo test                   # 287 tests
 cargo clippy --all-targets   # must stay warning-free (CI uses -D warnings)
 
 # docs/context gate
@@ -587,6 +589,18 @@ History progress logs are job-keyed; one change re-renders one memoized row
     collects reader buffers over channels with one shared 1 s deadline after
     the child exits; `usePreview` adds a 30 s watchdog that cancels and shows
     a timeout error.
+26. **Filename collision probes must use the destination folder** — with
+    subfolders on (the default), yt-dlp writes to `folder/<Platform>/`, so
+    `free_target` has to run against that folder, not the root; the queue
+    resolves the subfolder first and derives both the `-o` template and
+    `output_base` from the numbered target (#64). Same-platform concurrency
+    defaults to 1; raising `parallel_per_platform` in settings could still
+    race two unstarted jobs.
+27. **Legal texts stay separate from marketing** — `LEGAL.md` and
+    `LEGAL_CHANGELOG.md` in the app repo; landing `/legal/` and `/ru/legal/`
+    linked only from the footer; neutral wording with no access-restriction
+    promises or platform marketing epithets; exactly three FAQ pairs; EN word
+    budgets pinned by the site's `src/lib/i18n.test.ts` (AGENTS.md rule 18).
 
 ---
 
@@ -621,6 +635,12 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 ## 13. Backlog / next steps (suggested order)
 
 **Open work as of 2026-12-17:** no v0.1.2 work remains. Issues
+[#64](https://github.com/auxfix/winch/issues/64) (Instagram duplicate
+filenames) and [#65](https://github.com/auxfix/winch/issues/65) (legal
+information) are implemented on `fix/instagram-filenames-legal` and site
+branch `docs/legal-pages`, awaiting PR merge and manual/live verification
+(contexts [31](docs/context/31_instagram_duplicate_filenames.context.md) and
+[32](docs/context/32_legal_information.context.md)). Issues
 [#55](https://github.com/auxfix/winch/issues/55),
 [#56](https://github.com/auxfix/winch/issues/56),
 [#58](https://github.com/auxfix/winch/issues/58),
@@ -1363,7 +1383,9 @@ follow them.
   reserved device names (CON…LPT9, case-insensitive, also with an
   extension), strips trailing dot/space, caps the stem at 200 chars on
   a character boundary and keeps Unicode/emoji; `free_target` yields
-  `name (2)`, `name (3)`… without overwrite or skip; `partial_siblings`
+  `name (1)`, `name (2)`… (Chrome-style, #64; the queue probes the real
+  destination folder including the platform subfolder) without overwrite or
+  skip; `partial_siblings`
   lists `.part`/fragment/`.ytdl`/`.temp` leftovers (consumed by Q-6 in
   a later PR); `ensure_folder_writable` probes create+delete;
   `space_requirement` is 1.5× with conversion, 1.1× without;
@@ -2232,3 +2254,22 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   changelog title renders, and 12/12 screenshot hashes match local.
 - Issues #55/#56/#58/#59/#60/#61 commented, closed and moved to Done on board
   #3. Record: `docs/context/30_v0.1.2_release.context.md`.
+
+### Instagram duplicate filenames (#64) and legal information (#65) (iterations 31–32, 2026-12-17)
+
+- #64: `filenames::free_target` now uses Chrome-style numbering (`name.ext`,
+  `name (1).ext`, `name (2).ext`) and the queue resolves `use_subfolders` /
+  the platform subfolder before probing, so the collision check sees the
+  folder yt-dlp actually writes to; regression test
+  `duplicate_title_gets_next_chrome_number_in_subfolder` covers two existing
+  Instagram files and the next target. Cargo 286 → 287.
+- #65: added `LEGAL.md` (all nine issue blocks, word counts 94/88/45/48/57,
+  dependency table + GPL example, exactly 3 FAQ pairs, complaint template,
+  changelog template, platform nuance, 5-item checklist) and
+  `LEGAL_CHANGELOG.md`; added the neutral `About Winch` and `⚖️ Legal
+  information` sections to README and removed bypass wording; built separate
+  EN `/legal/` and RU `/ru/legal/` site pages linked from the footer, added
+  EN/RU strings and word-budget/neutral-wording tests (site 40 → 42), added
+  both pages to `.pa11yci.json`, and neutralised the home platform card and
+  DRM FAQ. Records: `docs/context/31_instagram_duplicate_filenames.context.md`
+  and `docs/context/32_legal_information.context.md`.
