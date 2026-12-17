@@ -40,7 +40,8 @@ session can pick the work up without re-deriving it.
 | 26 | [Instagram Reels paste hang hardening](26_preview_hang_hardening.context.md) | issue #61: bounded metadata pipe collection after child exit, timeout/grandchild tests, 30 s preview watchdog with cancel and timeout sentence; live non-reproduction recorded |
 | 27 | [Compact 960×700 screenshots for README and landing](27_compact_screenshots.context.md) | issue #58: compact dark/light Download/History/Settings captures, README PNG replacement, 12 site webp variants and aspect-ratio update, site PR #9 with RU v0.1.2 changelog |
 | 28 | [Stability test coverage audit and additions](28_stability_test_coverage.context.md) | issue #55: module/test coverage map, cross-product preset invariant, migration idempotence, MIME sniffing, non-UTF8 stream and health spawn-retry fixes, P1 #43–#52 regression map, manual-only checks |
-| 29 | [v0.1.2 release preparation and handoff](29_v0.1.2_release_prep.context.md) | version 0.1.2 across five manifests, `.github/release-notes/v0.1.2.md`, docs refresh, site PR #9, gates green; tag/publish pending owner merge |
+| 29 | [v0.1.2 release preparation and handoff](29_v0.1.2_release_prep.context.md) | version 0.1.2 across five manifests, `.github/release-notes/v0.1.2.md`, docs refresh, site PR #9, gates green; shipped in iteration 30 |
+| 30 | [The v0.1.2 release: tag, publish, verification, handoff](30_v0.1.2_release.context.md) | tag `v0.1.2` on `1bcc441`, tag run 49908693384 success, C-12 assets/manifest verified, C-13 v0.1.1 superseded, C-14 landing rebuilt with latest v0.1.2, six issues closed and Done |
 
 ## How to add an iteration
 

@@ -163,10 +163,41 @@ proxy in Settings first — Winch never installs or changes one.
   grandchild-pipe/timeout tests and the preview watchdog vitest.
 - **Compact screenshots (#58):** captures are 960×700; README PNGs replaced
   and the 12 landing webp variants are 1600×1167/800×583. Site checks: 40
-  tests, typecheck 0 errors, build 6 pages. Live site hash verification is
-  pending merge of winch-site PR #9.
-- **v0.1.2 release:** version 0.1.2 and the release notes exist on the
-  branch; the tag, release assets and C-12/C-13/C-14 checks are pending the
-  owner's merge of the PR (main is protected).
+  tests, typecheck 0 errors, build 6 pages. After winch-site PR #9 merged,
+  the deploy succeeded and all 12 live webp hashes matched local.
+- **v0.1.2 release:** shipped — see §7 for tag, release and post-release
+  C-12/C-13/C-14 verification.
 - Not re-verified live: Windows/macOS windowed app, real desktop trash and
   file actions, login-only platform flows, signing/notarization.
+
+## 7. v0.1.2 release and post-release checks (2026-12-17)
+
+- Tag `v0.1.2` on merged `main` `1bcc441` (PR #62); tag run
+  [49908693384](https://github.com/auxfix/winch/actions/runs/49908693384)
+  succeeded on attempt 1 (Frontend incl. context gate/self-test, Rust, Linux,
+  Windows, macOS, Release, CI report; Release rehearsal skipped on tags as
+  designed) and published
+  [Winch v0.1.2](https://github.com/auxfix/winch/releases/tag/v0.1.2) at
+  2026-12-16T21:37:04Z. Main CI run 49902901507 was green on attempt 2
+  after `macos-requeue` re-ran the runner-cancelled macOS job.
+- **C-12:** all four v0.1.2 installers downloaded from the release and
+  `sha256sum -c SHA256SUMS` matched **4/4**; all download URLs answered 200;
+  release `latest.json` and `releases` branch `latest.json` are
+  byte-identical (SHA-256
+  `f83c076da3a00a49d00dbe45008019ecc7d21266f29c696d710f4d462b665532`),
+  schema 1, `latest: v0.1.2`, three releases listed. Per-file checksums are
+  in `docs/context/30_v0.1.2_release.context.md`.
+- **C-13:** the published v0.1.1 release notes carry a "Superseded by Winch
+  v0.1.2" line at the top (v0.1.0 already carried its v0.1.1 line).
+- **C-14:** scheduled site Deploy run
+  [49989624078](https://github.com/auxfix/winch-site/actions/runs/49989624078)
+  logged `[releases] release manifest loaded (3 release(s)), latest v0.1.2`
+  and deployed. Live `https://auxfix.github.io/winch-site/` and `/ru/` show
+  `Winch v0.1.2` and the four `Winch_0.1.2_*` assets; the Russian changelog
+  title renders; all 12 live `screenshots/*.webp` match local files.
+- Issues #55/#56/#58/#59/#60/#61 closed as completed and moved to Done on
+  board #3; merged branches deleted.
+- Not verified: windowed app on real Windows/macOS desktops (same
+  limitation as §3); signing/notarization (no secrets); a full live
+  bot-checked YouTube queue download on a branch build (oEmbed endpoint and
+  parser/queue mapping are verified, manual test requested on v0.1.2).

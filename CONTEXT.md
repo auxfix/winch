@@ -14,15 +14,15 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.1.2** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.1** (2026-12-16); **v0.1.2** is prepared on `fix/v0.1.1-followups`, pending the owner's PR merge and tag |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `4c08de9` (v0.1.1 release docs). Active branch: `fix/v0.1.1-followups` (issues #55/#56/#58/#59/#60/#61, v0.1.2 prep) |
+| Version | **0.1.2** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.2** (2026-12-16) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `1bcc441` (PR #62, v0.1.2). Active branch: `docs/v0.1.2-release` (release context/docs only) |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
-| Release | **v0.1.1** published 2026-12-16T15:12:26Z (tag run [49821140623](https://github.com/auxfix/winch/actions/runs/49821140623); assets downloaded and 4/4 `sha256sum -c SHA256SUMS` OK, `latest.json` schema 1 byte-identical on release + `releases` branch, landing rebuilt with `latest v0.1.1`, live EN/RU pages and screenshots verified). **v0.1.0** published 2026-12-12 and marked superseded on its notes; context [23](docs/context/23_v0.1.1_release.context.md) |
+| Release | **v0.1.2** published 2026-12-16T21:37:04Z (tag on `1bcc441`, tag run [49908693384](https://github.com/auxfix/winch/actions/runs/49908693384) success on attempt 1; assets downloaded and 4/4 `sha256sum -c SHA256SUMS` OK, all URLs 200, `latest.json` schema 1 latest v0.1.2 byte-identical on release + `releases` branch SHA-256 `f83c076d…`, landing deploy run [49989624078](https://github.com/auxfix/winch-site/actions/runs/49989624078) loaded `latest v0.1.2`, live EN/RU pages and 12/12 screenshot hashes verified). **v0.1.1** published 2026-12-16T15:12:26Z and now marked superseded; **v0.1.0** was superseded by v0.1.1. Contexts [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
 | Tests | cargo **286/286**, vitest **160/160**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
-| Iteration context | [`docs/context/`](docs/context/README.md) — 30 long-form files (`00`–`29`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
+| Iteration context | [`docs/context/`](docs/context/README.md) — 31 long-form files (`00`–`30`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
 
 ---
 
@@ -31,12 +31,12 @@
 **Winch** is a small desktop GUI around [yt-dlp](https://github.com/yt-dlp/yt-dlp):
 paste a URL from YouTube, Instagram, VK, Rutube or any other supported site →
 pick a preset → preview it, line it up in a persistent queue and get the file.
-The app is public under MIT; **v0.1.1** is the latest published release
-(2026-12-16) and **v0.1.2** is in progress on this branch. The installer is
+The app is public under MIT; **v0.1.2** is the latest published release
+(2026-12-16), superseding v0.1.1. The installer is
 **plug-and-play**: the whole engine set (yt-dlp nightly, ffmpeg, ffprobe,
 deno) is bundled inside; nothing else to install.
 
-Core UX flows (post-v0.1.1):
+Core UX flows (post-v0.1.2):
 - **Download tab**: link field with preview card (title, channel, duration,
   thumbnail, format/resolution picker, playlist checklist), preset picker,
   "Add to queue", persistent queue list with pause/resume/cancel/retry,
@@ -608,8 +608,8 @@ History progress logs are job-keyed; one change re-renders one memoized row
 | `vite.config.ts` TS diagnostic | `watch` not in `UserConfigExport` (vitest v5 typing) — pre-existing, build passes anyway | fix typing if desired (e.g. `defineConfig` from `vitest/config`) |
 | `act(...)` warnings in app.test.tsx | HistoryTab async fetch resolves outside act — pre-existing, cosmetic | wrap or ignore |
 | ~~`csp: null`~~ | superseded: `tauri.conf.json` now sets a strict CSP; remote images load only through the allowlisted `fetch_thumbnail` door (V-2, quirk rule 17) | keep CSP and pre-paint script hash in sync |
-| v0.1.2 pending | version 0.1.2 + `.github/release-notes/v0.1.2.md` are on `fix/v0.1.1-followups`; app PR and winch-site PR #9 await the owner's merge; tag `v0.1.2`, release assets, live deploy and C-12/C-13/C-14 checks are not done yet | after merge: tag, verify release/manifest/site, update board/issues and write the release context |
-| YouTube oEmbed fallback | queue metadata recovers title/channel/thumbnail from YouTube's public oEmbed when the cookie-free yt-dlp probe hits a bot-check (#59/#60); preview `fetch_metadata` still uses yt-dlp directly | live-verify a bot-checked YouTube queue row on a branch build; add preview fallback only if the owner asks |
+| ~~v0.1.2 pending~~ | shipped: tag `v0.1.2` on `1bcc441`, release published 2026-12-16T21:37:04Z, tag run 49908693384 success, assets 4/4 `SHA256SUMS` OK, `latest.json` byte-identical, landing rebuilt with `latest v0.1.2` (run 49989624078), issues #55/#56/#58/#59/#60/#61 closed and Done | release record in context [30](docs/context/30_v0.1.2_release.context.md) |
+| YouTube oEmbed fallback | queue metadata recovers title/channel/thumbnail from YouTube's public oEmbed when the cookie-free yt-dlp probe hits a bot-check (#59/#60); preview `fetch_metadata` still uses yt-dlp directly | live-verify a bot-checked YouTube queue row on the v0.1.2 build during manual testing; add preview fallback only if the owner asks |
 
 Resolved in v0.0.2 (kept here so nobody re-opens them): stale `ffplay`
 in `src-tauri/engine/` (the fetch script now deletes it), unverified
@@ -620,16 +620,17 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 
 ## 13. Backlog / next steps (suggested order)
 
-**Open work as of 2026-12-16:** issues [#55](https://github.com/auxfix/winch/issues/55)
-(stability test coverage), [#56](https://github.com/auxfix/winch/issues/56)
-(context/AGENTS docs audit + gate), [#58](https://github.com/auxfix/winch/issues/58)
-(compact 960×700 screenshots), [#59](https://github.com/auxfix/winch/issues/59)
-(broken thumbnails), [#60](https://github.com/auxfix/winch/issues/60)
-(filename falls back to URL), [#61](https://github.com/auxfix/winch/issues/61)
-(Instagram reel URI reportedly hangs the app) are all addressed on
-`fix/v0.1.1-followups` for **v0.1.2**; the app PR and site PR #9 wait for the
-owner's merge click, then the tag/release verification remains. Issues stay
-open until the merge/release handoff is recorded on the board.
+**Open work as of 2026-12-17:** no v0.1.2 work remains. Issues
+[#55](https://github.com/auxfix/winch/issues/55),
+[#56](https://github.com/auxfix/winch/issues/56),
+[#58](https://github.com/auxfix/winch/issues/58),
+[#59](https://github.com/auxfix/winch/issues/59),
+[#60](https://github.com/auxfix/winch/issues/60) and
+[#61](https://github.com/auxfix/winch/issues/61) shipped in **v0.1.2**, were
+closed as completed and sit in **Done** on project board #3 (context
+[30](docs/context/30_v0.1.2_release.context.md)). The older backlog below
+(issues #38/#26/#25, update_engine guards, macOS Intel source, etc.) is
+unchanged.
 
 **Before anything is tagged:** a green **Release rehearsal** on that exact
 commit and green checks on the branch head, then the owner's merge click.
@@ -2210,3 +2211,24 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
 - Records: `docs/context/27_compact_screenshots.context.md`,
   `docs/context/28_stability_test_coverage.context.md`,
   `docs/context/29_v0.1.2_release_prep.context.md`.
+
+### The v0.1.2 release: tag, publish, verification, handoff (iteration 30, 2026-12-17)
+
+- PR #62 merged as `1bcc441`; site PR #9 merged as `f6aa60b`; merged
+  branches deleted. Main CI run 49902901507 went green on attempt 2 after the
+  automatic `macos-requeue` re-ran the runner-cancelled macOS job (Release
+  rehearsal included).
+- Tag `v0.1.2` pushed on `1bcc441`; tag run
+  [49908693384](https://github.com/auxfix/winch/actions/runs/49908693384)
+  succeeded on attempt 1 and published
+  [Winch v0.1.2](https://github.com/auxfix/winch/releases/tag/v0.1.2) at
+  2026-12-16T21:37:04Z.
+- C-12: all four installers downloaded and `sha256sum -c SHA256SUMS` 4/4 OK;
+  all download URLs 200; release and `releases`-branch `latest.json`
+  byte-identical (SHA-256 `f83c076d…`, schema 1, latest v0.1.2, 3 releases).
+  C-13: published v0.1.1 notes got a "Superseded by Winch v0.1.2" line.
+  C-14: scheduled site Deploy run 49989624078 loaded `latest v0.1.2`; live
+  EN/RU pages show `Winch v0.1.2` and the four v0.1.2 assets, the Russian
+  changelog title renders, and 12/12 screenshot hashes match local.
+- Issues #55/#56/#58/#59/#60/#61 commented, closed and moved to Done on board
+  #3. Record: `docs/context/30_v0.1.2_release.context.md`.
