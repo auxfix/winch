@@ -201,3 +201,21 @@ proxy in Settings first — Winch never installs or changes one.
   limitation as §3); signing/notarization (no secrets); a full live
   bot-checked YouTube queue download on a branch build (oEmbed endpoint and
   parser/queue mapping are verified, manual test requested on v0.1.2).
+
+## 8. v0.1.3 release preparation (2026-12-17)
+
+- #64/#65 merged to `main` via app PR #66 (`c53307d`; main CI run
+  [50063797344](https://github.com/auxfix/winch/actions/runs/50063797344)
+  green attempt 1) and site PR #10 (`476dbaa`; site CI 50064196780 and Deploy
+  50064196756 success). Live `https://auxfix.github.io/winch-site/legal/` and
+  `/ru/legal/` returned 200 with EN/RU content, language switch and footer
+  link; neutral "Platform support" / "Поддержка платформ" and DRM FAQ live.
+- Release prep on `release/v0.1.3`: manifests 0.1.3, the v0.1.3 notes
+  (front matter + download table + marker), site `RELEASES_RU['v0.1.3']`.
+  Local gates: vitest 160, cargo 287, clippy clean, build clean, brand gate
+  OK, context gate OK (34 files), self-test 8/8; site 42 tests, typecheck,
+  format, build (8 pages), links, html and a11y (8/8 URLs) clean. Release
+  rehearsal runs on the branch push.
+- Not yet done: owner merge, tag `v0.1.3`, C-12/C-13/C-14 verification and
+  moving #64/#65 to Done — recorded in iteration 34 after the release.
+  Manual duplicate-title download test on a built app remains open.

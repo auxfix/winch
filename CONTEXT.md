@@ -14,15 +14,15 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.1.2** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.2** (2026-12-16) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `fdb13ba` (release docs PR #63). Active branch: `fix/instagram-filenames-legal` (#64 + #65; app PR [#66](https://github.com/auxfix/winch/pull/66) and site PR [#10](https://github.com/auxfix/winch-site/pull/10), both green and awaiting the owner's merge click) |
+| Version | **0.1.3** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal), on branch `release/v0.1.3` for the v0.1.3 release-prep PR. Latest published release: **v0.1.2** (2026-12-16) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `c53307d` (PR [#66](https://github.com/auxfix/winch/pull/66) merged: #64 + #65; main CI run [50063797344](https://github.com/auxfix/winch/actions/runs/50063797344) green). Active branch: `release/v0.1.3` (v0.1.3 release prep, awaiting the owner's merge click); site `main` is `476dbaa` (site PR #10 merged; live `/legal/` and `/ru/legal/` verified) with branch `i18n/v0.1.3-changelog` for the Russian v0.1.3 changelog |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
 | Release | **v0.1.2** published 2026-12-16T21:37:04Z (tag on `1bcc441`, tag run [49908693384](https://github.com/auxfix/winch/actions/runs/49908693384) success on attempt 1; assets downloaded and 4/4 `sha256sum -c SHA256SUMS` OK, all URLs 200, `latest.json` schema 1 latest v0.1.2 byte-identical on release + `releases` branch SHA-256 `f83c076d…`, landing deploy run [49989624078](https://github.com/auxfix/winch-site/actions/runs/49989624078) loaded `latest v0.1.2`, live EN/RU pages and 12/12 screenshot hashes verified). **v0.1.1** published 2026-12-16T15:12:26Z and now marked superseded; **v0.1.0** was superseded by v0.1.1. Contexts [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
 | Tests | cargo **287/287**, vitest **160/160**, site **42/42**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
-| Iteration context | [`docs/context/`](docs/context/README.md) — 33 long-form files (`00`–`32`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
+| Iteration context | [`docs/context/`](docs/context/README.md) — 34 long-form files (`00`–`33`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
 
 ---
 
@@ -32,7 +32,9 @@
 paste a URL from YouTube, Instagram, VK, Rutube or any other supported site →
 pick a preset → preview it, line it up in a persistent queue and get the file.
 The app is public under MIT; **v0.1.2** is the latest published release
-(2026-12-16), superseding v0.1.1. The installer is
+(2026-12-16), superseding v0.1.1; **v0.1.3** (numbered duplicate filenames and
+separated legal information) is prepared for release on branch
+`release/v0.1.3`. The installer is
 **plug-and-play**: the whole engine set (yt-dlp nightly, ffmpeg, ffprobe,
 deno) is bundled inside; nothing else to install.
 
@@ -139,7 +141,7 @@ scripts/
 .github/workflows/ci.yml    Frontend + Rust gates, Linux/Windows/macOS bundles,
                             Release (v* tags), Release rehearsal, CI report
 .github/actions/ci-report/  composite action uploading a job's step logs
-.github/release-notes/      per-tag notes + screenshots (v0.0.1, v0.1.0, v0.1.1, v0.1.2)
+.github/release-notes/      per-tag notes + screenshots (v0.0.1, v0.1.0, v0.1.1, v0.1.2, v0.1.3)
 licenses/                   gpl-3.0.txt, deno-MIT.txt
 LICENSE                     MIT (Winch's own code)
 THIRD-PARTY-LICENSES.md     attribution + GPL source-availability offer
@@ -623,6 +625,7 @@ History progress logs are job-keyed; one change re-renders one memoized row
 | `act(...)` warnings in app.test.tsx | HistoryTab async fetch resolves outside act — pre-existing, cosmetic | wrap or ignore |
 | ~~`csp: null`~~ | superseded: `tauri.conf.json` now sets a strict CSP; remote images load only through the allowlisted `fetch_thumbnail` door (V-2, quirk rule 17) | keep CSP and pre-paint script hash in sync |
 | ~~v0.1.2 pending~~ | shipped: tag `v0.1.2` on `1bcc441`, release published 2026-12-16T21:37:04Z, tag run 49908693384 success, assets 4/4 `SHA256SUMS` OK, `latest.json` byte-identical, landing rebuilt with `latest v0.1.2` (run 49989624078), issues #55/#56/#58/#59/#60/#61 closed and Done | release record in context [30](docs/context/30_v0.1.2_release.context.md) |
+| v0.1.3 pending | release prep on branch `release/v0.1.3`: manifests 0.1.3, `.github/release-notes/v0.1.3.md` with 4 highlights/front matter/marker, site `RELEASES_RU['v0.1.3']`; ships #64 (numbered duplicate filenames) and #65 (separated legal information). Tag only after the owner merges and main CI is green | prep record in context [33](docs/context/33_v0.1.3_release_prep.context.md) |
 | YouTube oEmbed fallback | queue metadata recovers title/channel/thumbnail from YouTube's public oEmbed when the cookie-free yt-dlp probe hits a bot-check (#59/#60); preview `fetch_metadata` still uses yt-dlp directly | live-verify a bot-checked YouTube queue row on the v0.1.2 build during manual testing; add preview fallback only if the owner asks |
 
 Resolved in v0.0.2 (kept here so nobody re-opens them): stale `ffplay`
@@ -637,12 +640,21 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 **Open work as of 2026-12-17:** no v0.1.2 work remains. Issues
 [#64](https://github.com/auxfix/winch/issues/64) (Instagram duplicate
 filenames) and [#65](https://github.com/auxfix/winch/issues/65) (legal
-information) are implemented on `fix/instagram-filenames-legal` (PR
-[#66](https://github.com/auxfix/winch/pull/66)) and site branch
-`docs/legal-pages` (PR [#10](https://github.com/auxfix/winch-site/pull/10)),
-both green and awaiting the owner's merge click and manual/live verification
-(contexts [31](docs/context/31_instagram_duplicate_filenames.context.md) and
-[32](docs/context/32_legal_information.context.md)). Issues
+information) are merged to `main`: app PR
+[#66](https://github.com/auxfix/winch/pull/66) -> `c53307d` (main CI run
+[50063797344](https://github.com/auxfix/winch/actions/runs/50063797344)
+green) and site PR [#10](https://github.com/auxfix/winch-site/pull/10) ->
+`476dbaa` (live `/legal/` and `/ru/legal/` verified). They ship in
+**v0.1.3**; the prep PR on `release/v0.1.3` bumps all five manifests to
+0.1.3 and adds `.github/release-notes/v0.1.3.md` plus
+`docs/context/33_v0.1.3_release_prep.context.md`; the site branch
+`i18n/v0.1.3-changelog` adds the Russian v0.1.3 changelog. Both PRs await
+the owner's merge click; the tag is pushed only after the merge and green
+main CI (contexts
+[31](docs/context/31_instagram_duplicate_filenames.context.md),
+[32](docs/context/32_legal_information.context.md) and
+[33](docs/context/33_v0.1.3_release_prep.context.md)). Issues #64 and #65
+remain in **Testing** on project board #3 until the release. Issues
 [#55](https://github.com/auxfix/winch/issues/55),
 [#56](https://github.com/auxfix/winch/issues/56),
 [#58](https://github.com/auxfix/winch/issues/58),
@@ -2281,3 +2293,23 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   both pages to `.pa11yci.json`, and neutralised the home platform card and
   DRM FAQ. Records: `docs/context/31_instagram_duplicate_filenames.context.md`
   and `docs/context/32_legal_information.context.md`.
+
+### v0.1.3 release preparation (iteration 33, 2026-12-17)
+
+- After the owner merged #64/#65 and asked about a new release, prepared
+  **v0.1.3**: bumped all five manifests to `0.1.3` (package.json,
+  package-lock.json root + `packages[""]`, `tauri.conf.json`, `Cargo.toml`,
+  `Cargo.lock` winch entry), added `.github/release-notes/v0.1.3.md` with
+  front matter (`title`, 4 `highlights`, `requirements`), the
+  `Winch_0.1.3_*` download table, the `<!-- pipelines -->` marker and the
+  #64/#65 sections.
+- Added site branch `i18n/v0.1.3-changelog` with `RELEASES_RU['v0.1.3']`
+  (native Russian title + 4 highlights matching the manifest). Updated
+  `CONTEXT.md`, `PLAN.md`, `docs/verification.md`, `docs/context/README.md`
+  and the stale "awaiting merge" headers of contexts 31–32.
+- Gates before handing over: vitest 160, cargo 287, clippy clean,
+  `npm run build` clean, brand gate OK, `check-context.mjs` OK (34 files,
+  manifests agree, v0.1.3 notes present), self-test 8/8; site 42 tests,
+  typecheck/build/links/html and a11y 8/8. Release rehearsal runs on the
+  branch push; tag and C-12/C-13/C-14 await the owner merge + iteration 34.
+- Record: `docs/context/33_v0.1.3_release_prep.context.md`.

@@ -5,8 +5,8 @@
 | Iteration | 32 |
 | Branch | `fix/instagram-filenames-legal` (app repo) and `docs/legal-pages` (winch-site) |
 | Issue | [#65](https://github.com/auxfix/winch/issues/65) — `legal info` |
-| Pull request | app [#66](https://github.com/auxfix/winch/pull/66), site [#10](https://github.com/auxfix/winch-site/pull/10) — both open, awaiting owner merge |
-| Commits | app `a6016d6` (+ `522416d` changelog links), site `54b3f2e` |
+| Pull request | app [#66](https://github.com/auxfix/winch/pull/66), site [#10](https://github.com/auxfix/winch-site/pull/10) — both merged by the owner: app `c53307d` (2026-12-17, CI [50063797344](https://github.com/auxfix/winch/actions/runs/50063797344) green), site `476dbaa` (live `/legal/` + `/ru/legal/` verified) |
+| Commits | app `a6016d6` (+ `522416d` changelog links), site `54b3f2e`; merged in `f8f3b57` (app) and `476dbaa` (site) |
 | CI | app run [50053786828](https://github.com/auxfix/winch/actions/runs/50053786828) attempt 2 **success**; site run [50053862386](https://github.com/auxfix/winch-site/actions/runs/50053862386) **success** |
 | Tests | cargo **287** (unchanged for this part), vitest **160**; site **40 → 42** |
 
