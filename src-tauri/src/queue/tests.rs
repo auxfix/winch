@@ -334,6 +334,31 @@ fn metadata_title_drives_the_output_base() {
     assert!(!stem.contains("https_"), "the URL fallback must not name the file");
 }
 
+// #64: two Instagram profile videos share one metadata title; the second
+// job must see the first file inside the platform subfolder and pick the
+// next Chrome-style number instead of overwriting it.
+#[test]
+fn duplicate_title_gets_next_chrome_number_in_subfolder() {
+    let h = harness();
+    let sub = h.dir.join("Instagram");
+    std::fs::create_dir_all(&sub).unwrap();
+    std::fs::write(sub.join("Video by maksimlebedevml.mp4"), b"first").unwrap();
+    std::fs::write(sub.join("Video by maksimlebedevml (1).mp4"), b"second").unwrap();
+    *lock(&h.host.meta) = Some(meta("Video by maksimlebedevml", None, false));
+    let url = "https://www.instagram.com/p/dup1/";
+    h.program(url, vec![vec![Step::Hang]]);
+    let id = h.add(url);
+    assert!(h.wait_state(&id, JobState::Downloading), "job starts");
+    let base = h.job(&id).output_base.unwrap();
+    let path = std::path::Path::new(&base);
+    assert_eq!(
+        path.file_name().unwrap().to_string_lossy(),
+        "Video by maksimlebedevml (2)"
+    );
+    assert_eq!(path.parent().unwrap().file_name().unwrap().to_string_lossy(), "Instagram");
+    assert_eq!(std::fs::read(sub.join("Video by maksimlebedevml.mp4")).unwrap(), b"first");
+}
+
 // #59: metadata's title and thumbnail reach the job row (the queue's
 // thumbnail door then fetches the cover through the allowlist).
 #[test]

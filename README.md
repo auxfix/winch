@@ -30,9 +30,23 @@ press the big orange button, done. ✨
 > yt-dlp, ffmpeg, ffprobe, deno — so there is nothing else to install:
 > download, install, paste a link. It just works. 🚀
 
-| 🧪 446 tests green | 🌍 4 platforms + friends | 📦 3 installers | 🎚️ 6 presets | 🧩 563 crates, licence-checked |
+| 🧪 447 tests green | 🌍 4 platforms + friends | 📦 3 installers | 🎚️ 6 presets | 🧩 563 crates, licence-checked |
 | :---: | :---: | :---: | :---: | :---: |
 | every push, all 3 OSes | YouTube · Instagram · VK · Rutube + the long tail | AppImage · .deb · exe · DMG | pick one, forget codecs | re-read from crates.io |
+
+## About Winch
+
+Winch is a desktop application that provides support for downloading media
+content from popular video platforms and social networks. Paste a link, choose
+audio or video, and save the file to a folder on your computer.
+
+The app is fully client-side: it runs on your machine and has no server side.
+Winch uses the open-source yt-dlp engine and bundled media tools to process
+links locally, shows a preview before downloading, and keeps a queue and
+history on your device.
+
+Winch is intended for personal, non-commercial use. It is available for Linux,
+Windows and macOS.
 
 ## ✨ What it does
 
@@ -43,7 +57,7 @@ press the big orange button, done. ✨
   download one after another. Pause, resume, cancel, retry. Close the app
   mid-download and Winch picks the job up next launch — and asks before it
   quits with work still in the queue.
-- 🌍 **Knows four platforms by name.** YouTube, Instagram, VK and Rutube each
+- 🌍 **Recognises four platforms by name.** YouTube, Instagram, VK and Rutube each
   get their own sign-in handling and their own plain-language error messages.
   Every other site yt-dlp supports works too.
 - 🎚️ **Six presets, no settings anxiety.** Audio · MP3, Audio · M4A, Audio ·
@@ -57,8 +71,8 @@ press the big orange button, done. ✨
   download it again or send it to the trash.
 - 🔑 **Sign-in help, not sign-in tricks.** Cookies come from your own browser
   or a `cookies.txt` file — per platform if you like — and Winch warns you up
-  front when a video needs a login. It never bypasses a login wall: it's a
-  yt-dlp front-end, and the cookies are yours.
+  front when a video needs a login. It's a yt-dlp front-end: the session
+  cookies are yours, and nothing is signed in on your behalf.
 - 🛡️ **A proxy, if you need one.** One for everything or a per-platform
   override; passwords are masked wherever they'd be shown.
 - 💬 **Errors in plain language.** Every failure becomes one sentence and one
@@ -87,7 +101,8 @@ press the big orange button, done. ✨
 
 The evidence behind every row is in
 [`docs/platforms.md`](docs/platforms.md). Guides (the cookie guide, for
-example) and the licence overview live on the
+example), the licence overview and the
+[legal page](https://auxfix.github.io/winch-site/legal/) live on the
 [project site](https://auxfix.github.io/winch-site/).
 
 ## 📦 Install
@@ -118,6 +133,67 @@ its own one-time warning for an unknown publisher:
 
 Signing is wired up in CI and switches on automatically once signing
 certificates are added to the repository secrets.
+
+## ⚖️ Legal information
+
+> **Purpose and responsibility.** Winch is intended for personal,
+> non-commercial use only. You are responsible for how you use the app and
+> for complying with copyright law and the rules of the platforms you
+> download from. The developer does not control, host, review or store the
+> content you download, and does not operate any server that receives your
+> links or files. Download only content you have the right to use, and
+> respect the terms of service of each platform. The app is provided as is,
+> without warranties or guarantees regarding downloaded material.
+
+**No server side, no logs.** Winch is a fully client-side application: all
+operations are performed locally on your device. It has no server side, does
+not collect usage data or personal information, and does not keep logs of your
+downloads or links. Your files and history stay on your computer.
+
+**Platform terms and copyright.** Downloading content may conflict with the
+terms of use of some platforms. You are responsible for checking and following
+each platform's user agreement, as well as applicable copyright law. Use Winch
+only for content you are allowed to download and do not redistribute material
+you do not own.
+
+### FAQ
+
+**What is the application for?**
+Winch is for personal, non-commercial use: it helps you save media content
+from supported platforms to your own computer.
+
+**Does the application store downloaded files or logs?**
+No. Winch is a fully client-side application: everything is processed locally
+on your device, it has no server, and it does not collect or store your
+downloaded files or logs remotely.
+
+**What should I do if content is protected by copyright?**
+Do not distribute it and do not use it for commercial purposes. Keep it for
+personal use only and follow the platform's terms and copyright law.
+
+### Dependency licenses
+
+The Winch source code is open on GitHub at
+[auxfix/winch](https://github.com/auxfix/winch) under the MIT licence. Every
+component the app uses keeps its own licence:
+
+| Library / component | Repository link | License type | License requirements |
+| --- | --- | --- | --- |
+| Winch | [auxfix/winch](https://github.com/auxfix/winch) | MIT | Include the MIT copyright and permission notice in copies or substantial portions of the software. |
+| yt-dlp | [yt-dlp/yt-dlp](https://github.com/yt-dlp/yt-dlp) | Unlicense | Public domain dedication; no attribution required. |
+| FFmpeg / ffprobe | [FFmpeg/FFmpeg](https://github.com/FFmpeg/FFmpeg) | GPL-3.0-or-later | Bundled builds use `--enable-gpl --enable-version3`; if you redistribute the binaries, provide the corresponding source (FFmpeg source at the build revision and the build scripts listed in `THIRD-PARTY-LICENSES.md`) under GPL-3.0-or-later. The complete corresponding source is available from the FFmpeg git repository and the build repositories, and on request under the written offer in [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md#ffmpeg-source-availability-gpl-compliance). |
+| deno | [denoland/deno](https://github.com/denoland/deno) | MIT | Include the MIT copyright and permission notice; full text in [`licenses/deno-MIT.txt`](licenses/deno-MIT.txt). |
+
+The full inventory — bundled binaries, the Rust crate tree and frontend
+packages — lives in [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md).
+Platform names in this README are used only in a technical context (which
+links the app can process); see [`LEGAL.md`](LEGAL.md) for the complete legal
+reference, the complaint-response template and the publication checklist.
+Changes to legal texts are recorded in
+[`LEGAL_CHANGELOG.md`](LEGAL_CHANGELOG.md). The landing site has a separate
+legal page in English and Russian:
+[winch-site/legal](https://auxfix.github.io/winch-site/legal/) ·
+[winch-site/ru/legal](https://auxfix.github.io/winch-site/ru/legal/).
 
 ## 🔧 For developers
 
@@ -241,7 +317,7 @@ All gates must be green at all times; fixes land as a RED→GREEN pass per
 unit:
 
 ```bash
-cd src-tauri && cargo test            # Rust: 286 tests
+cd src-tauri && cargo test            # Rust: 287 tests
 npx vitest run                        # front-end: 160 tests
 cd src-tauri && cargo clippy --all-targets   # no warnings
 npx tsc --noEmit                      # types clean
@@ -344,6 +420,9 @@ repository secrets exist; without them the builds are unsigned:
 
 ## 📄 Licensing
 
+The plain-language legal reference is [`LEGAL.md`](LEGAL.md); changes to legal
+texts are recorded in [`LEGAL_CHANGELOG.md`](LEGAL_CHANGELOG.md).
+
 - **Winch's own code: MIT** — see [`LICENSE`](LICENSE).
 - The installers ship third-party binaries: yt-dlp (Unlicense),
   ffmpeg/ffprobe (**GPL-3.0-or-later** — every bundled build is configured
@@ -424,4 +503,6 @@ PLAN.md                  locked decisions / milestone ledger
 AGENTS.md                operating rules for coding agents
 CONTEXT.md               project history, handoff and work log
 THIRD-PARTY-LICENSES.md  what ships, under which license, source offers
+LEGAL.md                 legal reference, disclaimers, FAQ, templates
+LEGAL_CHANGELOG.md       history of legal-text changes
 ```

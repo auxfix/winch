@@ -143,13 +143,14 @@ pub fn subfolder(p: Platform) -> &'static str {
 }
 
 /// N-4: the first free target in `directory` for the wanted base name
-/// and extension — `base.ext`, then `base (2).ext`, `base (3).ext`, …
-/// An existing file is never silently overwritten and never silently
-/// skipped (N-4); history records the real path. Symlinks and partial
-/// files count as occupied (`symlink_metadata` does not follow links).
+/// and extension — `base.ext`, then `base (1).ext`, `base (2).ext`, …
+/// (Chrome-style numbering, #64). An existing file is never silently
+/// overwritten and never silently skipped (N-4); history records the real
+/// path. Symlinks count as occupied (`symlink_metadata` does not follow
+/// links).
 pub fn free_target(directory: &std::path::Path, base: &str, ext: &str) -> std::path::PathBuf {
     let candidate = |n: u32| {
-        let name = if n == 1 {
+        let name = if n == 0 {
             format!("{base}.{ext}")
         } else {
             format!("{base} ({n}).{ext}")
@@ -157,13 +158,13 @@ pub fn free_target(directory: &std::path::Path, base: &str, ext: &str) -> std::p
         directory.join(name)
     };
     let occupied = |p: &std::path::Path| std::fs::symlink_metadata(p).is_ok();
-    let mut n = 1u32;
+    let mut n = 0u32;
     loop {
         let path = candidate(n);
         if !occupied(&path) {
             return path;
         }
-        // 1 + 4 billion is not reachable in practice; the counter never
+        // 4 billion + 1 is not reachable in practice; the counter never
         // skips a number (N-4)
         n = n.saturating_add(1);
     }
@@ -432,10 +433,10 @@ mod tests {
         let first = free_target(&dir, &base, "mp3");
         std::fs::write(&first, b"x").unwrap();
         let second = free_target(&dir, &base, "mp3");
-        assert_eq!(second, dir.join(format!("{base} (2).mp3")));
+        assert_eq!(second, dir.join(format!("{base} (1).mp3")));
         std::fs::write(&second, b"x").unwrap();
         let third = free_target(&dir, &base, "mp3");
-        assert_eq!(third, dir.join(format!("{base} (3).mp3")));
+        assert_eq!(third, dir.join(format!("{base} (2).mp3")));
         // never overwrite, never skip: the first target is untouched
         assert_eq!(std::fs::read(&first).unwrap(), b"x");
         // fresh name → no suffix

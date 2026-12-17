@@ -149,6 +149,20 @@ start such commands with `unset ARGV0;`.
     into the CSP. The `script-src` sha256 hashes the pre-paint theme
     script inside `index.html` — change the two together or the app
     renders unthemed.
+18. **Legal texts live apart from marketing and stay neutral.** `LEGAL.md` is
+    the legal reference (neutral description, purpose/responsibility
+    disclaimer, no-server/no-logs block, platform-terms warning, dependency
+    licence table + GPL example, exactly three FAQ pairs, complaint/DMCA
+    template, changelog template, platform-mention nuance, publication
+    checklist); `LEGAL_CHANGELOG.md` records every legal-text change (date,
+    location, summary, commit link). The landing site has dedicated
+    `/legal/` and `/ru/legal/` pages linked from the footer, never mixed into
+    marketing sections. Avoid access-restriction promises and platform
+    marketing epithets; use platform names only in neutral technical context
+    (Russian specifics: no advertising or promoting banned organisations).
+    Update `LEGAL.md`, README and both site languages together, keep the EN
+    word budgets pinned by the landing site's `i18n.test.ts`, and add a
+    `LEGAL_CHANGELOG.md` row.
 
 ## Commit style
 
@@ -213,8 +227,12 @@ fix.
   toggle capability, the F-9 phase classifier, F-3's MKV rescue helpers).
   **A new preset is one table row plus argv tests.**
 - `src-tauri/src/filenames.rs` — the `{title}`-style template engine
-  (N-1), the triple-OS sanitizer, collision-free targets (N-4), partial
-  siblings (N-5), the folder probe (N-6) and the space math (N-7).
+  (N-1), the triple-OS sanitizer, collision-free targets (N-4; Chrome-style
+  `name (1)`/`name (2)` numbering, #64), partial siblings (N-5), the folder
+  probe (N-6) and the space math (N-7). The queue probes the real destination
+  folder (platform subfolder included) before picking the target.
+- `LEGAL.md` / `LEGAL_CHANGELOG.md` — legal reference and change log (#65,
+  rule 18); the landing site mirrors them at `/legal/` and `/ru/legal/`.
 - `src-tauri/src/metadata.rs` — the metadata-only preview command (M-2):
   bounded `--dump-single-json`, 25 s timeout + per-request cancel, pure
   JSON parsing; `fetch_metadata`/`cancel_metadata` live in `lib.rs`.
@@ -455,6 +473,10 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   app's `history.json`. Iteration 17 found five defects that neither suite
   could see (`docs/context/17_live_run_fixes.context.md`); the row-by-row
   record lives in `docs/verification.md`.
+- **Filename collision probes must use the destination folder** — with
+  `subfolders` on (the default), yt-dlp writes to `folder/<Platform>/`; the
+  queue resolves the subfolder before calling `filenames::free_target`
+  (#64). `free_target` numbers `name.ext`, `name (1).ext`, `name (2).ext`.
 - **Every child-process spawn calls `downloader::hide_console_window`** (#44)
   — missing it flashes an empty console window on Windows. The three current
   sites are `run_engine_tracked`, `health::probe_engine_version` and
