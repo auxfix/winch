@@ -5,7 +5,9 @@
 | Iteration | 32 |
 | Branch | `fix/instagram-filenames-legal` (app repo) and `docs/legal-pages` (winch-site) |
 | Issue | [#65](https://github.com/auxfix/winch/issues/65) — `legal info` |
-| Pull request | app PR opened from `fix/instagram-filenames-legal`; site PR from `docs/legal-pages`; owner merges both |
+| Pull request | app [#66](https://github.com/auxfix/winch/pull/66), site [#10](https://github.com/auxfix/winch-site/pull/10) — both open, awaiting owner merge |
+| Commits | app `a6016d6` (+ `522416d` changelog links), site `54b3f2e` |
+| CI | app run [50053786828](https://github.com/auxfix/winch/actions/runs/50053786828) attempt 2 **success**; site run [50053862386](https://github.com/auxfix/winch-site/actions/runs/50053862386) **success** |
 | Tests | cargo **287** (unchanged for this part), vitest **160**; site **40 → 42** |
 
 ## Request and goal
@@ -131,6 +133,8 @@ owner ready-to-use templates for complaints and future legal edits.
   287 passed; `cargo clippy --all-targets` clean; `check-brand.sh`,
   `check-context.mjs`, `test-check-context.mjs` green (run before push).
 - Issue: https://github.com/auxfix/winch/issues/65
+- PRs: app https://github.com/auxfix/winch/pull/66, site https://github.com/auxfix/winch-site/pull/10
+- CI: app run 50053786828 attempt 2 success; site run 50053862386 success.
 
 ## How to work with it
 

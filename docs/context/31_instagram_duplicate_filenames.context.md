@@ -5,7 +5,9 @@
 | Iteration | 31 |
 | Branch | `fix/instagram-filenames-legal` (branched from `main` / `fdb13ba`) |
 | Issue | [#64](https://github.com/auxfix/winch/issues/64) — `[P1] [all platforms] Instagram profile downloads get the same filename and overwrite each other` |
-| Pull request | opened from this branch after local gates; owner merges |
+| Pull request | [#66](https://github.com/auxfix/winch/pull/66) — open, awaiting owner merge |
+| Commit | `a6016d6` (fix), `522416d` (legal changelog links) |
+| CI | run [50053786828](https://github.com/auxfix/winch/actions/runs/50053786828) attempt 2 — **success** (macOS requeued after runner cancellation; includes Release rehearsal) |
 | Tests | cargo **286 → 287**, vitest **160** unchanged |
 
 ## Request and goal
@@ -73,6 +75,7 @@ behaviour. `free_target` still never overwrites or skips a number and
   `cargo clippy --all-targets` clean; `npx vitest run` **160 passed**;
   `npm run build` clean.
 - Issue: https://github.com/auxfix/winch/issues/64
+- PR: https://github.com/auxfix/winch/pull/66 (CI run 50053786828 attempt 2 success)
 
 ## How to work with it
 

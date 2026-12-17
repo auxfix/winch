@@ -15,7 +15,7 @@
 | Item | Value |
 | --- | --- |
 | Version | **0.1.2** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.2** (2026-12-16) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `fdb13ba` (release docs PR #63). Active branch: `fix/instagram-filenames-legal` (#64 + #65; site branch `docs/legal-pages`) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `fdb13ba` (release docs PR #63). Active branch: `fix/instagram-filenames-legal` (#64 + #65; app PR [#66](https://github.com/auxfix/winch/pull/66) and site PR [#10](https://github.com/auxfix/winch-site/pull/10), both green and awaiting the owner's merge click) |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
 | Release | **v0.1.2** published 2026-12-16T21:37:04Z (tag on `1bcc441`, tag run [49908693384](https://github.com/auxfix/winch/actions/runs/49908693384) success on attempt 1; assets downloaded and 4/4 `sha256sum -c SHA256SUMS` OK, all URLs 200, `latest.json` schema 1 latest v0.1.2 byte-identical on release + `releases` branch SHA-256 `f83c076d…`, landing deploy run [49989624078](https://github.com/auxfix/winch-site/actions/runs/49989624078) loaded `latest v0.1.2`, live EN/RU pages and 12/12 screenshot hashes verified). **v0.1.1** published 2026-12-16T15:12:26Z and now marked superseded; **v0.1.0** was superseded by v0.1.1. Contexts [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
@@ -637,8 +637,10 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 **Open work as of 2026-12-17:** no v0.1.2 work remains. Issues
 [#64](https://github.com/auxfix/winch/issues/64) (Instagram duplicate
 filenames) and [#65](https://github.com/auxfix/winch/issues/65) (legal
-information) are implemented on `fix/instagram-filenames-legal` and site
-branch `docs/legal-pages`, awaiting PR merge and manual/live verification
+information) are implemented on `fix/instagram-filenames-legal` (PR
+[#66](https://github.com/auxfix/winch/pull/66)) and site branch
+`docs/legal-pages` (PR [#10](https://github.com/auxfix/winch-site/pull/10)),
+both green and awaiting the owner's merge click and manual/live verification
 (contexts [31](docs/context/31_instagram_duplicate_filenames.context.md) and
 [32](docs/context/32_legal_information.context.md)). Issues
 [#55](https://github.com/auxfix/winch/issues/55),
@@ -2263,6 +2265,12 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   folder yt-dlp actually writes to; regression test
   `duplicate_title_gets_next_chrome_number_in_subfolder` covers two existing
   Instagram files and the next target. Cargo 286 → 287.
+- PRs: app [#66](https://github.com/auxfix/winch/pull/66) (CI run
+  [50053786828](https://github.com/auxfix/winch/actions/runs/50053786828)
+  attempt 2 success after the macOS requeue; Release rehearsal green) and
+  site [#10](https://github.com/auxfix/winch-site/pull/10) (CI run
+  [50053862386](https://github.com/auxfix/winch-site/actions/runs/50053862386)
+  success).
 - #65: added `LEGAL.md` (all nine issue blocks, word counts 94/88/45/48/57,
   dependency table + GPL example, exactly 3 FAQ pairs, complaint template,
   changelog template, platform nuance, 5-item checklist) and
