@@ -9,10 +9,11 @@ A Tauri desktop GUI around yt-dlp: one link in, a file on your disk — YouTube,
   (2026-12-12) is the first stable release under the new name: platforms,
   formats, the queue, authorization, proxy, errors and history with file
   actions; the ui-polish PR was sacrificed (issue #38). **v0.1.1**
-  (2026-12-16) fixed the ten manual-test issues #43–#52. **v0.1.2** is in
-  progress on `fix/v0.1.1-followups`: docs freshness gate (#56), compact
-  screenshots (#58), thumbnail/filename fixes (#59/#60), Reels hang hardening
-  (#61) and stability tests (#55).
+  (2026-12-16) fixed the ten manual-test issues #43–#52. **v0.1.2**
+  (2026-12-16) shipped the docs freshness gate (#56), compact 960×700
+  screenshots (#58), YouTube oEmbed metadata fallback for titles and
+  thumbnails (#59/#60), Reels metadata hang hardening (#61) and stability
+  tests (#55).
 - **Built via:** grill-me interview — all decisions below are locked.
   Changes since are dated and listed under "Decision log" at the end.
 
@@ -224,3 +225,8 @@ Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → pr
   fixing URL-named files), bounded metadata pipe collection + preview
   watchdog, and a targeted stability-test layer. No locked product decision
   is reversed; v0.1.1's cookie-free default stays.
+- **2026-12-16** — **v0.1.2 shipped**: tag `v0.1.2` on `1bcc441` (PR #62),
+  tag run 49908693384 success, release published 2026-12-16T21:37:04Z;
+  artifacts, `SHA256SUMS`, `latest.json`, v0.1.1 supersede note and live
+  landing v0.1.2 verified; issues #55/#56/#58/#59/#60/#61 closed and Done.
+  No locked product decision changed; record in iteration 30.
