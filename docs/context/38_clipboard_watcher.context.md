@@ -5,7 +5,7 @@
 | Iteration | 38 |
 | Branch | `feat/v0.1.4-ui-i18n-updates` |
 | Issue | [#10](https://github.com/auxfix/winch/issues/10) — out of scope: clipboard watcher (auto-popup on copy) |
-| Pull request | v0.1.4 PR on `auxfix/winch` — opened on push; the owner merges |
+| Pull request | [#69](https://github.com/auxfix/winch/pull/69) on `auxfix/winch` — merged as `ef1193e` |
 | Request | the owner, 2026-12-17: implement the In Progress issues (including the fourth task, clipboard watcher) and release v0.1.4 |
 | Tests | vitest **+3 clipboard watcher/link-detection cases**; cargo settings defaults |
 

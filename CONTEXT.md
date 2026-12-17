@@ -14,15 +14,15 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.1.4** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal) for the v0.1.4 release preparation. Latest published release: **v0.1.3** (2026-12-17); **v0.1.4** is on branch `feat/v0.1.4-ui-i18n-updates` awaiting PR merge and tag |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `0ddc04c` (PR [#67](https://github.com/auxfix/winch/pull/67) merged: v0.1.3 release prep; main CI run [50072292580](https://github.com/auxfix/winch/actions/runs/50072292580) green including Release rehearsal). Active app branch: `feat/v0.1.4-ui-i18n-updates` (#22/#24/#38/#10 + v0.1.4 prep, PR awaiting merge); site branch `i18n/v0.1.4-changelog` (screenshots + RU changelog + feature copy); site `main` is `4516326` (site PR #11 merged, Deploy run [50083693600](https://github.com/auxfix/winch-site/actions/runs/50083693600) attempt 2 success, live v0.1.3 + RU title verified) |
+| Version | **0.1.4** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.4** (2026-12-17) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `ef1193e` (PR [#69](https://github.com/auxfix/winch/pull/69) merged: #22/#24/#38/#10 and v0.1.4 prep; main CI run [50094560965](https://github.com/auxfix/winch/actions/runs/50094560965) green attempt 1 including Release rehearsal); active branch: `docs/v0.1.4-release` (release docs PR awaiting merge). Site `main`: `82d2324` (site PR #12 merged; manual Deploy run [50113158108](https://github.com/auxfix/winch-site/actions/runs/50113158108) success attempt 1, live v0.1.4 + RU changelog title verified); merged branches deleted |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
-| Release | **v0.1.3** published 2026-12-17T14:59:31Z (tag on `0ddc04c`, tag run [50075857554](https://github.com/auxfix/winch/actions/runs/50075857554) attempt 2 success after macOS runner requeue; assets 4/4 `sha256sum -c SHA256SUMS` OK, all URLs 200, `latest.json` schema 1 latest v0.1.3 byte-identical on release + `releases` branch SHA-256 `cd84abbc…`, 4 releases; site deploy run [50083693600](https://github.com/auxfix/winch-site/actions/runs/50083693600) attempt 2 success loaded 4 releases latest v0.1.3, live EN/RU v0.1.3 + RU changelog title and legal pages verified). **v0.1.2** published 2026-12-16T21:37:04Z and now marked superseded; **v0.1.1** and **v0.1.0** superseded earlier. Contexts [34](docs/context/34_v0.1.3_release.context.md), [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md). **v0.1.4** (Russian interface, About box, manual update check, clipboard watcher, design-system gates) is prepared on branch `feat/v0.1.4-ui-i18n-updates`; tag/release pending owner merge |
+| Release | **v0.1.4** published 2026-12-17T17:22:06Z (tag `v0.1.4` on `ef1193e`, tag run [50099051112](https://github.com/auxfix/winch/actions/runs/50099051112) success attempt 4 after three macOS capacity cancels; assets 9: 4 installers + SHA256SUMS + latest.json + 3 screenshots, `sha256sum -c SHA256SUMS` 4/4 OK, all 9 URLs 200, `latest.json` schema 1 latest v0.1.4 byte-identical on release + `releases` branch SHA-256 `61b287e8…`, 5 releases; v0.1.3 notes marked superseded; manual site Deploy run [50113158108](https://github.com/auxfix/winch-site/actions/runs/50113158108) success loaded 5 releases latest v0.1.4, live EN/RU v0.1.4 + RU changelog title, 12/12 screenshot hashes match, legal pages 200). **v0.1.3**, **v0.1.2**, **v0.1.1**, **v0.1.0** superseded. Contexts [40](docs/context/40_v0.1.4_release.context.md), [34](docs/context/34_v0.1.3_release.context.md), [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
 | Tests | cargo **289/289**, vitest **175/175**, site **42/42**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
-| Iteration context | [`docs/context/`](docs/context/README.md) — 40 long-form files (`00`–`39`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
+| Iteration context | [`docs/context/`](docs/context/README.md) — 41 long-form files (`00`–`40`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
 
 ---
 
@@ -31,9 +31,9 @@
 **Winch** is a small desktop GUI around [yt-dlp](https://github.com/yt-dlp/yt-dlp):
 paste a URL from YouTube, Instagram, VK, Rutube or any other supported site →
 pick a preset → preview it, line it up in a persistent queue and get the file.
-The app is public under MIT; **v0.1.3** is the latest published release
-(2026-12-17), superseding v0.1.2 and adding numbered duplicate filenames and
-separated legal information. The installer is
+The app is public under MIT; **v0.1.4** is the latest published release
+(2026-12-17), adding the Russian interface, About box, manual update check,
+opt-in clipboard watcher and design-system contrast/motion gates. The installer is
 **plug-and-play**: the whole engine set (yt-dlp nightly, ffmpeg, ffprobe,
 deno) is bundled inside; nothing else to install.
 
@@ -644,7 +644,7 @@ History progress logs are job-keyed; one change re-renders one memoized row
 | ~~`csp: null`~~ | superseded: `tauri.conf.json` now sets a strict CSP; remote images load only through the allowlisted `fetch_thumbnail` door (V-2, quirk rule 17) | keep CSP and pre-paint script hash in sync |
 | ~~v0.1.2 pending~~ | shipped: tag `v0.1.2` on `1bcc441`, release published 2026-12-16T21:37:04Z, tag run 49908693384 success, assets 4/4 `SHA256SUMS` OK, `latest.json` byte-identical, landing rebuilt with `latest v0.1.2` (run 49989624078), issues #55/#56/#58/#59/#60/#61 closed and Done | release record in context [30](docs/context/30_v0.1.2_release.context.md) |
 | ~~v0.1.3 pending~~ | shipped: tag `v0.1.3` on `0ddc04c` (PR #67), release published 2026-12-17T14:59:31Z, tag run 50075857554 attempt 2 success after macOS runner requeue, assets 4/4 `SHA256SUMS` OK, `latest.json` byte-identical (SHA-256 `cd84abbc…`, 4 releases), landing deployed latest v0.1.3 with RU title (run 50083693600 attempt 2), #64/#65 closed and Done | release record in context [34](docs/context/34_v0.1.3_release.context.md); prep in [33](docs/context/33_v0.1.3_release_prep.context.md) |
-| v0.1.4 pending | release preparation on `feat/v0.1.4-ui-i18n-updates`: #22 Russian/English interface, #24 manual Check for updates, #38 design-system/contrast/motion gates + About box, #10 off-by-default clipboard watcher; manifests 0.1.4, notes, README/screenshots and site branch ready | owner merge → main CI + Release rehearsal green → tag `v0.1.4` → C-12/C-13/C-14 verification (context 40) |
+| ~~v0.1.4 pending~~ | shipped: tag `v0.1.4` on `ef1193e` (PR #69), release published 2026-12-17T17:22:06Z, tag run 50099051112 success attempt 4 after macOS capacity cancels, assets 4/4 `SHA256SUMS` OK, all 9 URLs 200, `latest.json` byte-identical (SHA-256 `61b287e8…`, 5 releases), site Deploy 50113158108 latest v0.1.4 + RU title + 12/12 screenshot hashes, #22/#24/#38/#10 closed and Done | release record in context [40](docs/context/40_v0.1.4_release.context.md); prep in [39](docs/context/39_v0.1.4_release_prep.context.md); features in [35](docs/context/35_translated_interface.context.md), [36](docs/context/36_check_for_updates.context.md), [37](docs/context/37_ui_polish_design_system.context.md), [38](docs/context/38_clipboard_watcher.context.md) |
 | YouTube oEmbed fallback | queue metadata recovers title/channel/thumbnail from YouTube's public oEmbed when the cookie-free yt-dlp probe hits a bot-check (#59/#60); preview `fetch_metadata` still uses yt-dlp directly | live-verify a bot-checked YouTube queue row on the v0.1.2 build during manual testing; add preview fallback only if the owner asks |
 
 Resolved in v0.0.2 (kept here so nobody re-opens them): stale `ffplay`
@@ -656,18 +656,18 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 
 ## 13. Backlog / next steps (suggested order)
 
-**Open work as of 2026-12-17:** **v0.1.4 is prepared on branch
-`feat/v0.1.4-ui-i18n-updates`** — issues
+**Open work as of 2026-12-17:** **v0.1.4 is shipped and verified** — issues
 [#22](https://github.com/auxfix/winch/issues/22) (EN/RU translated
 interface), [#24](https://github.com/auxfix/winch/issues/24) (manual Check
 for updates), [#38](https://github.com/auxfix/winch/issues/38) (design
 system, contrast/motion gates, About box) and
 [#10](https://github.com/auxfix/winch/issues/10) (off-by-default clipboard
-watcher) implemented with contexts 35–38; manifests 0.1.4, release notes,
-README/screenshots and site branch `i18n/v0.1.4-changelog` are ready
-(context 39). Awaiting PR merge, tag `v0.1.4` and post-release verification
-(context 40). **v0.1.3 is shipped and verified**: #64/#65 closed as
-completed in **Done** on board #3 (contexts 31–34).
+watcher) shipped in **v0.1.4** (tag `v0.1.4` on `ef1193e`, release
+published 2026-12-17T17:22:06Z), were closed as completed and sit in
+**Done** on project board #3 (contexts 35–40). The only open process item
+is the owner merge click on the release-docs PR (`docs/v0.1.4-release`).
+**v0.1.3 is shipped and verified**: #64/#65 closed as completed in
+**Done** on board #3 (contexts 31–34).
 Issues
 [#55](https://github.com/auxfix/winch/issues/55),
 [#56](https://github.com/auxfix/winch/issues/56),
@@ -2395,3 +2395,31 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   (464 tests = 289 cargo + 175 vitest), regenerated all 12 site webp variants
   (1600×1167 and 800×583). Record:
   `docs/context/39_v0.1.4_release_prep.context.md`.
+
+### The v0.1.4 release: tag, publish, verification, handoff (iteration 40, 2026-12-17)
+
+- Owner merged app PR [#69](https://github.com/auxfix/winch/pull/69) as
+  `ef1193e` and site PR [#12](https://github.com/auxfix/winch-site/pull/12)
+  as `82d2324`. Main CI run
+  [50094560965](https://github.com/auxfix/winch/actions/runs/50094560965)
+  succeeded on attempt 1 (Frontend, Rust, Linux, Windows, macOS, Release
+  rehearsal, CI report); site main CI 50094468682 succeeded.
+- Tag `v0.1.4` pushed on `ef1193e`. Tag run
+  [50099051112](https://github.com/auxfix/winch/actions/runs/50099051112)
+  had its macOS bundle cancelled by runner capacity on attempts 1–3 while
+  all other jobs were green; `macos-requeue.sh` skipped the tag because its
+  branch-tip check queried `git/ref/heads/v0.1.4` (404). Manual
+  `gh run rerun 50099051112 --failed` started attempts 2–4; attempt 4
+  succeeded at 17:22:34Z and Release published at 17:22:06Z.
+- C-12: four installers downloaded and `sha256sum -c SHA256SUMS` 4/4 OK;
+  all 9 asset URLs 200; release and `releases`-branch `latest.json`
+  byte-identical (SHA-256 `61b287e8…`, schema 1, latest v0.1.4, 5 releases);
+  `release.json` matches. C-13: v0.1.3 notes got a "Superseded by Winch
+  v0.1.4" line. C-14: manual site Deploy run 50113158108 succeeded attempt
+  1 logged `release manifest loaded (5 release(s)), latest v0.1.4` and
+  `check-live OK`; live `/` and `/ru/` show v0.1.4 + asset names + RU
+  changelog title, 12/12 screenshot hashes match local, `/legal/` and
+  `/ru/legal/` return 200.
+- Issues #22/#24/#38/#10 commented, closed as completed and moved to Done
+  on board #3; merged branches deleted. Added the tag-run requeue gotcha
+  to `AGENTS.md`. Record: `docs/context/40_v0.1.4_release.context.md`.

@@ -110,3 +110,4 @@ whether a link target is the *right* document — remain a human/agent audit
 responsibility (rule 14 in `AGENTS.md`). The self-test proves the eight
 mechanical failure classes are caught; a green gate is necessary, not
 sufficient.
+| 40 | [v0.1.4 release](40_v0.1.4_release.context.md) | Release of v0.1.4 — tag, publish, C-12/C-13/C-14, issue closure |

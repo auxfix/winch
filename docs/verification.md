@@ -275,3 +275,43 @@ proxy in Settings first — Winch never installs or changes one.
   settings UI tests), the About dialog opened in the built app (unit-tested),
   and clipboard polling on a real desktop (unit-tested; Xvfb has no
   clipboard manager). Windows/macOS windowed app remains unverified.
+
+## 11. v0.1.4 release and post-release checks (2026-12-17)
+
+- PRs merged: app [#69](https://github.com/auxfix/winch/pull/69) as
+  `ef1193e`; site [#12](https://github.com/auxfix/winch-site/pull/12) as
+  `82d2324`. Main CI run
+  [50094560965](https://github.com/auxfix/winch/actions/runs/50094560965)
+  **success attempt 1** including Release rehearsal; site main CI
+  [50094468682](https://github.com/auxfix/winch-site/actions/runs/50094468682)
+  success.
+- Tag `v0.1.4` on `ef1193e`; tag run
+  [50099051112](https://github.com/auxfix/winch/actions/runs/50099051112)
+  attempt 1–3 each had only the macOS bundle cancelled by runner capacity
+  (automatic `macos-requeue.sh` skipped tag `v0.1.4` because its branch-tip
+  check queried `git/ref/heads/v0.1.4`); manual `gh run rerun --failed`
+  started attempts 2–4, **attempt 4 succeeded** (17:22:34Z) with Frontend,
+  Rust, Linux, Windows, macOS, Release and CI report green.
+- Release [Winch v0.1.4](https://github.com/auxfix/winch/releases/tag/v0.1.4)
+  published 2026-12-17T17:22:06Z with nine assets (4 installers, SHA256SUMS,
+  latest.json, 3 screenshots).
+- **C-12:** all four installers downloaded and `sha256sum -c SHA256SUMS`
+  matched **4/4**; all nine asset URLs answered 200; release and `releases`
+  branch `latest.json` byte-identical (SHA-256
+  `61b287e86786e901c501c0f8270b23af00c4e4cf71ff01f1bce21608138072b0`),
+  schema 1, `latest: v0.1.4`, five releases listed; per-file checksums are
+  in `docs/context/40_v0.1.4_release.context.md`.
+- **C-13:** published v0.1.3 notes carry a "Superseded by Winch v0.1.4" line
+  at the top.
+- **C-14:** manual site Deploy run
+  [50113158108](https://github.com/auxfix/winch-site/actions/runs/50113158108)
+  **success attempt 1**: logged `[releases] release manifest loaded
+  (5 release(s)), latest v0.1.4` and `check-live: ... version 0.1.4 present;
+  checking 4 download link(s)… check-live OK`. Live `/` and `/ru/` return
+  200 with `Winch v0.1.4` and `Winch_0.1.4_*` asset names; `/ru/` carries
+  the Russian title "Winch v0.1.4: русский интерфейс, окно «О программе»,
+  обновления и превью из буфера обмена"; 12/12 live `screenshots/*.webp`
+  hashes match local files; `/legal/` and `/ru/legal/` return 200.
+- Issues #22/#24/#38/#10 closed as completed and moved to Done on board #3;
+  merged branches deleted. Not verified: manual Windows/macOS windowed app,
+  native clipboard read on a real desktop, signing/notarization.

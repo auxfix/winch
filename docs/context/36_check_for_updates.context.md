@@ -5,7 +5,7 @@
 | Iteration | 36 |
 | Branch | `feat/v0.1.4-ui-i18n-updates` |
 | Issue | [#24](https://github.com/auxfix/winch/issues/24) — optional "Check for updates" button |
-| Pull request | v0.1.4 PR on `auxfix/winch` — opened on push; the owner merges |
+| Pull request | [#69](https://github.com/auxfix/winch/pull/69) on `auxfix/winch` — merged as `ef1193e` |
 | Request | the owner, 2026-12-17: implement the In Progress issues and release v0.1.4 |
 | Tests | vitest **+2 update-check cases**, cargo **+2 updater version tests** |
 

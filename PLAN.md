@@ -16,10 +16,9 @@ A Tauri desktop GUI around yt-dlp: one link in, a file on your disk — YouTube,
   tests (#55). **v0.1.3** (2026-12-17) fixes duplicate Instagram filenames
   with Chrome-style numbering (#64) and adds neutral, separated legal
   information to the repository and landing site (#65). **v0.1.4**
-  (prepared on `feat/v0.1.4-ui-i18n-updates`) adds the Russian/English
-  interface (#22), manual Check for updates (#24), the design system with
-  contrast/motion gates and About box (#38), and the off-by-default
-  clipboard watcher (#10).
+  (2026-12-17) adds the Russian/English interface (#22), manual Check for
+  updates (#24), the design system with contrast/motion gates and About box
+  (#38), and the off-by-default clipboard watcher (#10).
 - **Built via:** grill-me interview — all decisions below are locked.
   Changes since are dated and listed under "Decision log" at the end.
 
@@ -261,3 +260,11 @@ Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → pr
   the button is manual only). All five manifests bumped to `0.1.4`; notes in
   `.github/release-notes/v0.1.4.md`; README/screenshots and site branch
   refreshed. Tag awaits owner merge and green main CI.
+
+- **2026-12-17** — **v0.1.4 shipped**: tag `v0.1.4` on `ef1193e` (PR #69),
+  tag run 50099051112 success attempt 4 after three macOS capacity cancels,
+  release published 2026-12-17T17:22:06Z; artifacts 4/4 `SHA256SUMS` OK,
+  `latest.json` byte-identical (5 releases), v0.1.3 notes marked superseded,
+  manual site Deploy 50113158108 loaded latest v0.1.4 with live EN/RU pages,
+  RU changelog title and 12/12 screenshot hashes; issues #22/#24/#38/#10
+  closed and moved to Done. Record in iteration 40.
