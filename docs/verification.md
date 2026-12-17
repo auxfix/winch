@@ -253,3 +253,25 @@ proxy in Settings first — Winch never installs or changes one.
 - Issues #64/#65 closed as completed and moved to Done on board #3; merged
   branches deleted. Not verified: manual duplicate-title download on a
   built app; windowed app on real Windows/macOS desktops; signing.
+
+## 10. v0.1.4 preparation, built-app drive and screenshot refresh (2026-12-17)
+
+- Local gates on `feat/v0.1.4-ui-i18n-updates`: vitest **175/175**,
+  `npm run build` clean, cargo **289/289**, clippy clean, brand gate OK,
+  context gate OK, self-test 8/8; site **42/42**, typecheck, format, build
+  (8 pages), links, html, a11y 8/8.
+- Built Linux `Winch_0.1.4_amd64.AppImage` from the branch and drove it on
+  Xvfb (960×700, isolated dark and light profiles with real cached history):
+  typed the Rutube trailer URL and waited for the live metadata preview
+  (title, thumbnail, formats, duration), switched tabs, opened Settings on
+  the Interface card (Theme, Language, Watch clipboard, Check for updates,
+  Engine). Captured fresh 960×700 PNGs for Download, History and Settings.
+- README links moved to `.github/release-notes/v0.1.4/` and counts updated
+  to 464 tests (289 cargo + 175 vitest); all 12 site webp screenshots
+  regenerated at 1600×1167 / 800×583 (quality 82) and site feature lede/alt
+  copy refreshed.
+- Not verified in a live run: pressing Check for updates against the
+  published manifest from the built app (covered by Rust unit tests and the
+  settings UI tests), the About dialog opened in the built app (unit-tested),
+  and clipboard polling on a real desktop (unit-tested; Xvfb has no
+  clipboard manager). Windows/macOS windowed app remains unverified.

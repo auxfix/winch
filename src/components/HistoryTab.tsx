@@ -1,15 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import ConfirmDialog from "./ConfirmDialog";
-import {
-  HISTORY,
-  HISTORY_CONFIRM,
-  HISTORY_DELETE_ERRORS,
-  HISTORY_EMPTY,
-  PLATFORM_NAMES,
-  QUEUE,
-  SHELL,
-} from "../strings";
+import { useStrings } from "../i18n";
 import HistoryRow from "./history/HistoryRow";
 import {
   downloadOptionsFor,
@@ -32,6 +24,7 @@ type Pending =
   | { kind: "deletePermanent"; entry: HistoryEntry };
 
 export default function HistoryTab({ active = true }: { active?: boolean }) {
+  const { HISTORY, HISTORY_CONFIRM, HISTORY_DELETE_ERRORS, HISTORY_EMPTY, PLATFORM_NAMES, QUEUE, SHELL } = useStrings();
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState("all");

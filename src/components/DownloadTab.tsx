@@ -5,14 +5,7 @@ import QueueList from "./queue/QueueList";
 import { useQueue } from "./queue/useQueue";
 import PreviewCard from "./preview/PreviewCard";
 import { usePreview } from "./preview/usePreview";
-import {
-  DOWNLOAD,
-  NOT_A_LINK_HINT,
-  PREVIEW,
-  QUEUE,
-  RESOLUTION_OPTIONS,
-  URL_PLACEHOLDER,
-} from "../strings";
+import { useStrings } from "../i18n";
 
 type Mode = "audio" | "video";
 
@@ -22,16 +15,19 @@ type Mode = "audio" | "video";
 // log inside its row); an empty state explaining the three steps.
 export default function DownloadTab({
   blocked = false,
+  incomingLink = null,
   onOpenSettings,
   onLinkPasted,
   onCancelPreview,
 }: {
   blocked?: boolean;
+  incomingLink?: { url: string; seq: number } | null;
   onOpenSettings?: () => void;
   // kept for the U-6 keyboard contract: a paste previews, Esc cancels
   onLinkPasted?: (url: string) => void;
   onCancelPreview?: () => void;
 }) {
+  const { DOWNLOAD, NOT_A_LINK_HINT, PREVIEW, QUEUE, RESOLUTION_OPTIONS, URL_PLACEHOLDER } = useStrings();
   const [url, setUrl] = useState("");
   const [mode, setMode] = useState<Mode>("audio");
   // platform badge / invalid-link hint from the offline classifier (P-3…P-5)
@@ -117,6 +113,16 @@ export default function DownloadTab({
       .then(pasteLink)
       .catch(() => {}); // clipboard unavailable in this environment
   };
+
+  // #10: the clipboard popup's Preview button hands the link over here and
+  // the Download tab previews it immediately (still user-initiated).
+  useEffect(() => {
+    if (!incomingLink) return;
+    setUrl(incomingLink.url);
+    classify(incomingLink.url);
+    preview.fetchNow(incomingLink.url);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingLink?.seq]);
 
   // M-8: the heights the video actually offers; when the remembered preset
   // cap asks for more, the picker shows the real maximum as best available.

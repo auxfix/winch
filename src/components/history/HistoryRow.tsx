@@ -1,12 +1,7 @@
 import { memo, useState } from "react";
 import Tooltip from "../Tooltip";
-import {
-  HISTORY,
-  PLATFORM_NAMES,
-  QUEUE,
-  TECHNICAL_DETAILS,
-  formatBytes,
-} from "../../strings";
+import { formatBytes } from "../../strings";
+import { useStrings } from "../../i18n";
 import { formatDuration, formatWhen } from "./format";
 import CachedThumb from "./Thumb";
 import { statusOf, type HistoryEntry } from "./types";
@@ -34,6 +29,7 @@ interface Props {
 // file is gone (H-6) is dimmed, marked "File missing", loses Open and
 // gets Re-download; its removal is the offered way out (H-8).
 function HistoryRowInner({ entry, index, checked, missing, actions, flag }: Props) {
+  const { HISTORY, PLATFORM_NAMES, QUEUE, TECHNICAL_DETAILS } = useStrings();
   const [menuOpen, setMenuOpen] = useState(false);
   // #47: controlled toggle instead of a native <details> — reliable on
   // WebView2/Windows as well as WebKitGTK and WKWebView.

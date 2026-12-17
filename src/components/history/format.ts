@@ -1,4 +1,4 @@
-import { TIME_REL } from "../../strings";
+import { getStrings } from "../../i18n";
 
 // hoisted: building a formatter per row per render is needless work
 const ABSOLUTE = new Intl.DateTimeFormat(undefined, {
@@ -12,6 +12,7 @@ const DAY = 86_400_000;
 
 // H-4: fresh entries read "12 min ago", older ones an absolute date/time.
 export function formatWhen(ts: number, now = Date.now()): string {
+  const { TIME_REL } = getStrings();
   const d = now - ts;
   if (d < MIN) return TIME_REL.justNow;
   if (d < HOUR) return TIME_REL.minutes(Math.floor(d / MIN));

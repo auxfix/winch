@@ -2,34 +2,18 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
-  AUTH_LABELS,
-  AUDIO_CODEC_OPTIONS,
   AUDIO_QUALITY_PRESETS,
-  CONTAINER_OPTIONS,
-  COOKIE_REASONS,
-  ENGINE_HINTS,
-  FPS_CAP_OPTIONS,
-  NETWORK_LABELS,
-  OUTPUT_LABELS,
-  PLATFORM_NAMES,
   PRESET_DEFAULT_RESOLUTION,
-  PRESET_OPTIONS,
-  PROXY_REASONS,
-  RESOLUTION_OPTIONS,
-  SECTIONS,
-  SETTINGS_LABELS,
-  TEMPLATE_LABELS,
-  TEMPLATE_PRESETS,
   TEMPLATE_TOKENS,
-  VIDEO_CODEC_OPTIONS,
   renderTemplateExample,
   unknownTemplateTokens,
   type Theme,
 } from "../strings";
+import { getStrings, useStrings, type Language } from "../i18n";
 
 type CookieMode = "default" | "browser" | "file" | "none";
 type PlatformId = "youtube" | "instagram" | "vk" | "rutube" | "other";
-type SectionId = keyof typeof SECTIONS;
+type SectionId = "downloads" | "output" | "authorization" | "network" | "interface" | "engine" | "advanced";
 
 // Schema v2 key set; the source of truth for names and defaults is the
 // backend (src-tauri/src/settings.rs, asserted by s3_defaults_table).
@@ -65,6 +49,8 @@ interface Settings {
   cookie_file: string | null;
   cookie_mode: CookieMode | null;
   engine_path: string | null;
+  language: Language;
+  clipboard_watcher: boolean;
 }
 
 // A-9: the locally-computed status chip per platform (no network probing
@@ -121,6 +107,8 @@ const FALLBACK: Settings = {
   cookie_file: null,
   cookie_mode: "none",
   engine_path: null,
+  language: "system",
+  clipboard_watcher: false,
 };
 
 // The keys each section owns; "Reset to defaults" restores exactly these
@@ -139,13 +127,14 @@ const SECTION_DEFAULTS: Record<SectionId, Partial<Settings>> = {
   },
   authorization: { auth: FALLBACK.auth, cookie_mode: null, cookie_file: null },
   network: { proxy: "", proxy_overrides: FALLBACK.proxy_overrides },
-  interface: { theme: "system" },
+  interface: { theme: "system", language: "system", clipboard_watcher: false },
   engine: { engine_path: null },
   advanced: { keep_partial: false },
 };
 
 // Backend refusal keys (A-5/X-2) → prose; anything else is shown as-is.
 function describeSaveError(error: string): string {
+  const { AUTH_LABELS, COOKIE_REASONS, NETWORK_LABELS, PROXY_REASONS } = getStrings();
   const key = error.trim();
   if (COOKIE_REASONS[key]) {
     return `${AUTH_LABELS.chipFileBad(COOKIE_REASONS[key])}`;
@@ -161,12 +150,6 @@ interface EngineInfo {
   origin: string;
 }
 
-// F-6 toggle rows: settings key + label per toggle_support toggle id.
-const TOGGLE_LABELS = {
-  metadata: OUTPUT_LABELS.embedMetadata,
-  chapters: OUTPUT_LABELS.embedChapters,
-  cover: OUTPUT_LABELS.embedCover,
-} as const;
 const TOGGLE_KEYS = {
   metadata: "embed_metadata",
   chapters: "embed_chapters",
@@ -201,11 +184,45 @@ function normalize(s: Partial<Settings>): Settings {
 export default function SettingsTab({
   active,
   onThemeChanged,
+  onLanguageChanged,
+  onClipboardWatcherChanged,
 }: {
   active: boolean;
   onThemeChanged: (theme: Theme) => void;
+  onLanguageChanged?: (language: Language) => void;
+  onClipboardWatcherChanged?: (enabled: boolean) => void;
 }) {
+  const {
+    AUTH_LABELS,
+    AUDIO_CODEC_OPTIONS,
+    CONTAINER_OPTIONS,
+    COOKIE_REASONS,
+    ENGINE_HINTS,
+    FPS_CAP_OPTIONS,
+    NETWORK_LABELS,
+    OUTPUT_LABELS,
+    PLATFORM_NAMES,
+    PRESET_OPTIONS,
+    RESOLUTION_OPTIONS,
+    SECTIONS,
+    SETTINGS_LABELS,
+    TEMPLATE_LABELS,
+    TEMPLATE_PRESETS,
+    UPDATE,
+    VIDEO_CODEC_OPTIONS,
+  } = useStrings();
+  const TOGGLE_LABELS = {
+    metadata: OUTPUT_LABELS.embedMetadata,
+    chapters: OUTPUT_LABELS.embedChapters,
+    cover: OUTPUT_LABELS.embedCover,
+  } as const;
   const [draft, setDraft] = useState<Settings>(FALLBACK);
+  const [updateStatus, setUpdateStatus] = useState<
+    | { kind: "idle" }
+    | { kind: "checking" }
+    | { kind: "done"; current: string; latest: string; updateAvailable: boolean; url: string }
+    | { kind: "error" }
+  >({ kind: "idle" });
   const [engine, setEngine] = useState<EngineInfo | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [updateBusy, setUpdateBusy] = useState(false);
@@ -393,6 +410,28 @@ export default function SettingsTab({
       : NETWORK_LABELS.networkProblem;
   };
 
+  const checkForUpdates = async () => {
+    if (updateStatus.kind === "checking") return;
+    setUpdateStatus({ kind: "checking" });
+    try {
+      const res = await invoke<{
+        current: string;
+        latest: string;
+        updateAvailable: boolean;
+        url: string;
+      }>("check_for_update");
+      setUpdateStatus({ kind: "done", ...res });
+    } catch {
+      setUpdateStatus({ kind: "error" });
+    }
+  };
+
+  const openUpdatePage = () => {
+    if (updateStatus.kind === "done") {
+      invoke("open_link", { url: updateStatus.url }).catch(() => {});
+    }
+  };
+
   const sectionHeader = (id: SectionId) => (
     <div className="section-head">
       <h2>{SECTIONS[id]}</h2>
@@ -418,7 +457,7 @@ export default function SettingsTab({
 
   const authRow = (platform: PlatformId) => {
     const status = authStatus.find((s) => s.platform === platform);
-    const name = status?.displayName ?? PLATFORM_NAMES[platform] ?? platform;
+    const name = PLATFORM_NAMES[platform] ?? status?.displayName ?? platform;
     const source = draft.auth[platform];
     return (
       <section key={platform} className="auth-row" data-platform={platform}>
@@ -689,8 +728,8 @@ export default function SettingsTab({
         )}
         {(["youtube", "instagram", "vk", "rutube", "other"] as PlatformId[]).map((p) => {
           const name =
-            authStatus.find((s) => s.platform === p)?.displayName ??
             PLATFORM_NAMES[p] ??
+            authStatus.find((s) => s.platform === p)?.displayName ??
             p;
           return (
             <label key={p}>
@@ -730,6 +769,60 @@ export default function SettingsTab({
             <option value="dark">{SETTINGS_LABELS.themeDark}</option>
           </select>
         </label>
+        <label>
+          <span>{SETTINGS_LABELS.language}</span>
+          <select
+            aria-label={SETTINGS_LABELS.language}
+            value={draft.language}
+            onChange={(e) => {
+              const language = e.target.value as Language;
+              change({ language });
+              onLanguageChanged?.(language);
+            }}
+          >
+            <option value="system">{SETTINGS_LABELS.languageSystem}</option>
+            <option value="english">{SETTINGS_LABELS.languageEnglish}</option>
+            <option value="russian">{SETTINGS_LABELS.languageRussian}</option>
+          </select>
+        </label>
+        <label className="check-row">
+          <input
+            type="checkbox"
+            aria-label={SETTINGS_LABELS.clipboardWatcher}
+            checked={draft.clipboard_watcher}
+            onChange={(e) => {
+              const enabled = e.target.checked;
+              change({ clipboard_watcher: enabled });
+              onClipboardWatcherChanged?.(enabled);
+            }}
+          />
+          <span>{SETTINGS_LABELS.clipboardWatcher}</span>
+        </label>
+        <p className="hint">{SETTINGS_LABELS.clipboardWatcherHint}</p>
+        <section className="update-row" data-testid="update-check">
+          <span>{UPDATE.heading}</span>
+          <button onClick={checkForUpdates} disabled={updateStatus.kind === "checking"}>
+            {updateStatus.kind === "checking" ? UPDATE.checking : UPDATE.check}
+          </button>
+          {updateStatus.kind === "done" && (
+            <p className="hint" role="status" data-testid="update-result">
+              {updateStatus.updateAvailable
+                ? UPDATE.available(updateStatus.latest.replace(/^v/, ""))
+                : UPDATE.upToDate(updateStatus.current.replace(/^v/, ""))}
+              {updateStatus.updateAvailable && (
+                <>
+                  {" "}
+                  <button onClick={openUpdatePage}>{UPDATE.open}</button>
+                </>
+              )}
+            </p>
+          )}
+          {updateStatus.kind === "error" && (
+            <p className="error-line" role="alert" data-testid="update-error">
+              {UPDATE.failed}
+            </p>
+          )}
+        </section>
       </div>
 
       <div className="card">

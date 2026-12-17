@@ -15,7 +15,11 @@ A Tauri desktop GUI around yt-dlp: one link in, a file on your disk — YouTube,
   thumbnails (#59/#60), Reels metadata hang hardening (#61) and stability
   tests (#55). **v0.1.3** (2026-12-17) fixes duplicate Instagram filenames
   with Chrome-style numbering (#64) and adds neutral, separated legal
-  information to the repository and landing site (#65).
+  information to the repository and landing site (#65). **v0.1.4**
+  (prepared on `feat/v0.1.4-ui-i18n-updates`) adds the Russian/English
+  interface (#22), manual Check for updates (#24), the design system with
+  contrast/motion gates and About box (#38), and the off-by-default
+  clipboard watcher (#10).
 - **Built via:** grill-me interview — all decisions below are locked.
   Changes since are dated and listed under "Decision log" at the end.
 
@@ -245,3 +249,15 @@ Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → pr
   `latest.json` byte-identical, v0.1.2 notes marked superseded, live landing
   verified with latest v0.1.3 and the Russian changelog title; issues
   #64/#65 closed and moved to Done. Record in iteration 34.
+
+- **2026-12-17** — **v0.1.4 scope and release prep**: #22 (EN/RU interface,
+  persisted `language` setting with system/explicit resolution), #24
+  (manual-only Check for updates via the fixed release manifest + allowlisted
+  link open), #38 (spacing/radius/elevation/motion tokens, WCAG contrast and
+  motion automated gates, About box), #10 (clipboard watcher off by default,
+  focused-only, offers a preview and never downloads automatically). Settings
+  schema stays v3 with additive `language`/`clipboard_watcher` defaults; no
+  locked product decision is reversed (auto update-check remains deferred —
+  the button is manual only). All five manifests bumped to `0.1.4`; notes in
+  `.github/release-notes/v0.1.4.md`; README/screenshots and site branch
+  refreshed. Tag awaits owner merge and green main CI.
