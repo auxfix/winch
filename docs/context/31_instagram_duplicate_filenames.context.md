@@ -5,8 +5,8 @@
 | Iteration | 31 |
 | Branch | `fix/instagram-filenames-legal` (branched from `main` / `fdb13ba`) |
 | Issue | [#64](https://github.com/auxfix/winch/issues/64) — `[P1] [all platforms] Instagram profile downloads get the same filename and overwrite each other` |
-| Pull request | [#66](https://github.com/auxfix/winch/pull/66) — open, awaiting owner merge |
-| Commit | `a6016d6` (fix), `522416d` (legal changelog links) |
+| Pull request | [#66](https://github.com/auxfix/winch/pull/66) — merged by the owner as `c53307d` (2026-12-17); main CI [50063797344](https://github.com/auxfix/winch/actions/runs/50063797344) green |
+| Commit | `a6016d6` (fix), `522416d` (legal changelog links); merged in `f8f3b57` on `main` |
 | CI | run [50053786828](https://github.com/auxfix/winch/actions/runs/50053786828) attempt 2 — **success** (macOS requeued after runner cancellation; includes Release rehearsal) |
 | Tests | cargo **286 → 287**, vitest **160** unchanged |
 
