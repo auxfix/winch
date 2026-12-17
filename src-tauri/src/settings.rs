@@ -19,6 +19,14 @@ pub const SCHEMA_VERSION: u32 = 3;
 /// never reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+pub enum Language {
+    System,
+    English,
+    Russian,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Theme {
     System,
     Light,
@@ -70,6 +78,11 @@ pub struct Settings {
     pub proxy_overrides: ProxyOverrides,
     // --- Interface ---
     pub theme: Option<Theme>,
+    /// #22: system | english | russian (system follows the OS locale).
+    pub language: Language,
+    /// #10: optional clipboard watcher — off by default; only a user click
+    /// in the popup ever starts a preview.
+    pub clipboard_watcher: bool,
     // --- Authorization (A-1: per platform since PR 4; the two legacy keys
     //     below are only read by the A-3 migration, never at runtime) ---
     /// A cookie source per first-class platform + the Other-sites profile.
@@ -114,6 +127,8 @@ impl Default for Settings {
             proxy: String::new(),
             proxy_overrides: ProxyOverrides::default(),
             theme: Some(Theme::System),
+            language: Language::System,
+            clipboard_watcher: false,
             auth: AuthSettings::table(),
             cookie_file: None,
             cookie_mode: None, // legacy key; absent means no cookies
@@ -499,6 +514,7 @@ fn sanitize_and_parse(obj: &mut Map<String, Value>) -> (Settings, bool) {
     }
     for key in [
         "subfolders",
+        "clipboard_watcher",
         "keep_partial",
         "embed_metadata",
         "embed_chapters",
@@ -533,6 +549,13 @@ fn sanitize_and_parse(obj: &mut Map<String, Value>) -> (Settings, bool) {
         "theme",
         matches!(obj.get("theme"), None | Some(Value::Null))
             || is_string_in(obj.get("theme"), &["system", "light", "dark"]),
+        &mut invalid,
+    );
+    remove_if_bad(
+        obj,
+        "language",
+        matches!(obj.get("language"), None | Some(Value::Null))
+            || is_string_in(obj.get("language"), &["system", "english", "russian"]),
         &mut invalid,
     );
     remove_if_bad(
@@ -590,6 +613,8 @@ mod tests {
         assert_eq!(d.proxy, "", "Proxy: empty");
         assert_eq!(d.proxy_overrides, ProxyOverrides::default(), "no per-platform proxy overrides");
         assert_eq!(d.theme, Some(Theme::System), "Theme: system");
+        assert_eq!(d.language, Language::System, "Language: system");
+        assert!(!d.clipboard_watcher, "Clipboard watcher: off");
         // A-1/A-3/#52 defaults: first-class rows inherit the Other profile;
         // the Other profile is cookie-free (no Chrome touch unless configured)
         for (name, source) in [

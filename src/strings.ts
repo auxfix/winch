@@ -42,6 +42,13 @@ export const SETTINGS_LABELS = {
   reset: "Reset to defaults",
   resetConfirm: (section: string) => `Reset the ${section} settings to their defaults?`,
   laterHint: "More options arrive in a later update.",
+  language: "Language",
+  languageSystem: "System",
+  languageEnglish: "English",
+  languageRussian: "Русский",
+  clipboardWatcher: "Watch clipboard for links",
+  clipboardWatcherHint:
+    "When Winch is open, a copied link offers a quick preview — nothing downloads by itself.",
 } as const;
 
 // --- Downloads section (N-1…N-2, PR 5) ----------------------------------------
@@ -557,3 +564,47 @@ export function themeLabel(theme: Theme): string {
     dark: SETTINGS_LABELS.themeDark,
   }[theme];
 }
+
+// --- v0.1.4: translated shell, clipboard watcher, updates and About ---------
+export const TABS = {
+  download: "Download",
+  history: "History",
+  settings: "Settings",
+} as const;
+
+export const COLOR_THEME = (theme: Theme): string => `Color theme: ${theme}`;
+
+
+// Clipboard watcher (#10): optional, off by default, never downloads alone.
+export const CLIPBOARD = {
+  offer: (link: string) => `Link copied: ${link}`,
+  preview: "Preview",
+  dismiss: "Dismiss",
+} as const;
+
+// Update check (#24): only ever runs on an explicit click.
+export const UPDATE = {
+  check: "Check for updates",
+  checking: "Checking…",
+  upToDate: (version: string) => `You have the latest version (v${version}).`,
+  available: (version: string) => `Winch v${version} is available.`,
+  open: "Open download page",
+  failed: "Could not check for updates. Check your connection and try again.",
+  heading: "Updates",
+} as const;
+
+// About box (U-8).
+export const ABOUT = {
+  open: "About Winch",
+  title: "About Winch",
+  version: (version: string) => `Version ${version}`,
+  powered: (ytdlp: string) => `Powered by yt-dlp ${ytdlp}, FFmpeg, deno`,
+  website: "Website",
+  issues: "Issues",
+  releases: "Releases",
+  licenses: "Third-party licences",
+  close: "Close",
+  disclaimer:
+    "Not affiliated with or endorsed by YouTube, Instagram, Meta, VK or Rutube.",
+  attribution: "Powered by yt-dlp",
+} as const;

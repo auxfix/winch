@@ -190,3 +190,65 @@ mod tests {
         assert!(blocking_client(Some("not a url at all")).is_err());
     }
 }
+
+// --- #24: release manifest update check -------------------------------------
+
+/// The schema-1 release manifest on the `releases` branch; the button reads
+/// ONLY this fixed URL, never the network in the background.
+pub const RELEASE_MANIFEST_URL: &str =
+    "https://raw.githubusercontent.com/auxfix/winch/releases/latest.json";
+
+/// `v0.1.4` / `0.1.4` → numeric parts for ordering.
+fn version_parts(version: &str) -> Vec<u64> {
+    version
+        .trim()
+        .trim_start_matches('v')
+        .split('.')
+        .map(|p| p.trim().parse::<u64>().unwrap_or(0))
+        .collect()
+}
+
+/// Whether `latest` is strictly newer than `current` (semver numeric order).
+pub fn is_newer_version(latest: &str, current: &str) -> bool {
+    let a = version_parts(latest);
+    let b = version_parts(current);
+    for i in 0..a.len().max(b.len()) {
+        let x = a.get(i).copied().unwrap_or(0);
+        let y = b.get(i).copied().unwrap_or(0);
+        if x != y {
+            return x > y;
+        }
+    }
+    false
+}
+
+/// Extract `latest` from the schema-1 manifest JSON.
+pub fn manifest_latest(json: &str) -> Option<String> {
+    let value: serde_json::Value = serde_json::from_str(json).ok()?;
+    let latest = value.get("latest")?.as_str()?.trim();
+    if latest.is_empty() {
+        return None;
+    }
+    Some(latest.trim_start_matches('v').to_string())
+}
+
+#[cfg(test)]
+mod version_tests {
+    use super::*;
+
+    #[test]
+    fn compares_versions_numerically() {
+        assert!(is_newer_version("v0.1.4", "0.1.3"));
+        assert!(is_newer_version("0.2.0", "0.1.9"));
+        assert!(!is_newer_version("0.1.4", "0.1.4"));
+        assert!(!is_newer_version("0.1.3", "0.1.4"));
+    }
+
+    #[test]
+    fn reads_latest_from_manifest() {
+        let json = r#"{"schema":1,"latest":"v0.2.0","releases":[{"tag":"v0.2.0"}]}"#;
+        assert_eq!(manifest_latest(json).as_deref(), Some("0.2.0"));
+        assert_eq!(manifest_latest("{}"), None);
+        assert_eq!(manifest_latest("not json"), None);
+    }
+}

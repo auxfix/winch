@@ -3,16 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 import Tooltip from "../Tooltip";
 import ConfirmDialog from "../ConfirmDialog";
 import JobThumb from "./JobThumb";
-import {
-  COOKIE_BANNER,
-  ERROR_ACTIONS,
-  PHASE_LABELS,
-  PLATFORM_NAMES,
-  QUEUE,
-  STALE_ENGINE_HINT,
-  TECHNICAL_DETAILS,
-  formatBytes,
-} from "../../strings";
+import { formatBytes } from "../../strings";
+import { getStrings, useStrings } from "../../i18n";
 import { isActive, isTerminal, type Job } from "./types";
 
 // E-1: at most ONE primary action per class (the Rust classifier owns the
@@ -52,14 +44,15 @@ interface Props {
 }
 
 function platformName(job: Job): string {
-  return PLATFORM_NAMES[job.platform] ?? job.platform;
+  return getStrings().PLATFORM_NAMES[job.platform] ?? job.platform;
 }
 
 function holdProse(job: Job): string | null {
   if (!job.holdReason) return null;
+  const { QUEUE, PLATFORM_NAMES } = getStrings();
   switch (job.holdReason) {
     case "waiting_for_platform":
-      return QUEUE.holdWaiting(platformName(job));
+      return QUEUE.holdWaiting(PLATFORM_NAMES[job.platform] ?? job.platform);
     case "recovered":
       return QUEUE.holdRecovered;
     case "folder_not_writable":
@@ -72,6 +65,7 @@ function holdProse(job: Job): string | null {
 function phaseLabel(job: Job): string {
   // a finished job is "Completed"/"Failed", never its last engine phase
   // (a converted download used to end labelled "Downloading")
+  const { QUEUE, PHASE_LABELS } = getStrings();
   if (isTerminal(job)) return QUEUE.stateLabels[job.state] ?? job.state;
   if (job.phase && PHASE_LABELS[job.phase]) return PHASE_LABELS[job.phase];
   return QUEUE.stateLabels[job.state] ?? job.state;
@@ -86,6 +80,7 @@ function JobRowInner({
   pickCookieFile,
   updateEngine,
 }: Props) {
+  const { COOKIE_BANNER, ERROR_ACTIONS, QUEUE, STALE_ENGINE_HINT, TECHNICAL_DETAILS } = useStrings();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [openProblem, setOpenProblem] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);

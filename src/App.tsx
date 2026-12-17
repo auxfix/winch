@@ -1,19 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import AboutDialog from "./components/AboutDialog";
 import ConfirmDialog from "./components/ConfirmDialog";
 import DownloadTab from "./components/DownloadTab";
 import HistoryTab from "./components/HistoryTab";
 import SettingsTab from "./components/SettingsTab";
+import { linkFromClipboard } from "./clipboard";
+import { getStrings, I18nProvider, resolveLocale, type Language } from "./i18n";
 import {
   BRAND_NAME,
   FOOTER,
-  QUEUE,
-  SHELL,
+  SETTINGS_NOTICE,
   TAGLINE,
   THEME_ORDER,
-  migrationBanner,
-  SETTINGS_NOTICE,
   type Theme,
 } from "./strings";
 
@@ -35,17 +35,13 @@ interface MigrationStatus {
   downloads: number;
 }
 
-// v2 settings carry the theme (S-3); `null` means "unset" and behaves as
-// system. There is no carry-over from a 0.0.x install: its choice lived in
-// the old app's webview storage (under the old identifier), which this app
-// never reads.
 interface SettingsShape {
   theme: Theme | null;
+  language?: Language | null;
+  clipboard_watcher?: boolean | null;
   [key: string]: unknown;
 }
 
-// #50: vector icons fill the button evenly on every OS — emoji glyphs
-// brought their own padding/baseline and sat in the corner.
 function ThemeIcon({ theme }: { theme: Theme }) {
   if (theme === "system") {
     return (
@@ -70,21 +66,10 @@ function ThemeIcon({ theme }: { theme: Theme }) {
   );
 }
 
-const TABS: Array<{ id: Tab; icon: string; label: string }> = [
-  { id: "download", icon: "⬇", label: "Download" },
-  { id: "history", icon: "≡", label: "History" },
-  { id: "settings", icon: "⚙", label: "Settings" },
-];
-
-// The pre-paint display cache (index.html cannot read the settings file).
-// Not a settings source and not a carry-over: the last theme this app
-// itself persisted, read only until settings load.
 function cachedTheme(): Theme | null {
   if (typeof window === "undefined") return null;
   const value = window.localStorage.getItem("winch-theme");
-  return value === "light" || value === "dark" || value === "system"
-    ? value
-    : null;
+  return value === "light" || value === "dark" || value === "system" ? value : null;
 }
 
 function prefersLight(): boolean {
@@ -99,46 +84,60 @@ function resolveTheme(theme: Theme): "light" | "dark" {
   return theme;
 }
 
+const POLL_MS = 1200;
+
 export default function App() {
   const [tab, setTab] = useState<Tab>("download");
-  // settings are the only theme source; start from the pre-paint cache
-  // until they load, "system" follows the OS
   const [theme, setTheme] = useState<Theme>(() => cachedTheme() ?? "system");
+  const [language, setLanguage] = useState<Language>("system");
   const [health, setHealth] = useState<HealthReport | null>(null);
   const [migration, setMigration] = useState<MigrationStatus | null>(null);
   const [settingsNotice, setSettingsNotice] = useState<string | null>(null);
-  // Q-10: unfinished-job count the quit guard reported on a close attempt
   const [quitAsk, setQuitAsk] = useState<number | null>(null);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [watcherEnabled, setWatcherEnabled] = useState(false);
+  const [clipboardOffer, setClipboardOffer] = useState<string | null>(null);
+  const [incomingLink, setIncomingLink] = useState<{ url: string; seq: number } | null>(null);
+  const lastClipboard = useRef("");
+  const linkSeq = useRef(0);
+  const focused = useRef(true);
+
+  const locale = resolveLocale(language);
+  const S = getStrings(locale);
 
   const checkHealth = useCallback(() => {
     invoke<HealthReport>("health_check")
       .then(setHealth)
-      .catch(() => setHealth(null)); // dev/no-backend: don't brick the UI
+      .catch(() => setHealth(null));
   }, []);
 
   useEffect(() => {
     checkHealth();
-    // one-time notice about data imported from a 0.0.x install (backend runs
-    // the migration once at startup; this only asks whether it happened)
     invoke<MigrationStatus>("migration_status")
       .then((status) => {
         if (status.imported) setMigration(status);
       })
-      .catch(() => {}); // dev/no-backend: nothing to show
-    // theme comes from settings only; a file without one stays on the
-    // pre-paint cache (or system) — nothing is carried over
+      .catch(() => {});
     invoke<{ settings: SettingsShape; notice: string | null }>("get_settings")
       .then(({ settings, notice }) => {
         if (notice) setSettingsNotice(SETTINGS_NOTICE);
         if (settings.theme !== null) setTheme(settings.theme);
+        if (settings.language === "system" || settings.language === "english" || settings.language === "russian") {
+          setLanguage(settings.language);
+        }
+        setWatcherEnabled(!!settings.clipboard_watcher);
       })
-      .catch(() => {}); // dev/no-backend: stay on the cache/system theme
+      .catch(() => {});
   }, [checkHealth]);
 
-  // Q-10: closing the window with unfinished jobs asks here instead. The
-  // guard is enabled once at startup; `confirm_quit` really exits.
+  // #22: keep the document language in sync with the resolved UI locale
   useEffect(() => {
-    invoke("set_quit_guard", { enabled: true }).catch(() => {}); // dev/no-backend
+    document.documentElement.lang = locale;
+  }, [locale]);
+
+  // Q-10: quit guard + close-request interception
+  useEffect(() => {
+    invoke("set_quit_guard", { enabled: true }).catch(() => {});
     let unlisten: (() => void) | undefined;
     listen<{ type: string; unfinished?: number }>("download-event", (e) => {
       if (e.payload?.type === "quitRequested") {
@@ -153,9 +152,7 @@ export default function App() {
   // U-6: Ctrl/Cmd+1/2/3 switch tabs from anywhere in the window
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey)) {
-        return;
-      }
+      if (!(e.ctrlKey || e.metaKey)) return;
       const tabs = ["download", "history", "settings"] as const;
       const i = ["1", "2", "3"].indexOf(e.key);
       if (i !== -1) {
@@ -167,148 +164,220 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  // #10: optional clipboard watcher — polls ONLY while enabled and the window
+  // is focused; a copied link offers a prompt, nothing previews or downloads
+  // until the user clicks Preview.
+  useEffect(() => {
+    if (!watcherEnabled) {
+      setClipboardOffer(null);
+      return;
+    }
+    const check = () => {
+      if (!focused.current) return;
+      invoke<string>("read_clipboard_text")
+        .then((text) => {
+          if (typeof text !== "string") return;
+          const trimmed = text.trim();
+          if (!trimmed || trimmed === lastClipboard.current) return;
+          lastClipboard.current = trimmed;
+          const link = linkFromClipboard(trimmed);
+          if (link) setClipboardOffer(link);
+        })
+        .catch(() => {});
+    };
+    const onFocus = () => {
+      focused.current = true;
+      check();
+    };
+    const onBlur = () => {
+      focused.current = false;
+    };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("blur", onBlur);
+    check();
+    const timer = window.setInterval(check, POLL_MS);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [watcherEnabled]);
+
+  const acceptClipboardOffer = () => {
+    const link = clipboardOffer;
+    setClipboardOffer(null);
+    if (!link) return;
+    setTab("download");
+    setIncomingLink({ url: link, seq: ++linkSeq.current });
+  };
+
   const blocked = health !== null && !health.ok;
   const missing = health?.components.filter((c) => !c.ok) ?? [];
 
-  // apply the resolved color scheme on the <html> element; follow the OS
-  // while "system" is selected; mirror to localStorage for the pre-paint
-  // script (it cannot read the settings file)
   useEffect(() => {
     const apply = () => {
       document.documentElement.dataset.theme = resolveTheme(theme);
     };
     apply();
     window.localStorage.setItem("winch-theme", theme);
-    if (
-      theme === "system" &&
-      typeof window.matchMedia === "function"
-    ) {
+    if (theme === "system" && typeof window.matchMedia === "function") {
       const media = window.matchMedia("(prefers-color-scheme: light)");
       media.addEventListener?.("change", apply);
       return () => media.removeEventListener?.("change", apply);
     }
   }, [theme]);
 
-  // system → light → dark → system
   const cycleTheme = () => {
     const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length];
     setTheme(next);
-    // the toggle must persist too; PR 6's settings screen uses set_settings
     invoke<{ settings: SettingsShape }>("get_settings")
-      .then((s) =>
-        invoke("set_settings", { settings: { ...s.settings, theme: next } })
-      )
-      .catch(() => {}); // dev/no-backend: keep the visual change anyway
+      .then((s) => invoke("set_settings", { settings: { ...s.settings, theme: next } }))
+      .catch(() => {});
   };
 
   return (
-    <div className="app-shell">
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden>
-            w
-          </span>
-          <div className="brand-text">
-            <span className="brand-name">{BRAND_NAME}</span>
-            <span className="brand-tagline">{TAGLINE}</span>
+    <I18nProvider locale={locale}>
+      <div className="app-shell">
+        <header className="topbar">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden>
+              w
+            </span>
+            <div className="brand-text">
+              <span className="brand-name">{BRAND_NAME}</span>
+              <span className="brand-tagline">{TAGLINE}</span>
+            </div>
           </div>
-        </div>
 
-        <button
-          className="theme-toggle"
-          aria-label={`Color theme: ${theme}`}
-          title={`Color theme: ${theme}`}
-          onClick={cycleTheme}
-        >
-          <ThemeIcon theme={theme} />
-        </button>
-      </header>
-
-      <nav className="tabs" role="tablist" aria-label={SHELL.sections}>
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={tab === t.id}
-            className={tab === t.id ? "active" : ""}
-            onClick={() => setTab(t.id)}
-          >
-            <span aria-hidden>{t.icon}</span> {t.label}
-          </button>
-        ))}
-      </nav>
-
-      {migration && (
-        <section className="card preflight-card" role="status" data-testid="migration">
-          <p>{migrationBanner(migration.downloads)}</p>
-          <div className="settings-actions">
-            <button onClick={() => setMigration(null)}>{SHELL.dismiss}</button>
+          <div className="topbar-actions">
+            <button
+              className="theme-toggle"
+              aria-label={S.ABOUT.open}
+              title={S.ABOUT.open}
+              data-testid="about-open"
+              onClick={() => setAboutOpen(true)}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 11v5M12 8h.01" />
+              </svg>
+            </button>
+            <button
+              className="theme-toggle"
+              aria-label={S.COLOR_THEME(theme)}
+              title={S.COLOR_THEME(theme)}
+              onClick={cycleTheme}
+            >
+              <ThemeIcon theme={theme} />
+            </button>
           </div>
-        </section>
-      )}
+        </header>
 
-      {settingsNotice && (
-        <section className="card preflight-card" role="status" data-testid="settings-notice">
-          <p>{settingsNotice}</p>
-          <div className="settings-actions">
-            <button onClick={() => setSettingsNotice(null)}>{SHELL.dismiss}</button>
-          </div>
-        </section>
-      )}
+        <nav className="tabs" role="tablist" aria-label={S.SHELL.sections}>
+          {(["download", "history", "settings"] as const).map((id) => (
+            <button
+              key={id}
+              role="tab"
+              aria-selected={tab === id}
+              className={tab === id ? "active" : ""}
+              onClick={() => setTab(id)}
+            >
+              <span aria-hidden>{id === "download" ? "⬇" : id === "history" ? "≡" : "⚙"}</span>{" "}
+              {S.TABS[id]}
+            </button>
+          ))}
+        </nav>
 
-      {blocked && (
-        <section className="card preflight-card" role="alert" data-testid="preflight">
-          <h2>{SHELL.missingTitle}</h2>
-          <ul className="preflight-list">
-            {missing.map((c) => (
-              <li key={c.name}>
-                <strong>{c.name}</strong> — {c.detail}
-              </li>
-            ))}
-          </ul>
-          <p className="hint">
-            {SHELL.missingHint}{" "}
-            <code>scripts/fetch-engine.sh</code>
-            {SHELL.missingHintTail}
-          </p>
-          <div className="settings-actions">
-            <button onClick={checkHealth}>{SHELL.recheck}</button>
-          </div>
-        </section>
-      )}
+        {clipboardOffer && (
+          <section className="card banner-card clipboard-banner" role="status" data-testid="clipboard-offer">
+            <p>{S.CLIPBOARD.offer(clipboardOffer)}</p>
+            <div className="prompt-actions">
+              <button className="primary" onClick={acceptClipboardOffer}>
+                {S.CLIPBOARD.preview}
+              </button>
+              <button onClick={() => setClipboardOffer(null)}>{S.CLIPBOARD.dismiss}</button>
+            </div>
+          </section>
+        )}
 
-      {/* all tabs stay mounted so in-flight download state survives switching */}
-      <main className="content">
-        <section className="panel" hidden={tab !== "download"} role="tabpanel">
-          <DownloadTab
-            blocked={blocked}
-            onOpenSettings={() => setTab("settings")}
+        {migration && (
+          <section className="card preflight-card" role="status" data-testid="migration">
+            <p>{S.migrationBanner(migration.downloads)}</p>
+            <div className="settings-actions">
+              <button onClick={() => setMigration(null)}>{S.SHELL.dismiss}</button>
+            </div>
+          </section>
+        )}
+
+        {settingsNotice && (
+          <section className="card preflight-card" role="status" data-testid="settings-notice">
+            <p>{S.SETTINGS_NOTICE}</p>
+            <div className="settings-actions">
+              <button onClick={() => setSettingsNotice(null)}>{S.SHELL.dismiss}</button>
+            </div>
+          </section>
+        )}
+
+        {blocked && (
+          <section className="card preflight-card" role="alert" data-testid="preflight">
+            <h2>{S.SHELL.missingTitle}</h2>
+            <ul className="preflight-list">
+              {missing.map((c) => (
+                <li key={c.name}>
+                  <strong>{c.name}</strong> — {c.detail}
+                </li>
+              ))}
+            </ul>
+            <p className="hint">
+              {S.SHELL.missingHint} <code>scripts/fetch-engine.sh</code>
+              {S.SHELL.missingHintTail}
+            </p>
+            <div className="settings-actions">
+              <button onClick={checkHealth}>{S.SHELL.recheck}</button>
+            </div>
+          </section>
+        )}
+
+        <main className="content">
+          <section className="panel" hidden={tab !== "download"} role="tabpanel">
+            <DownloadTab
+              blocked={blocked}
+              incomingLink={incomingLink}
+              onOpenSettings={() => setTab("settings")}
+            />
+          </section>
+          <section className="panel" hidden={tab !== "history"} role="tabpanel">
+            <HistoryTab active={tab === "history"} />
+          </section>
+          <section className="panel" hidden={tab !== "settings"} role="tabpanel">
+            <SettingsTab
+              active={tab === "settings"}
+              onThemeChanged={setTheme}
+              onLanguageChanged={setLanguage}
+              onClipboardWatcherChanged={setWatcherEnabled}
+            />
+          </section>
+        </main>
+
+        {aboutOpen && <AboutDialog onClose={() => setAboutOpen(false)} />}
+
+        {quitAsk !== null && (
+          <ConfirmDialog
+            title={S.QUEUE.quitDialog.title(quitAsk)}
+            confirmLabel={S.QUEUE.quitDialog.quit}
+            cancelLabel={S.QUEUE.quitDialog.stay}
+            onConfirm={() => {
+              setQuitAsk(null);
+              invoke("confirm_quit").catch(() => {});
+            }}
+            onCancel={() => setQuitAsk(null)}
           />
-        </section>
-        <section className="panel" hidden={tab !== "history"} role="tabpanel">
-          <HistoryTab active={tab === "history"} />
-        </section>
-        <section className="panel" hidden={tab !== "settings"} role="tabpanel">
-          <SettingsTab active={tab === "settings"} onThemeChanged={setTheme} />
-        </section>
-      </main>
+        )}
 
-      {quitAsk !== null && (
-        <ConfirmDialog
-          title={QUEUE.quitDialog.title(quitAsk)}
-          confirmLabel={QUEUE.quitDialog.quit}
-          cancelLabel={QUEUE.quitDialog.stay}
-          onConfirm={() => {
-            setQuitAsk(null);
-            invoke("confirm_quit").catch(() => {});
-          }}
-          onCancel={() => setQuitAsk(null)}
-        />
-      )}
-
-      <footer className="app-footer">
-        <span>{FOOTER}</span>
-      </footer>
-    </div>
+        <footer className="app-footer">
+          <span>{FOOTER}</span>
+        </footer>
+      </div>
+    </I18nProvider>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Job, JobBatch } from "./types";
 import JobRow, { type RowActions } from "./JobRow";
-import { FOLDER_PROMPT, QUEUE } from "../../strings";
+import { useStrings } from "../../i18n";
 
 interface Props {
   jobs: Job[];
@@ -49,6 +49,7 @@ export default function QueueList({
   updateEngine,
   renderThumbnail,
 }: Props) {
+  const { FOLDER_PROMPT, QUEUE } = useStrings();
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   // #45: newest first visually — a freshly added block lands at the top.
   // Display order only: the Rust scheduler keeps its FIFO order, and jobs

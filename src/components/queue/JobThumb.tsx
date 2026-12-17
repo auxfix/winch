@@ -1,6 +1,6 @@
 import { memo, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { PREVIEW } from "../../strings";
+import { useStrings } from "../../i18n";
 
 // #46: queue rows get the same allowlisted thumbnail door as the preview
 // and history (V-2 / rule 17) — fetch_thumbnail returns a data: URL, cached
@@ -22,6 +22,7 @@ function loadThumb(url: string): Promise<string> {
 }
 
 function JobThumbInner({ url }: { url?: string | null }) {
+  const { PREVIEW } = useStrings();
   const [thumb, setThumb] = useState<string | null>(() => (url ? thumbCache.get(url) ?? null : null));
 
   useEffect(() => {

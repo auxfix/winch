@@ -23,11 +23,11 @@
   --border-strong: rgba(255, 255, 255, 0.17);
   --text: #eef1f8;
   --text-dim: #9aa3b8;
-  --text-faint: #6b7280;
+  --text-faint: #8b93a7;
   --accent: var(--brand-1);
   --accent-2: var(--brand-2);
   --accent-3: var(--brand-3);
-  --accent-contrast: #ffffff;
+  --accent-contrast: #14060b;
   --accent-soft: rgba(255, 61, 110, 0.14);
   --accent-soft-2: rgba(168, 85, 247, 0.12);
   --ok: #38d39f;
@@ -41,6 +41,27 @@
   --ring: 0 0 0 3px var(--accent-soft);
   --scrollbar: #2a2e3b;
   --scrollbar-thumb: #3c414f;
+
+  /* ── design-system tokens (U-3/U-5): spacing, radius, elevation, motion ── */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 18px;
+  --radius-pill: 999px;
+  --elevation-1: var(--shadow-sm);
+  --elevation-2: var(--shadow);
+  --elevation-3: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --motion-fast: 150ms;
+  --motion-base: 180ms;
+  --motion-slow: 200ms;
 }
 
 /* ── light theme (theme-toggle) ─────────────────────────── */
@@ -58,16 +79,16 @@
   --border-strong: rgba(20, 25, 40, 0.16);
   --text: #1a1d29;
   --text-dim: #5b6372;
-  --text-faint: #8a91a0;
+  --text-faint: #5f6776;
   --accent: var(--brand-1-light);
-  --accent-2: var(--brand-2-light);
+  --accent-2: #c2410c;
   --accent-3: var(--brand-3-light);
   --accent-contrast: #ffffff;
   --accent-soft: rgba(229, 24, 90, 0.10);
   --accent-soft-2: rgba(139, 73, 255, 0.10);
-  --ok: #0e9e6e;
+  --ok: #087a55;
   --ok-soft: rgba(14, 158, 110, 0.12);
-  --err: #e5484d;
+  --err: #c53030;
   --err-soft: rgba(229, 72, 77, 0.12);
   --warn: #9a6b00;
   --warn-soft: rgba(154, 107, 0, 0.10);
@@ -98,7 +119,7 @@ body {
     var(--bg);
   color: var(--text);
   user-select: none;
-  transition: color 0.3s ease;
+  transition: color var(--motion-base) ease;
 }
 
 /* ── app shell & layout ─────────────────────────────────── */
@@ -146,7 +167,7 @@ body {
   background:
     radial-gradient(120% 120% at 10% 0%, var(--accent-2), transparent 55%),
     linear-gradient(135deg, var(--accent), var(--accent-3));
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
   box-shadow: 0 8px 22px rgba(255, 61, 110, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 
@@ -192,7 +213,7 @@ body {
   border-radius: 12px;
   color: var(--text);
   cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  transition: border-color var(--motion-slow) ease, background var(--motion-slow) ease;
 }
 
 .theme-toggle svg {
@@ -204,6 +225,12 @@ body {
   background: var(--surface-2-hover);
 }
 
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 /* ── tabs (segmented control) ───────────────────────────── */
 
 .tabs {
@@ -213,8 +240,8 @@ body {
   padding: 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 16px;
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-1);
 }
 
 .tabs [role="tab"] {
@@ -229,7 +256,7 @@ body {
   padding: 10px 12px;
   border-radius: 11px;
   cursor: pointer;
-  transition: color 0.18s ease, background 0.18s ease;
+  transition: color var(--motion-base) ease, background var(--motion-base) ease;
 }
 
 .tabs [role="tab"]:hover {
@@ -266,7 +293,7 @@ input:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  animation: rise 0.35s ease;
+  animation: rise var(--motion-slow) ease;
 }
 
 @keyframes rise {
@@ -281,10 +308,10 @@ input:focus-visible {
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 18px;
-  padding: 20px;
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
   box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-  transition: border-color 0.2s ease;
+  transition: border-color var(--motion-slow) ease;
 }
 
 /* #48: no hover movement — colour/highlight only */
@@ -299,12 +326,12 @@ select {
   background: var(--surface-2);
   border: 1px solid var(--border);
   color: var(--text);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   padding: 11px 14px;
   font-family: inherit;
   font-size: 0.95rem;
   user-select: text;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+  transition: border-color var(--motion-base) ease, box-shadow var(--motion-base) ease, background var(--motion-base) ease;
 }
 
 input:hover,
@@ -334,10 +361,10 @@ button {
   color: var(--text);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: var(--radius-sm);
   padding: 9px 15px;
   cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: background var(--motion-base) ease, border-color var(--motion-base) ease, box-shadow var(--motion-base) ease;
 }
 
 button:hover:not(:disabled) {
@@ -370,7 +397,7 @@ button.primary::after {
 
 /* one-shot shine on hover instead of a perpetual animation */
 button.primary:hover:not(:disabled)::after {
-  animation: sheen 0.7s ease-out;
+  animation: sheen var(--motion-slow) ease-out;
 }
 
 /* ── download tab ───────────────────────────────────────── */
@@ -459,7 +486,7 @@ button.primary:hover:not(:disabled)::after {
   border-radius: 999px;
   background: linear-gradient(90deg, var(--accent), var(--accent-2), var(--accent-3));
   box-shadow: 0 0 16px rgba(255, 61, 110, 0.55);
-  transition: width 0.25s ease;
+  transition: width var(--motion-base) ease;
 }
 
 .progress-fill.indeterminate {
@@ -604,7 +631,7 @@ details pre {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
-  transition: border-color 0.18s ease;
+  transition: border-color var(--motion-base) ease;
 }
 
 .history-row:hover {
@@ -1250,3 +1277,21 @@ pre::-webkit-scrollbar {
 .sk-line.short { width: 55%; }
 .empty-state { display: flex; flex-direction: column; gap: 6px; }
 .empty-state ol { margin: 0; padding-left: 20px; }
+
+/* --- v0.1.4: About box, update row, clipboard offer -------------------- */
+.about-dialog { max-width: 480px; }
+.about-head { display: flex; align-items: center; gap: var(--space-3); }
+.about-title { margin: 0; font-size: var(--text-lg); }
+.about-powered { margin: 0; color: var(--text-dim); }
+.about-links { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.about-links button { font-size: var(--text-sm); }
+.about-disclaimer { margin: 0; }
+.update-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+.update-row p { margin: 0; }
+.clipboard-banner { border-color: var(--accent); }

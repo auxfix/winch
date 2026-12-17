@@ -46,6 +46,11 @@ session can pick the work up without re-deriving it.
 | 32 | [Neutral legal information for the app repository and landing site](32_legal_information.context.md) | issue #65: `LEGAL.md` with all nine deliverables, `LEGAL_CHANGELOG.md`, README legal section, EN/RU `/legal/` pages linked from the footer, neutralised platform/DRM copy, site 42 tests |
 | 33 | [v0.1.3 release preparation and handoff](33_v0.1.3_release_prep.context.md) | version 0.1.3 across five manifests, `.github/release-notes/v0.1.3.md`, site `RELEASES_RU['v0.1.3']`, gates green, PRs handed to the owner; shipped in iteration 34 |
 | 34 | [The v0.1.3 release: tag, publish, verification, handoff](34_v0.1.3_release.context.md) | tag `v0.1.3` on `0ddc04c`, tag run 50075857554 attempt 2 success (macOS runner requeue), C-12 4/4 checksums + byte-identical `latest.json`, C-13 v0.1.2 superseded, C-14 landing deployed latest v0.1.3 with RU title, #64/#65 closed and Done |
+| 35 | [Russian interface: English/Russian strings, language setting and instant switching](35_translated_interface.context.md) | #22: `src/i18n.tsx` EN/RU bundles, `useStrings` context across all components, `language` setting in Rust/frontend, parity and switch tests |
+| 36 | [“Check for updates” button: explicit manifest read, never automatic](36_check_for_updates.context.md) | #24: async `check_for_update` reading the schema-1 manifest via the proxy, version comparison, `open_link` allowlist, manual-only Updates row, tests |
+| 37 | [UI polish: design tokens, contrast and motion gates, About box](37_ui_polish_design_system.context.md) | #38: spacing/radius/elevation/motion tokens, contrast fixes and gate, motion gate, About dialog (U-8), tests |
+| 38 | [Optional clipboard watcher: copy a link, get a Preview prompt](38_clipboard_watcher.context.md) | #10: off-by-default `clipboard_watcher` setting, async clipboard read, pure link detection, focused-only polling, Preview/Dismiss banner, tests |
+| 39 | [v0.1.4 release preparation: manifests, notes, docs, screenshots and site](39_v0.1.4_release_prep.context.md) | version 0.1.4 across five manifests, `.github/release-notes/v0.1.4.md`, site RU changelog, README/screenshots refresh, contexts 35–39; shipped in iteration 40 |
 
 ## How to add an iteration
 

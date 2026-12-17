@@ -14,15 +14,15 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.1.3** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.3** (2026-12-17) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `0ddc04c` (PR [#67](https://github.com/auxfix/winch/pull/67) merged: v0.1.3 release prep; main CI run [50072292580](https://github.com/auxfix/winch/actions/runs/50072292580) green including Release rehearsal). Active branch: `docs/v0.1.3-release` (release docs PR awaiting merge); site `main` is `4516326` (site PR #11 merged, Deploy run [50083693600](https://github.com/auxfix/winch-site/actions/runs/50083693600) attempt 2 success, live v0.1.3 + RU title verified); merged release branches deleted |
+| Version | **0.1.4** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal) for the v0.1.4 release preparation. Latest published release: **v0.1.3** (2026-12-17); **v0.1.4** is on branch `feat/v0.1.4-ui-i18n-updates` awaiting PR merge and tag |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `0ddc04c` (PR [#67](https://github.com/auxfix/winch/pull/67) merged: v0.1.3 release prep; main CI run [50072292580](https://github.com/auxfix/winch/actions/runs/50072292580) green including Release rehearsal). Active app branch: `feat/v0.1.4-ui-i18n-updates` (#22/#24/#38/#10 + v0.1.4 prep, PR awaiting merge); site branch `i18n/v0.1.4-changelog` (screenshots + RU changelog + feature copy); site `main` is `4516326` (site PR #11 merged, Deploy run [50083693600](https://github.com/auxfix/winch-site/actions/runs/50083693600) attempt 2 success, live v0.1.3 + RU title verified) |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
-| Release | **v0.1.3** published 2026-12-17T14:59:31Z (tag on `0ddc04c`, tag run [50075857554](https://github.com/auxfix/winch/actions/runs/50075857554) attempt 2 success after macOS runner requeue; assets 4/4 `sha256sum -c SHA256SUMS` OK, all URLs 200, `latest.json` schema 1 latest v0.1.3 byte-identical on release + `releases` branch SHA-256 `cd84abbc…`, 4 releases; site deploy run [50083693600](https://github.com/auxfix/winch-site/actions/runs/50083693600) attempt 2 success loaded 4 releases latest v0.1.3, live EN/RU v0.1.3 + RU changelog title and legal pages verified). **v0.1.2** published 2026-12-16T21:37:04Z and now marked superseded; **v0.1.1** and **v0.1.0** superseded earlier. Contexts [34](docs/context/34_v0.1.3_release.context.md), [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
+| Release | **v0.1.3** published 2026-12-17T14:59:31Z (tag on `0ddc04c`, tag run [50075857554](https://github.com/auxfix/winch/actions/runs/50075857554) attempt 2 success after macOS runner requeue; assets 4/4 `sha256sum -c SHA256SUMS` OK, all URLs 200, `latest.json` schema 1 latest v0.1.3 byte-identical on release + `releases` branch SHA-256 `cd84abbc…`, 4 releases; site deploy run [50083693600](https://github.com/auxfix/winch-site/actions/runs/50083693600) attempt 2 success loaded 4 releases latest v0.1.3, live EN/RU v0.1.3 + RU changelog title and legal pages verified). **v0.1.2** published 2026-12-16T21:37:04Z and now marked superseded; **v0.1.1** and **v0.1.0** superseded earlier. Contexts [34](docs/context/34_v0.1.3_release.context.md), [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md). **v0.1.4** (Russian interface, About box, manual update check, clipboard watcher, design-system gates) is prepared on branch `feat/v0.1.4-ui-i18n-updates`; tag/release pending owner merge |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
-| Tests | cargo **287/287**, vitest **160/160**, site **42/42**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
+| Tests | cargo **289/289**, vitest **175/175**, site **42/42**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
-| Iteration context | [`docs/context/`](docs/context/README.md) — 35 long-form files (`00`–`34`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
+| Iteration context | [`docs/context/`](docs/context/README.md) — 40 long-form files (`00`–`39`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
 
 ---
 
@@ -48,7 +48,12 @@ Core UX flows (post-v0.1.2):
 - **Settings tab**: save folder, filename template, six output presets,
   per-platform auth (cookie-free by default; explicit browser/cookies.txt
   only), per-platform proxy overrides, engine override + version + "Update
-  engine" (nightly → app-data), theme, quit guard.
+  engine" (nightly → app-data), theme, interface language (system/English/
+  Russian), clipboard watcher toggle, manual "Check for updates", quit guard.
+- **Shell extras**: About box (app + bundled engine versions, site/issues/
+  releases/licences links, neutral disclaimer), EN/RU instant language switch,
+  opt-in focused-only clipboard watcher that offers a preview (never starts a
+  download).
 - **Preflight**: on launch a health check verifies engine/ffmpeg/ffprobe/deno
   (including a `--version` identity probe — a file that exists but isn't
   yt-dlp is rejected); missing components block Download with fix hints.
@@ -75,8 +80,14 @@ src/                        React frontend
   App.tsx                   shell: topbar, theme toggle, segmented tabs
                             (all tabs stay mounted), preflight banner, quit
                             dialog, Ctrl/Cmd+1/2/3 shortcuts
-  App.css                   the design system (dark-first + [data-theme=light])
-  strings.ts                every user-visible word (S-5 strings lint gate)
+  App.css                   the design system (dark-first + [data-theme=light]):
+                            spacing/radius/elevation/motion tokens, WCAG-checked
+                            contrast tokens (gated by tests/design-system.test.ts)
+  strings.ts                every user-visible word (S-5 strings lint gate),
+                            English defaults and brand exports
+  i18n.tsx                  EN/RU dictionary, resolveLocale, I18nProvider and
+                            useStrings (key-tree parity tested in v014)
+  clipboard.ts              pure linkFromClipboard detector for the watcher
   components/
     DownloadTab.tsx         URL field, preview card, presets, queue list
     preview/                link preview (one fetch_metadata in flight, 50-entry
@@ -87,16 +98,22 @@ src/                        React frontend
     history/                HistoryRow (memoized), Thumb (cache only), types,
                             format
     HistoryTab.tsx          search/filter/sort, file actions, trash-first delete
-    SettingsTab.tsx         settings draft, auth, proxy, presets, engine update
+    SettingsTab.tsx         settings draft, auth, proxy, presets, engine update,
+                            language, clipboard watcher, update check
+    AboutDialog.tsx         U-8 About box (versions + allowlisted links)
     ConfirmDialog.tsx       shared prompt (incl. permanent delete alt action)
     Tooltip.tsx             shared tooltip
 tests/                      vitest suites (shell, download UI, queue, history,
-                            settings, strings lint, docs gate, etc.)
+                            settings, strings lint, docs gate, design-system
+                            tokens/contrast/motion, v0.1.4 i18n/About/update/
+                            clipboard)
 public/favicon.svg          favicon (the brand glyph)
 src-tauri/
   src/lib.rs                Tauri commands (queue, metadata, history, settings,
-                            thumbnails, file actions), DownloadEvent enum,
-                            engine resolution, Host seams, run()
+                            thumbnails, file actions, app_version,
+                            check_for_update, open_link, read_clipboard_text),
+                            DownloadEvent enum, engine resolution, Host seams,
+                            run()
   src/queue/                persistent job model/scheduler/lifecycle (mod.rs),
                             Runner/Clock seams and scripted tests (tests.rs)
   src/downloader.rs         argv builder, --newline parsers, tracked subprocess
@@ -114,11 +131,13 @@ src-tauri/
   src/thumbnail.rs          allowlisted remote-image door (https + size cap →
                             data: URL), proxy-aware
   src/history.rs            history store (1,000 cap, cached thumbnails, trash)
-  src/settings.rs           settings store + one migration function (schema v3)
+  src/settings.rs           settings store + one migration function (schema v3,
+                            additive language/clipboard_watcher defaults)
   src/file_actions.rs       open/reveal/copy-path behind SystemBridge
   src/quit_guard.rs         Q-10 close-request decision + QuitGuard flag
   src/health.rs             preflight + --version identity probe
-  src/updater.rs            nightly yt-dlp fetch: .part + verify + rename
+  src/updater.rs            nightly yt-dlp fetch: .part + verify + rename;
+                            version comparison + release manifest parsing
   src/async_gate.rs         test: no sync command does I/O or spawns a process
   engine/                   FETCHED binaries — gitignored except README.txt
   tauri.conf.json           window (default 960×700), resources: ["engine/*"],
@@ -161,11 +180,11 @@ docs/context/               one long-form file per work iteration (README.md = i
 npm install
 npm run dev                  # vite only (browser; Tauri APIs absent)
 npm run build                # tsc + vite build (the typecheck gate)
-npx vitest run               # frontend tests (160)
+npx vitest run               # frontend tests (175)
 npx tsc --noEmit             # types only
 
 # backend (from src-tauri/)
-cargo test                   # 287 tests
+cargo test                   # 289 tests
 cargo clippy --all-targets   # must stay warning-free (CI uses -D warnings)
 
 # docs/context gate
@@ -625,6 +644,7 @@ History progress logs are job-keyed; one change re-renders one memoized row
 | ~~`csp: null`~~ | superseded: `tauri.conf.json` now sets a strict CSP; remote images load only through the allowlisted `fetch_thumbnail` door (V-2, quirk rule 17) | keep CSP and pre-paint script hash in sync |
 | ~~v0.1.2 pending~~ | shipped: tag `v0.1.2` on `1bcc441`, release published 2026-12-16T21:37:04Z, tag run 49908693384 success, assets 4/4 `SHA256SUMS` OK, `latest.json` byte-identical, landing rebuilt with `latest v0.1.2` (run 49989624078), issues #55/#56/#58/#59/#60/#61 closed and Done | release record in context [30](docs/context/30_v0.1.2_release.context.md) |
 | ~~v0.1.3 pending~~ | shipped: tag `v0.1.3` on `0ddc04c` (PR #67), release published 2026-12-17T14:59:31Z, tag run 50075857554 attempt 2 success after macOS runner requeue, assets 4/4 `SHA256SUMS` OK, `latest.json` byte-identical (SHA-256 `cd84abbc…`, 4 releases), landing deployed latest v0.1.3 with RU title (run 50083693600 attempt 2), #64/#65 closed and Done | release record in context [34](docs/context/34_v0.1.3_release.context.md); prep in [33](docs/context/33_v0.1.3_release_prep.context.md) |
+| v0.1.4 pending | release preparation on `feat/v0.1.4-ui-i18n-updates`: #22 Russian/English interface, #24 manual Check for updates, #38 design-system/contrast/motion gates + About box, #10 off-by-default clipboard watcher; manifests 0.1.4, notes, README/screenshots and site branch ready | owner merge → main CI + Release rehearsal green → tag `v0.1.4` → C-12/C-13/C-14 verification (context 40) |
 | YouTube oEmbed fallback | queue metadata recovers title/channel/thumbnail from YouTube's public oEmbed when the cookie-free yt-dlp probe hits a bot-check (#59/#60); preview `fetch_metadata` still uses yt-dlp directly | live-verify a bot-checked YouTube queue row on the v0.1.2 build during manual testing; add preview fallback only if the owner asks |
 
 Resolved in v0.0.2 (kept here so nobody re-opens them): stale `ffplay`
@@ -636,18 +656,18 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 
 ## 13. Backlog / next steps (suggested order)
 
-**Open work as of 2026-12-17:** **v0.1.3 is shipped and verified**; no
-v0.1.3 product work remains. Issues
-[#64](https://github.com/auxfix/winch/issues/64) (Instagram duplicate
-filenames) and [#65](https://github.com/auxfix/winch/issues/65) (legal
-information) shipped in **v0.1.3** (tag `v0.1.3` on `0ddc04c`, release
-published 2026-12-17T14:59:31Z), were closed as completed and sit in
-**Done** on project board #3 (contexts
-[31](docs/context/31_instagram_duplicate_filenames.context.md),
-[32](docs/context/32_legal_information.context.md),
-[33](docs/context/33_v0.1.3_release_prep.context.md) and
-[34](docs/context/34_v0.1.3_release.context.md)). The only open process item
-is the owner merge click on the release-docs PR (`docs/v0.1.3-release`).
+**Open work as of 2026-12-17:** **v0.1.4 is prepared on branch
+`feat/v0.1.4-ui-i18n-updates`** — issues
+[#22](https://github.com/auxfix/winch/issues/22) (EN/RU translated
+interface), [#24](https://github.com/auxfix/winch/issues/24) (manual Check
+for updates), [#38](https://github.com/auxfix/winch/issues/38) (design
+system, contrast/motion gates, About box) and
+[#10](https://github.com/auxfix/winch/issues/10) (off-by-default clipboard
+watcher) implemented with contexts 35–38; manifests 0.1.4, release notes,
+README/screenshots and site branch `i18n/v0.1.4-changelog` are ready
+(context 39). Awaiting PR merge, tag `v0.1.4` and post-release verification
+(context 40). **v0.1.3 is shipped and verified**: #64/#65 closed as
+completed in **Done** on board #3 (contexts 31–34).
 Issues
 [#55](https://github.com/auxfix/winch/issues/55),
 [#56](https://github.com/auxfix/winch/issues/56),
@@ -2331,3 +2351,47 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
 - Issues #64/#65 commented, closed and moved to Done on board #3; merged
   branches deleted locally and remotely. Added the deploy post-check race
   gotcha to `AGENTS.md`. Record: `docs/context/34_v0.1.3_release.context.md`.
+
+### v0.1.4 feature batch: EN/RU interface, update check, design system + About, clipboard watcher (iterations 35–38, 2026-12-17)
+
+- **#22 translated interface:** `src/i18n.tsx` carries the EN bundle and a
+  native Russian bundle (`resolveLocale`, `I18nProvider`, `useStrings`); all
+  components switched to `useStrings`/`getStrings`; `SettingsTab` gained the
+  persisted `language` setting (`system`/`english`/`russian`), applied
+  instantly and mirrored to `document.documentElement.lang`. New keys live in
+  `strings.ts` + RU bundle; key-tree parity is tested in
+  `tests/v014.test.tsx`. Context: `docs/context/35_translated_interface.context.md`.
+- **#24 Check for updates:** async Rust commands `app_version` and
+  `check_for_update` (reads the fixed release manifest through the proxy-aware
+  blocking client with a 10 s timeout, compares versions in
+  `updater::is_newer_version`), `open_link` with a strict external-URL
+  allowlist; Settings has an Updates row that calls nothing until pressed and
+  opens the download page when a newer version exists. Context:
+  `docs/context/36_check_for_updates.context.md`.
+- **#38 ui polish / design system:** spacing/radius/elevation/motion tokens
+  and WCAG-checked contrast tokens in `App.css`; `tests/design-system.test.ts`
+  gates contrast (dark/light), 150–200 ms one-shot transitions, no blur or
+  backdrop-filter and the reduced-motion block; `AboutDialog` shows app and
+  engine versions, allowlisted links and the neutral disclaimer. Context:
+  `docs/context/37_ui_polish_design_system.context.md`.
+- **#10 clipboard watcher:** off-by-default `clipboard_watcher` setting; while
+  enabled and the window is focused, the shell polls `read_clipboard_text`
+  every 1.2 s, detects links with pure `linkFromClipboard`, and shows an offer
+  banner whose Preview fills the field and starts the preview — nothing
+  downloads automatically. Context:
+  `docs/context/38_clipboard_watcher.context.md`.
+- Tests: cargo 287 → **289**, vitest 160 → **175**; clippy clean; build clean.
+
+### v0.1.4 release preparation, README/screenshots and site refresh (iteration 39, 2026-12-17)
+
+- Bumped all five manifests to `0.1.4`; added
+  `.github/release-notes/v0.1.4.md` (front matter, download table,
+  `<!-- pipelines -->`, feature sections); added site
+  `RELEASES_RU['v0.1.4']`, updated the site feature lede/alt copy.
+- Captured fresh 960×700 screenshots from the built `Winch_0.1.4_amd64.AppImage`
+  on Xvfb with an isolated profile (Download preview, curated History, Settings
+  Interface card with Theme/Language/clipboard/Updates/Engine); installed dark
+  PNGs under `.github/release-notes/v0.1.4/`, updated README links and counts
+  (464 tests = 289 cargo + 175 vitest), regenerated all 12 site webp variants
+  (1600×1167 and 800×583). Record:
+  `docs/context/39_v0.1.4_release_prep.context.md`.

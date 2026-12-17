@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { PREVIEW } from "../../strings";
+import { useStrings } from "../../i18n";
 
 // The wire shapes of `fetch_metadata` (M-2/M-3) — camelCase, straight from
 // `MetadataInfo`/`PlaylistInfo` in src-tauri/src/metadata.rs.
@@ -90,6 +90,7 @@ function toError(raw: unknown): PreviewError {
 }
 
 export function usePreview() {
+  const { PREVIEW } = useStrings();
   const [state, setState] = useState<PreviewState>("idle");
   const [info, setInfo] = useState<PreviewInfo | null>(null);
   const [error, setError] = useState<PreviewError | null>(null);

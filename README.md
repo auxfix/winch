@@ -19,7 +19,7 @@ press the big orange button, done. ✨
 
 | Download | History | Settings |
 | :---: | :---: | :---: |
-| ![The Download tab](.github/release-notes/v0.1.1/download.png) | ![The History tab](.github/release-notes/v0.1.1/history.png) | ![The Settings tab](.github/release-notes/v0.1.1/settings.png) |
+| ![The Download tab](.github/release-notes/v0.1.4/download.png) | ![The History tab](.github/release-notes/v0.1.4/history.png) | ![The Settings tab](.github/release-notes/v0.1.4/settings.png) |
 
 **[Download the latest release](https://github.com/auxfix/winch/releases/latest)**
 · [Project site](https://auxfix.github.io/winch-site/) · [Report a bug](https://github.com/auxfix/winch/issues)
@@ -30,7 +30,7 @@ press the big orange button, done. ✨
 > yt-dlp, ffmpeg, ffprobe, deno — so there is nothing else to install:
 > download, install, paste a link. It just works. 🚀
 
-| 🧪 447 tests green | 🌍 4 platforms + friends | 📦 3 installers | 🎚️ 6 presets | 🧩 563 crates, licence-checked |
+| 🧪 464 tests green | 🌍 4 platforms + friends | 📦 3 installers | 🎚️ 6 presets | 🧩 563 crates, licence-checked |
 | :---: | :---: | :---: | :---: | :---: |
 | every push, all 3 OSes | YouTube · Instagram · VK · Rutube + the long tail | AppImage · .deb · exe · DMG | pick one, forget codecs | re-read from crates.io |
 
@@ -82,6 +82,14 @@ Windows and macOS.
   before you wonder why nothing downloads.
 - ⬆️ **Fresh engine on demand.** *Update engine* pulls the newest yt-dlp
   nightly; the bundled ffmpeg/ffprobe/deno stay put.
+- 🌐 **English or Russian.** Pick the language in Settings or let Winch
+  follow your system locale; the whole interface switches instantly.
+- 🪟 **An About box and a manual update check.** *About Winch* shows the
+  app and bundled engine versions; *Check for updates* asks the release
+  manifest only when you press it and opens the download page if a newer
+  version exists.
+- 📋 **Clipboard watcher, off by default.** Turn it on in Settings and a
+  copied link offers a quick preview — nothing downloads by itself.
 - ⌨️ **Keyboard-first, dark and light**: `Ctrl/Cmd+V` pastes a link,
   `Enter` adds it, `Ctrl/Cmd+1/2/3` switch tabs, `Space` pauses or resumes
   the focused job.
@@ -317,8 +325,8 @@ All gates must be green at all times; fixes land as a RED→GREEN pass per
 unit:
 
 ```bash
-cd src-tauri && cargo test            # Rust: 287 tests
-npx vitest run                        # front-end: 160 tests
+cd src-tauri && cargo test            # Rust: 289 tests
+npx vitest run                        # front-end: 175 tests
 cd src-tauri && cargo clippy --all-targets   # no warnings
 npx tsc --noEmit                      # types clean
 bash scripts/check-brand.sh           # names/strings agree with brand/brand.json

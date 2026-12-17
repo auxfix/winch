@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { PREVIEW, TECHNICAL_DETAILS } from "../../strings";
+import { useStrings } from "../../i18n";
 import type { PreviewError, PreviewInfo, PreviewState } from "./usePreview";
 
 // Remote thumbnails only ever load through the fetch_thumbnail command
@@ -50,6 +50,7 @@ export default function PreviewCard({
   onRetry: () => void;
 }) {
   const { state, info, error } = preview;
+  const { PLATFORM_NAMES, PREVIEW, TECHNICAL_DETAILS } = useStrings();
   const [thumb, setThumb] = useState<string | null>(null);
   const [loginWarn, setLoginWarn] = useState<string | null>(null);
   const infoRef = useRef<PreviewInfo | null>(null);
@@ -85,7 +86,7 @@ export default function PreviewCard({
         }
         const row = rows.find((r) => r.platform === platform);
         if (row && row.loginExpected && row.chip === "login_expected") {
-          setLoginWarn(PREVIEW.loginWarning(row.displayName));
+          setLoginWarn(PREVIEW.loginWarning(PLATFORM_NAMES[row.platform] ?? row.displayName));
         }
       })
       .catch(() => {}); // no backend: no warning

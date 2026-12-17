@@ -782,6 +782,85 @@ fn open_guide(app: AppHandle, platform: String) -> Result<(), String> {
     app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// #24: the app version from the bundle metadata (About box + update check).
+#[tauri::command(async)]
+fn app_version(app: AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateCheck {
+    current: String,
+    latest: String,
+    update_available: bool,
+    url: String,
+}
+
+/// #24: reads the schema-1 release manifest on an explicit button click
+/// (never on a timer or at startup) and answers whether a newer release
+/// exists. The fetch goes through the global proxy like every other fetch.
+#[tauri::command(async)]
+fn check_for_update(app: AppHandle, state: State<AppState>) -> Result<UpdateCheck, String> {
+    let proxy = {
+        let settings = lock(&state.store).load();
+        if proxy::is_empty(&settings.proxy) {
+            None
+        } else {
+            Some(settings.proxy.trim().to_string())
+        }
+    };
+    let current = app.package_info().version.to_string();
+    let json = updater::blocking_client(proxy.as_deref())?
+        .get(updater::RELEASE_MANIFEST_URL)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?
+        .text()
+        .map_err(|e| e.to_string())?;
+    let latest = updater::manifest_latest(&json).ok_or_else(|| "invalid release manifest".to_string())?;
+    Ok(UpdateCheck {
+        update_available: updater::is_newer_version(&latest, &current),
+        current,
+        latest,
+        url: WEBSITE.to_string(),
+    })
+}
+
+/// Allowlist for links the About box / update prompt may open. The opener
+/// plugin is scoped to the landing host; Rust-side links are validated here
+/// so a future caller cannot open an arbitrary URL.
+fn allowed_external_url(url: &str) -> bool {
+    if url.starts_with(WEBSITE) {
+        return true;
+    }
+    const REPO: &str = "https://github.com/auxfix/winch";
+    url == REPO
+        || url.starts_with(&format!("{REPO}/"))
+        || url.starts_with(&format!("{REPO}?"))
+        || url.starts_with(&format!("{REPO}#"))
+}
+
+#[tauri::command(async)]
+fn open_link(app: AppHandle, url: String) -> Result<(), String> {
+    if !allowed_external_url(&url) {
+        return Err("link is not on the Winch allowlist".to_string());
+    }
+    use tauri_plugin_opener::OpenerExt;
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// #10: read the clipboard only when the UI's optional watcher asks for it
+/// while enabled and focused. Rust-side plugin access needs no extra
+/// capability; the UI never writes to the clipboard here.
+#[tauri::command(async)]
+fn read_clipboard_text(app: AppHandle) -> Result<String, String> {
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    app.clipboard().read_text().map_err(|e| e.to_string())
+}
+
 #[tauri::command(async)]
 fn get_history(state: State<AppState>) -> Vec<HistoryEntry> {
     state.history.load()
@@ -1392,6 +1471,10 @@ pub fn run() {
             auth_status,
             test_proxy,
             open_guide,
+            app_version,
+            check_for_update,
+            open_link,
+            read_clipboard_text,
             fetch_metadata,
             cancel_metadata,
             fetch_thumbnail,

@@ -195,7 +195,29 @@ fix.
 - The strings lint (S-5) is a gate: `tests/strings-lint.test.tsx` fails
   when prose appears as a JSX text node or as a visible attribute
   (`aria-label`, `title`, `placeholder`, `alt`) in `src/App.tsx` or
-  `src/components/**` — every user-visible word lives in `src/strings.ts`.
+  `src/components/**` — every user-visible word lives in `src/strings.ts`
+  (English defaults and the only sanctioned legacy-brand line) and its
+  Russian mirror in `src/i18n.tsx` (context 35); the two dictionaries must
+  keep the same key tree (tested by `tests/v014.test.tsx`).
+- `src/i18n.tsx` — the EN/RU dictionary, `resolveLocale` (explicit choice or
+  system locale), `I18nProvider`/`useStrings`. New UI copy must be added to
+  `src/strings.ts` and the RU bundle in `src/i18n.tsx` together (never put
+  the old-brand token into `i18n.tsx` — the brand gate allows it only once,
+  in `src/strings.ts`).
+- `src/clipboard.ts` — pure `linkFromClipboard` detector used by the opt-in,
+  focused-only clipboard watcher in `App.tsx` (setting
+  `clipboard_watcher`, default false); the banner offers a preview, never an
+  automatic download.
+- `src/components/AboutDialog.tsx` — the About box (U-8): `app_version`,
+  `engine_version`, allowlisted links through `open_link`, neutral disclaimer.
+- `src/App.css` design tokens (`--space-*`, `--radius-*`, `--elevation-*`,
+  `--motion-fast/base/slow`) are gated by `tests/design-system.test.ts`:
+  WCAG contrast for dark and light text/accent tokens, transitions 150–200 ms
+  only, no blur/backdrop-filter, only the spinner/indeterminate-bar infinite
+  animations, and a reduced-motion block. Use the tokens for new styles.
+- `SettingsTab`'s Interface card owns the persisted `language` and
+  `clipboard_watcher` settings plus the manual **Check for updates** action;
+  `check_for_update` is never called on mount — only the button invokes it.
 - Keyboard (U-6): Ctrl/Cmd+V pastes into the link field from anywhere in
   the Download tab outside a text field (and calls the preview hook),
   Enter in the field adds to the queue, Esc cancels a preview,
@@ -206,6 +228,9 @@ fix.
   `QueueJob`/`QueueRemoved`/`JobLog`/`QueueRecovered`/`QuitRequested`,
   plus `AppLog` for store diagnostics, over the `download-event`
   channel), engine resolution (`resolved_engine`), kill-child-on-exit,
+  the async `app_version`/`check_for_update`/`open_link`/`read_clipboard_text`
+  commands (external URLs pass `allowed_external_url`: landing site and
+  `https://github.com/auxfix/winch…` only),
   `system_default_folder`/`resolve_folder` (explicit `save_path` wins; on
   Windows the Videos known folder via `app.path().video_dir()`, #51).
 - `src-tauri/src/file_actions.rs` — open/reveal/copy-path for finished rows
@@ -296,6 +321,22 @@ fix.
   class arms A-4's retry-once-without-cookies — but carries its own
   sentence and the `OpenSettings` action; it is matched before the
   io-shaped buckets and is also the preview's one fallback trigger.
+- **New user-visible strings are bilingual.** Add the English key to
+  `src/strings.ts` and the Russian value to `src/i18n.tsx` together;
+  `tests/v014.test.tsx` fails on key-tree drift. Components call
+  `useStrings()`/`getStrings()` — never import prose straight into JSX (S-5).
+- **Design-system gates:** `tests/design-system.test.ts` computes WCAG
+  contrast from the CSS tokens and forbids transitions outside 150–200 ms,
+  `blur`/`backdrop-filter` layers, and perpetual animations other than the
+  allowlisted `spin`/`slide`; keep `prefers-reduced-motion` intact. Settings
+  schema stays v3: `language` (`system|english|russian`, default `System`)
+  and `clipboard_watcher` (default `false`) are additive defaults in the one
+  `Settings::default()` table.
+- **Update check is manual only.** `check_for_update` reads the fixed release
+  manifest (`RELEASE_MANIFEST_URL`) through `updater::blocking_client(proxy)`
+  with a 10 s timeout; never call it on mount or automatically. External links
+  opened from the app go through `open_link` and must be added to
+  `allowed_external_url` (never to the CSP).
 - Every settings read goes through the ONE migration function
   (`settings::migrate`) — schema version in the file, 0.0.x format migrates
   forward, unknown keys preserved, invalid value → default + one notice.
@@ -463,7 +504,8 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   (`llvm-lipo`, `llvm-objdump --macho`, a stubbed `gh` for the release
   script).
 - **The settings file's keys are the Rust field names** (`save_path`,
-  `filename_template`, `proxy_overrides`); only `schemaVersion` is renamed.
+  `filename_template`, `proxy_overrides`, `language`, `clipboard_watcher`);
+  only `schemaVersion` is renamed.
   A hand-written profile with camelCase keys is silently read with defaults —
   a live run was sent down the wrong path this way.
 - **Drive the built app for real before every release.** Linux AppImage on
