@@ -1,0 +1,16 @@
+Fetching engine set for: linux
+- yt-dlp (yt-dlp_linux, nightly)
+  verified yt-dlp_linux (sha256 d795adc75b8c7c67…)
+- ffmpeg + ffprobe
+  verified ffmpeg-master-latest-linux64-gpl.tar.xz (sha256 d52216ddcdefe36c…)
+- deno (deno-x86_64-unknown-linux-gnu.zip)
+  verified deno-x86_64-unknown-linux-gnu.zip (sha256 96d071a7efe3104f…)
+Engine ready in /home/runner/work/winch/winch/src-tauri/engine:
+total 489276
+drwxr-xr-x 2 runner runner      4096 Dec 16 21:04 .
+drwxr-xr-x 8 runner runner      4096 Dec 16 21:04 ..
+-rw-r--r-- 1 runner runner       359 Dec 16 20:56 README.txt
+-rwxr-xr-x 1 runner runner  99346168 Dec  8 14:07 deno
+-rwxr-xr-x 1 runner runner 180227824 Dec 16 07:08 ffmpeg
+-rwxr-xr-x 1 runner runner 179986096 Dec 16 07:08 ffprobe
+-rwxr-xr-x 1 runner runner  41442184 Dec 16 21:04 yt-dlp

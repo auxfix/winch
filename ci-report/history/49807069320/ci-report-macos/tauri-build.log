@@ -1,0 +1,23 @@
+
+> winch@0.1.1 tauri
+> tauri build --target universal-apple-darwin --bundles dmg
+
+        Info Looking up installed tauri packages to check mismatched versions...
+     Running beforeBuildCommand `npm run build`
+
+> winch@0.1.1 build
+> tsc && vite build
+
+[36mvite v8.3.4 [32mbuilding client environment for production...[36m[39m
+transforming...
+✓ 37 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   1.17 kB │ gzip:  0.65 kB
+dist/assets/index-CDuxzoaL.css   20.81 kB │ gzip:  5.00 kB
+dist/assets/index-H4e-R5OI.js   286.39 kB │ gzip: 87.87 kB
+
+[32m✓ built in 372ms[39m
+[1m[92m   Compiling[0m winch v0.1.1 (/Users/runner/work/winch/winch/src-tauri)
+[1m[92m    Finished[0m `release` profile [optimized] target(s) in 3m 08s
+[1m[92m   Compiling[0m winch v0.1.1 (/Users/runner/work/winch/winch/src-tauri)

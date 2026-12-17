@@ -1,0 +1,31 @@
+  Winch_0.1.2_amd64.AppImage — 296 MB
+  Winch_0.1.2_amd64.deb — 237 MB
+  Winch_0.1.2_x64-setup.exe — 156 MB
+  Winch_0.1.2_universal.dmg — 255 MB
+RELEASE verify: OK — SHA256SUMS Winch_0.1.2_amd64.AppImage Winch_0.1.2_amd64.deb Winch_0.1.2_universal.dmg Winch_0.1.2_x64-setup.exe 
+MANIFEST front: title, highlights, requirements -> /tmp/tmp.iPx36Q8l4U/front.json
+RELEASE notes: previous published release is v0.1.1 (gh release list)
+https://github.com/auxfix/winch/releases/tag/v0.1.2
+RELEASE publish: OK — 5 assets
+  published: SHA256SUMS	373
+  published: Winch_0.1.2_amd64.AppImage	296626680
+  published: Winch_0.1.2_amd64.deb	237608662
+  published: Winch_0.1.2_universal.dmg	255388216
+  published: Winch_0.1.2_x64-setup.exe	156696273
+RELEASE verify published: OK
+https://github.com/auxfix/winch/releases/tag/v0.0.1
+RELEASE v0.0.1 notes: license line corrected
+mirror-upload: MIRROR_S3_ENDPOINT/MIRROR_S3_BUCKET not set — mirror disabled, skipping
+RELEASE mirror: 0 of 0 artifact URL(s) answered
+MANIFEST build: v0.1.2 — 4 asset(s), 946.3 MB total, 0 mirrored, 3 release(s) in latest.json, 3 in releases.json
+MANIFEST asset: Winch_0.1.2_amd64.AppImage 296626680B 15e55fbf2316… 
+MANIFEST asset: Winch_0.1.2_amd64.deb 237608662B 72b726d6c292… 
+MANIFEST asset: Winch_0.1.2_universal.dmg 255388216B 3d349053f00c… 
+MANIFEST asset: Winch_0.1.2_x64-setup.exe 156696273B b7ef324bb3a3… 
+MANIFEST write: latest.json 8967B, releases.json 8967B, releases/v0.1.2/release.json 2484B — validated against schema 1
+To https://github.com/auxfix/winch
+ + dd373ff...8ce433a 8ce433ae520f78ace6d7af9bf1ec7c9367b0dd63 -> releases (forced update)
+RELEASE manifest: pushed latest.json + releases.json + releases/v0.1.2/release.json to the releases branch
+mirror-purge: MIRROR_CDN_AUTH_JSON not set — CDN purge disabled, skipping
+RELEASE notify: LANDING_DISPATCH_TOKEN not set — skipping (the landing's hourly schedule does the same)
+RELEASE OK — https://github.com/auxfix/winch/releases/tag/v0.1.2

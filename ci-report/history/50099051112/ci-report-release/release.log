@@ -1,0 +1,34 @@
+  Winch_0.1.4_amd64.AppImage — 296 MB
+  Winch_0.1.4_amd64.deb — 237 MB
+  Winch_0.1.4_x64-setup.exe — 156 MB
+  Winch_0.1.4_universal.dmg — 255 MB
+RELEASE verify: OK — SHA256SUMS Winch_0.1.4_amd64.AppImage Winch_0.1.4_amd64.deb Winch_0.1.4_universal.dmg Winch_0.1.4_x64-setup.exe 
+MANIFEST front: title, highlights, requirements -> /tmp/tmp.TnSXsE6lWV/front.json
+RELEASE notes: previous published release is v0.1.3 (gh release list)
+https://github.com/auxfix/winch/releases/tag/v0.1.4
+RELEASE publish: OK — 8 assets
+  published: download.png	139155
+  published: history.png	165319
+  published: settings.png	66911
+  published: SHA256SUMS	373
+  published: Winch_0.1.4_amd64.AppImage	296606200
+  published: Winch_0.1.4_amd64.deb	237647910
+  published: Winch_0.1.4_universal.dmg	255399231
+  published: Winch_0.1.4_x64-setup.exe	156695680
+RELEASE verify published: OK
+https://github.com/auxfix/winch/releases/tag/v0.0.1
+RELEASE v0.0.1 notes: license line corrected
+mirror-upload: MIRROR_S3_ENDPOINT/MIRROR_S3_BUCKET not set — mirror disabled, skipping
+RELEASE mirror: 0 of 0 artifact URL(s) answered
+MANIFEST build: v0.1.4 — 4 asset(s), 946.3 MB total, 0 mirrored, 5 release(s) in latest.json, 5 in releases.json
+MANIFEST asset: Winch_0.1.4_amd64.AppImage 296606200B 199affa2a8d6… 
+MANIFEST asset: Winch_0.1.4_amd64.deb 237647910B 60b25eeabaa6… 
+MANIFEST asset: Winch_0.1.4_universal.dmg 255399231B b21bc2c56246… 
+MANIFEST asset: Winch_0.1.4_x64-setup.exe 156695680B eb33440732e4… 
+MANIFEST write: latest.json 14694B, releases.json 14694B, releases/v0.1.4/release.json 2563B — validated against schema 1
+To https://github.com/auxfix/winch
+ + 587b58a...b466e6c b466e6ccc89821e99c7a078eef7c285d15aee768 -> releases (forced update)
+RELEASE manifest: pushed latest.json + releases.json + releases/v0.1.4/release.json to the releases branch
+mirror-purge: MIRROR_CDN_AUTH_JSON not set — CDN purge disabled, skipping
+RELEASE notify: LANDING_DISPATCH_TOKEN not set — skipping (the landing's hourly schedule does the same)
+RELEASE OK — https://github.com/auxfix/winch/releases/tag/v0.1.4
