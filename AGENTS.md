@@ -505,6 +505,7 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   twice on 2026-12-16, runs 49827755120 and 49829935619). The build is fine:
   re-run the run with `gh run rerun <id> --repo auxfix/winch-site`; it
   succeeds. Don't change the workflow for it.
+- **A fresh landing `Deploy` can fail its post-deploy `check:live` while Pages is still propagating** — `actions/deploy-pages` succeeded, but `check-live` read the previous live HTML and failed on `live page does not contain the current version X`; a fresh curl seconds later showed the new version. Seen on v0.1.3 deploy run 50083693600 (attempt 1 failed, attempt 2 passed and verified all four download links). Check the live URL before treating it as a site defect; re-run the failed job with `gh run rerun <id> --repo auxfix/winch-site --failed`.
 - **Project board access** — the dev-machine `gh` token was refreshed on
   2026-12-16 with `project`/`read:project` scopes (`gist, project, read:org,
   repo, workflow`), so `gh project` and item edits on board #3 work. A token

@@ -13,9 +13,9 @@ A Tauri desktop GUI around yt-dlp: one link in, a file on your disk — YouTube,
   (2026-12-16) shipped the docs freshness gate (#56), compact 960×700
   screenshots (#58), YouTube oEmbed metadata fallback for titles and
   thumbnails (#59/#60), Reels metadata hang hardening (#61) and stability
-  tests (#55). **v0.1.3** (prepared 2026-12-17) fixes duplicate Instagram
-  filenames with Chrome-style numbering (#64) and adds neutral, separated
-  legal information to the repository and landing site (#65).
+  tests (#55). **v0.1.3** (2026-12-17) fixes duplicate Instagram filenames
+  with Chrome-style numbering (#64) and adds neutral, separated legal
+  information to the repository and landing site (#65).
 - **Built via:** grill-me interview — all decisions below are locked.
   Changes since are dated and listed under "Decision log" at the end.
 
@@ -239,3 +239,9 @@ Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → pr
   copy). All five manifests bumped to `0.1.3`; notes in
   `.github/release-notes/v0.1.3.md`; site RU changelog entry added. No
   locked product decision changed; tag awaits owner merge and green main CI.
+- **2026-12-17** — **v0.1.3 shipped**: tag `v0.1.3` on `0ddc04c` (PR #67),
+  tag run 50075857554 attempt 2 success after the macOS runner requeue,
+  release published 2026-12-17T14:59:31Z; artifacts 4/4 `SHA256SUMS` OK,
+  `latest.json` byte-identical, v0.1.2 notes marked superseded, live landing
+  verified with latest v0.1.3 and the Russian changelog title; issues
+  #64/#65 closed and moved to Done. Record in iteration 34.

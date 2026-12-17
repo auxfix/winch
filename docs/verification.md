@@ -219,3 +219,37 @@ proxy in Settings first — Winch never installs or changes one.
 - Not yet done: owner merge, tag `v0.1.3`, C-12/C-13/C-14 verification and
   moving #64/#65 to Done — recorded in iteration 34 after the release.
   Manual duplicate-title download test on a built app remains open.
+
+## 9. v0.1.3 release and post-release checks (2026-12-17)
+
+- Tag `v0.1.3` on merged `main` `0ddc04c` (PR #67); tag run
+  [50075857554](https://github.com/auxfix/winch/actions/runs/50075857554)
+  attempt 1 had macOS cancelled by runner scarcity and Release skipped;
+  automatic re-queue did not re-run the tag, so `gh run rerun --failed`
+  produced attempt 2, **success** (Frontend, Rust, Linux, Windows, macOS,
+  Release, CI report) publishing
+  [Winch v0.1.3](https://github.com/auxfix/winch/releases/tag/v0.1.3) at
+  2026-12-17T14:59:31Z. Main CI run 50072292580 was green attempt 1
+  including Release rehearsal.
+- **C-12:** all four v0.1.3 installers downloaded and
+  `sha256sum -c SHA256SUMS` matched **4/4**; all six asset URLs answered
+  200; release `latest.json` and `releases` branch `latest.json` are
+  byte-identical (SHA-256
+  `cd84abbc4ce6b101100106bfff314c8d34b2b338951b9ce5888e0c17a2a63817`),
+  schema 1, `latest: v0.1.3`, four releases listed. Per-file checksums are
+  in `docs/context/34_v0.1.3_release.context.md`.
+- **C-13:** the published v0.1.2 release notes carry a "Superseded by Winch
+  v0.1.3" line at the top.
+- **C-14:** manual site Deploy run
+  [50083693600](https://github.com/auxfix/winch-site/actions/runs/50083693600)
+  attempt 1 deployed but failed its immediate `check:live` on Pages
+  propagation (`live page does not contain the current version 0.1.3`);
+  attempt 2 succeeded, logged
+  `[releases] release manifest loaded (4 release(s)), latest v0.1.3` and
+  `check-live: ... version 0.1.3 present; checking 4 download link(s)` with
+  all four links OK. Live `https://auxfix.github.io/winch-site/` and `/ru/`
+  show `Winch v0.1.3`, the four `Winch_0.1.3_*` assets and the Russian
+  changelog title; `/legal/` and `/ru/legal/` return 200.
+- Issues #64/#65 closed as completed and moved to Done on board #3; merged
+  branches deleted. Not verified: manual duplicate-title download on a
+  built app; windowed app on real Windows/macOS desktops; signing.
