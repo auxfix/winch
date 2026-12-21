@@ -151,28 +151,35 @@
   // ---------- sections ----------
   function hero() {
     const m = D.mode;
-    const badge = m === "live" ? `<span class="mode live">Live board data</span>` : m === "partial" ? `<span class="mode partial">Partially live</span>` : `<span class="mode offline">Offline snapshot</span>`;
+    const S = Boolean(D.meta.site); // the variant published on the landing site
+    const badge = m === "live" ? `<span class="mode live">Live board data</span>`
+      : m === "snapshot" ? `<span class="mode partial">Snapshot</span>`
+        : m === "partial" ? `<span class="mode partial">Partially live</span>` : `<span class="mode offline">Planned values</span>`;
     const note = m === "live"
-      ? "Statuses, issue state, milestones and the latest release were read from GitHub when this page was generated."
-      : m === "partial"
-        ? `Some GitHub reads failed (${esc(D.failed.join(", "))}); affected values fall back to the committed plan and are marked “planned”.`
-        : "No GitHub data was read (--offline, or gh is unavailable): statuses are the planned values from inventory.json.";
+      ? (S ? "Read from GitHub project #3 while this site was built. The page is rebuilt on every deploy, about hourly." : "Statuses, issue state, milestones and the latest release were read from GitHub when this page was generated.")
+      : m === "snapshot"
+        ? `Real board data as of ${esc(D.snapshotOf?.local || D.generated.local)}, not refreshed since${S ? " — refreshing it on every deploy needs the PLANNING_TOKEN secret on the site repository" : ""}.`
+        : m === "partial"
+          ? `Some GitHub reads failed (${esc(D.failed.join(", "))}); affected values fall back to the committed plan and are marked “planned”.`
+          : (S ? "GitHub could not be read when this site was built and no snapshot was available: the statuses below are the planned values, not the board." : "No GitHub data was read (--offline, or gh is unavailable): statuses are the planned values from inventory.json.");
     const next = D.dated.length ? D.dated[0] : null;
     const rel = D.meta.latestRelease;
+    const doc = (name, label) => `<a class="btn${S ? " ext" : ""}" href="${S ? esc(D.meta.docsBase + name) : name}"${S ? ' target="_blank" rel="noopener"' : ""}>${label}</a>`;
     return `<header class="hero"><div class="wrap">
       <div>
-        <div class="eyebrow"><b>Winch</b> · Annual programme 2027 · master entry point</div>
-        <h1>Master dashboard</h1>
-        <p class="sub">Every task of the programme, where it stands and what to hand to the next agent run. The GitHub project is the source of truth; this page is its readable, regenerated view.</p>
+        <div class="eyebrow"><b>Winch</b> · Annual programme 2027 · ${S ? "development status" : "master entry point"}</div>
+        <h1>${S ? "Development status" : "Master dashboard"}</h1>
+        <p class="sub">${S ? "Every task of the programme and where it stands, rebuilt from the GitHub project on every deploy of this site. The board is the source of truth; this page is its readable view." : "Every task of the programme, where it stands and what to hand to the next agent run. The GitHub project is the source of truth; this page is its readable, regenerated view."}</p>
         ${next ? `<div class="dated"><span class="when ${next.days <= 45 ? "soon" : "mid"}">${next.days >= 0 ? `in ${next.days} day${next.days === 1 ? "" : "s"}` : `${-next.days} days ago`}</span><span><span class="mono">${esc(next.id)}</span> · ${esc(next.label)} · ${esc(next.when)}</span></div>` : ""}
         <div class="herolinks">
+          ${S ? `<a class="btn" href="${esc(D.meta.landing)}">← Winch home</a>` : ""}
           <a class="btn ext" href="${esc(D.meta.projectUrl)}" target="_blank" rel="noopener">Project board</a>
           <a class="btn ext" href="${esc(D.meta.appUrl)}" target="_blank" rel="noopener">auxfix/winch</a>
           <a class="btn ext" href="${esc(D.meta.siteUrl)}" target="_blank" rel="noopener">auxfix/winch-site</a>
-          <a class="btn" href="agent-work-units.md">Agent work units</a>
-          <a class="btn" href="decision-register.md">Decision register</a>
-          <a class="btn" href="risk-register.md">Risk register</a>
-          <a class="btn" href="README.md">Planning index</a>
+          ${doc("agent-work-units.md", "Agent work units")}
+          ${doc("execution-queues.md", "Execution queues")}
+          ${S ? "" : doc("decision-register.md", "Decision register") + doc("risk-register.md", "Risk register")}
+          ${doc("README.md", "Planning index")}
         </div>
       </div>
       <div class="stamp">
@@ -180,15 +187,18 @@
         <div class="row"><span>Generated</span><b>${esc(D.generated.local)}</b></div>
         <div class="row"><span>Latest release</span><b>${rel ? `<a href="${esc(rel.url)}" target="_blank" rel="noopener">${esc(rel.tag)}</a> · ${esc(rel.date)}` : "unknown"}</b></div>
         <div class="row"><span>Planned items</span><b>${D.items.length} <span class="faint">(${work.length} work · ${epics.length} initiatives)</span></b></div>
-        ${D.meta.rate ? `<div class="row"><span>GitHub API left</span><b class="mono">${D.meta.rate.core} core · ${D.meta.rate.graphql} GraphQL</b></div>` : ""}
-        <div class="row" style="display:block"><span>Regenerate</span><br><code>${esc(D.meta.regen)}</code></div>
+        ${S ? `<div class="row"><span>Source</span><b>${m === "live" ? "GitHub project #3" : m === "snapshot" ? "committed snapshot" : "the committed plan"}</b></div>`
+      : `${D.meta.rate ? `<div class="row"><span>GitHub API left</span><b class="mono">${D.meta.rate.core} core · ${D.meta.rate.graphql} GraphQL</b></div>` : ""}
+        <div class="row" style="display:block"><span>Regenerate</span><br><code>${esc(D.meta.regen)}</code></div>`}
         <p class="small dim">${note}</p>
       </div>
     </div></header>`;
   }
 
   function nav() {
-    const links = [["overview", "Overview"], ["start", "Start here"], ["queues", "Queues"], ["initiatives", "Initiatives"], ["releases", "Releases"], ["board", "Status board"], ["all", "All items"], ["decisions", "Decisions"], ["risks", "Risks"], ["triage", "Hygiene"], ["legend", "How to use"]];
+    const links = D.meta.site
+      ? [["overview", "Overview"], ["start", "Start here"], ["queues", "Queues"], ["initiatives", "Initiatives"], ["releases", "Releases"], ["board", "Status board"], ["all", "All items"], ["legend", "How to use"]]
+      : [["overview", "Overview"], ["start", "Start here"], ["queues", "Queues"], ["initiatives", "Initiatives"], ["releases", "Releases"], ["board", "Status board"], ["all", "All items"], ["decisions", "Decisions"], ["risks", "Risks"], ["triage", "Hygiene"], ["legend", "How to use"]];
     return `<nav class="top" aria-label="Sections"><div class="wrap"><span class="brand">Winch</span>${links.map(([id, t]) => `<a href="#${id}">${t}</a>`).join("")}<span class="spacer"></span><button type="button" class="toggle" id="theme">Theme</button></div></nav>`;
   }
 
@@ -276,7 +286,7 @@
     return `<section id="start"><div class="sechead"><h2>Start here — spin the next agent run</h2><span class="count">ranked units from agent-work-units.md with live board state</span></div>
       <p class="lead">A unit is ready when every issue in it is <b>Ready</b>, its prerequisites are <b>Done</b> and no owner decision gates the first step. “Copy prompt” puts the ready-made assignment on the clipboard; paste it into a new agent session.</p>
       <div class="ritual">
-        <div class="step"><span class="n">1</span><div><b>Refresh</b><span class="small dim">Run <code>${esc(D.meta.regen)}</code> — a stale dashboard is worse than none.</span></div></div>
+        <div class="step"><span class="n">1</span><div><b>Refresh</b><span class="small dim">${D.meta.site ? "This page is rebuilt on every deploy of the site, about hourly. Between deploys the project board is the source of truth." : `Run <code>${esc(D.meta.regen)}</code> — a stale dashboard is worse than none.`}</span></div></div>
         <div class="step"><span class="n">2</span><div><b>Pick and copy</b><span class="small dim">Take the lowest-ranked ready unit. One unit per agent session; units you run in parallel must not touch the same area.</span></div></div>
         <div class="step"><span class="n">3</span><div><b>Land it</b><span class="small dim">Green pipelines → your merge click → move the issue to Done → regenerate. A merged PR is not a passed desktop test.</span></div></div>
       </div>
@@ -401,7 +411,7 @@
         <div class="card"><h3>Statuses</h3><div class="legend-grid">${D.statuses.map((s) => `<div class="row">${chip(s.status)}<span>${esc(s.meaning)}</span></div>`).join("")}</div>
           <h3 style="margin-top:16px">Priorities</h3><div class="legend-grid">${D.priorities.map((p) => `<div class="row">${priTag(p.code)}<span>${esc(p.text)}</span></div>`).join("")}</div></div>
         <div class="card howto"><h3>Spinning a task</h3><ol>
-          <li>Regenerate this page: <code>${esc(D.meta.regen)}</code>. Check the badge — “Live board data” means the statuses are real.</li>
+          <li>${D.meta.site ? "Check the badge at the top: “Live board data” means the statuses were read from GitHub while this site was built; “Snapshot” shows the date of the data." : `Regenerate this page: <code>${esc(D.meta.regen)}</code>. Check the badge — “Live board data” means the statuses are real.`}</li>
           <li>Open <a href="#start">Start here</a> and take the lowest-ranked <b>Ready now</b> unit, or a Ready issue from “More Ready issues”.</li>
           <li>Press <b>Copy prompt</b> and paste it into a new agent session — the prompt already names the issue and the rules.</li>
           <li>The agent works on a branch, opens a pull request and records evidence on the issue. You merge; nothing lands on <code>main</code> otherwise.</li>
@@ -415,10 +425,11 @@
   }
 
   function footer() {
+    if (D.meta.site) return `<footer class="page">Built ${esc(D.generated.local)} from the application repository's plan and GitHub project #3. The page is static: nothing is fetched by your browser and there is no analytics on it. <a href="${esc(D.meta.landing)}">Back to the Winch site</a> · <a href="${esc(D.meta.docsBase)}README.md" target="_blank" rel="noopener">How the programme is organised</a>.</footer>`;
     return `<footer class="page">Generated ${esc(D.generated.local)} (${esc(D.generated.iso)}) from <code>docs/planning/inventory.json</code>, the planning registers and GitHub (project #3, ${esc(D.meta.app)}, ${esc(D.meta.site)}). Sources: ${esc(Object.entries(D.sources).map(([k, v]) => `${k}: ${v}`).join(" · "))}. The board is authoritative.</footer>`;
   }
 
-  document.getElementById("app").innerHTML = hero() + nav() + `<main class="wrap">` + overview() + start() + queues() + initiatives() + releases() + board() + allItems() + decisions() + risks() + triage() + legend() + `</main>` + footer()
+  document.getElementById("app").innerHTML = hero() + nav() + `<main class="wrap">` + overview() + start() + queues() + initiatives() + releases() + board() + allItems() + (D.meta.site ? "" : decisions() + risks() + triage()) + legend() + `</main>` + footer()
     + `<dialog id="dlg"><div class="bar-top"><b id="dlg-title"></b><span><button type="button" class="btn primary" id="dlg-copy">Copy</button> <button type="button" class="btn" id="dlg-close">Close</button></span></div><pre id="dlg-text"></pre></dialog><div id="toast" role="status" hidden></div>`;
 
   // ---------- interactions ----------

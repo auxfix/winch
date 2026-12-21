@@ -25,9 +25,14 @@ unset ARGV0; node scripts/planning-dashboard.mjs      # add --offline when GitHu
 unset ARGV0; node scripts/planning-dashboard.mjs --open   # regenerate and open it in the browser
 ```
 
-The page is a local file, not a deployed site: GitHub shows an `.html` file
-as source, and a committed copy would be stale within a day. The generator is
-in the repository, so any clone with `gh` signed in can produce the page.
+The local file is the entry point for agent sessions on this machine: GitHub
+shows an `.html` file as source, and a committed copy would be stale within
+a day. The landing site also publishes the same page at
+<https://auxfix.github.io/winch-site/planning/>, rebuilt on every deploy
+(about hourly): live board data when the site repository has the
+`PLANNING_TOKEN` secret, otherwise from the snapshot committed there. The
+site runs this repository's `scripts/planning-dashboard.mjs --site`, so keep
+that mode working (record: `auxfix/winch-site` `docs/decisions.md`, item 12).
 
 The page only reflects the issue and the board. When something on it is
 wrong, fix the issue or the board and regenerate.
