@@ -4,7 +4,7 @@
 | --- | --- |
 | Iteration | 41 |
 | Branch | `docs/annual-programme-2027` (planning documentation only), merged by the owner as `b54605e`; follow-up on `planning-dashboard-site` (the page on the landing site) |
-| Pull request | [#134](https://github.com/auxfix/winch/pull/134), merged 2026-12-21T22:28Z; the follow-up is the PR for `planning-dashboard-site` |
+| Pull request | [#134](https://github.com/auxfix/winch/pull/134) merged 2026-12-21T22:28Z; follow-up [#135](https://github.com/auxfix/winch/pull/135) (`planning-dashboard-site`) |
 | Request | the owner, 2026-12-21: for `ASSIGNMENT-v0.2.0.md` — "1) read 2) analyse 3) implement 4) report when done" |
 | Baseline | app `82a5d0e` (v0.1.4 code = `5688236`; the owner's commit adds the assignment), site `82d2324`, project board #3 |
 | Tests | unchanged planning-only iteration: cargo **289**, vitest **175**, site **42** |
@@ -158,8 +158,13 @@ overlapping taxonomies were reconciled into one (recorded in
     unknown `--site`/`--fallback` flags, produced the local-mode page with
     planned values and the old palette, and the site's accessibility gate
     rejected it (256 contrast errors) — the gate was right. The follow-up
-    went to a new branch rebased on `main`, and the site workflow now treats
-    a generator that writes no `--report` file as unavailable (placeholder).
+    went to a new branch rebased on `main` (#135), and the site workflow
+    treats a generator that writes no `--report` file as unavailable
+    (placeholder). The site's own PR (#24) was merged at 22:43Z as well,
+    before that guard reached it: the site's deploy published the
+    old-variant page at `/planning/` and its CI run on `main` went red
+    (50917424819). The guard is site PR #26; both clear up when #135 is on
+    `main`.
 
 
 ## Evidence
@@ -206,10 +211,11 @@ overlapping taxonomies were reconciled into one (recorded in
 
 ## Left open
 
-- Owner merge click on the follow-up PR (`planning-dashboard-site`) and on
-  the two website PRs (`auxfix/winch-site#23` pointer,
-  `auxfix/winch-site#24` status page). Until the follow-up is on `main`,
-  the site publishes the placeholder at `/planning/`.
+- Owner merge click on the follow-up PR
+  [#135](https://github.com/auxfix/winch/pull/135) and on the site guard PR
+  [#26](https://github.com/auxfix/winch-site/pull/26) (site #23 and #24 are
+  merged). Until #135 is on `main`, the site publishes the first
+  generator's page at `/planning/` — the placeholder once #26 is merged.
 - For live board data on the published page the owner adds a classic token
   with only `read:project` as the site repository's `PLANNING_TOKEN` secret
   (agents never create secrets); until then it shows the committed snapshot.

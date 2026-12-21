@@ -2526,3 +2526,19 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   units, release policy, decision and risk registers, verification summary,
   inventory) and the generated master dashboard
   (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
+
+### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
+
+- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
+  programme. Executed as planning only: no product code, CI or release changed.
+- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
+  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
+  18 existing issues reconciled (updated, retained, or moved Testing → Done);
+  six initiative parents with native sub-issues and blocker links.
+- Inspection added real findings: the engine updater has no checksum
+  verification, no timeout, no backend guard and is unsupported on macOS; the
+  macOS re-queue script cannot handle tag refs.
+- Handoff docs in `docs/planning/` (index, programme, queues, board, work
+  units, release policy, decision and risk registers, verification summary,
+  inventory) and the generated master dashboard
+  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
