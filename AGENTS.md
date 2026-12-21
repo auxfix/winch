@@ -356,6 +356,19 @@ fix.
   `unset ARGV0; node scripts/planning-dashboard.mjs` (add `--offline` when
   GitHub is unreachable) at the start of a planning session and after an
   issue moves; work from its Start-here list; never commit the HTML.
+  The landing site publishes the same page at
+  https://auxfix.github.io/winch-site/planning/ on every deploy (about
+  hourly) through `auxfix/winch-site`'s reusable `planning-page.yml`: it
+  checks out this repository's `main` (`scripts`, `docs/planning`), runs
+  `scripts/planning-dashboard.mjs --site --fallback
+  data/planning-snapshot.json --report` with only the read-only
+  `PLANNING_TOKEN` in scope, and publishes live → committed snapshot →
+  planned values (labelled on the page). A generator that fails or writes no
+  report file (an older `main`) yields a placeholder instead of breaking the
+  deploy. Keep `--site`, `--fallback`, `--from`, `--json` and `--report`
+  working; live board data needs the owner's classic `PLANNING_TOKEN`
+  (`read:project` only) secret on the site repository — agents never create
+  secrets.
 - Frontend throttles progress (Rust ≥100 ms/≥1 % delta, JS coalesces bursts);
   don't remove those throttles — they exist because yt-dlp emits many lines/s.
 
@@ -563,10 +576,14 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
 - **`actions/deploy-pages@v4` on `winch-site` fails transiently** with
   `Found 0 artifact(s)` / `No artifacts named "github-pages" were found for
   this workflow run` even though the build and upload steps succeeded (seen
-  twice on 2026-12-16, runs 49827755120 and 49829935619). The build is fine:
-  re-run the run with `gh run rerun <id> --repo auxfix/winch-site`; it
-  succeeds. Don't change the workflow for it.
-- **A fresh landing `Deploy` can fail its post-deploy `check:live` while Pages is still propagating** — `actions/deploy-pages` succeeded, but `check-live` read the previous live HTML and failed on `live page does not contain the current version X`; a fresh curl seconds later showed the new version. Seen on v0.1.3 deploy run 50083693600 (attempt 1 failed, attempt 2 passed and verified all four download links). Check the live URL before treating it as a site defect; re-run the failed job with `gh run rerun <id> --repo auxfix/winch-site --failed`.
+  twice on 2026-12-16, runs 49827755120 and 49829935619). The build is fine;
+  don't change the workflow for it. **Never `--failed`-rerun the deploy job
+  alone**: it re-uploads the `github-pages` artifact, and deploy-pages then
+  fails with `Multiple artifacts named "github-pages" were unexpectedly found
+  … Artifact count is 2` (seen 2026-12-21, run 50922215460). Start a fresh
+  run instead: `gh workflow run deploy.yml --repo auxfix/winch-site --ref
+  main` (or wait for the hourly schedule).
+- **A fresh landing `Deploy` can fail its post-deploy `check:live` while Pages is still propagating** — `actions/deploy-pages` succeeded, but `check-live` read the previous live HTML and failed on `live page does not contain the current version X`; a fresh curl seconds later showed the new version. Seen on v0.1.3 deploy run 50083693600 (attempt 1 failed, attempt 2 passed and verified all four download links). Check the live URL before treating it as a site defect; start a fresh Deploy run (`gh workflow run deploy.yml --repo auxfix/winch-site --ref main`) rather than `--failed`-rerunning the deploy job (which duplicates the `github-pages` artifact, see above).
 - **Project board access** — the dev-machine `gh` token was refreshed on
   2026-12-16 with `project`/`read:project` scopes (`gist, project, read:org,
   repo, workflow`), so `gh project` and item edits on board #3 work. A token

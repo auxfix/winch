@@ -30,7 +30,9 @@ shows an `.html` file as source, and a committed copy would be stale within
 a day. The landing site also publishes the same page at
 <https://auxfix.github.io/winch-site/planning/>, rebuilt on every deploy
 (about hourly): live board data when the site repository has the
-`PLANNING_TOKEN` secret, otherwise from the snapshot committed there. The
+`PLANNING_TOKEN` secret, otherwise from the snapshot committed there. A
+generator that fails — or one too old to write its `--report` file — yields a
+small placeholder instead of breaking the site deploy. The
 site runs this repository's `scripts/planning-dashboard.mjs --site`, so keep
 that mode working (record: `auxfix/winch-site` `docs/decisions.md`, item 12).
 
