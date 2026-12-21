@@ -15,7 +15,7 @@
 | Item | Value |
 | --- | --- |
 | Version | **0.1.4** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.4** (2026-12-17) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `b54605e` (planning docs and dashboard generator, PR #134, merged 2026-12-21; application code unchanged from `ef1193e`, v0.1.4). Active branch: `planning-dashboard-site` (the page on the landing site, PR awaiting merge). Site `main`: `82d2324`. The **GitHub project #3** is now the operational backlog: 11-state workflow, 9 planning fields, 3 milestones, 12 views and a reconciled annual programme (`docs/planning/`, context 41) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `b54605e` (planning docs and dashboard generator, PR #134, merged 2026-12-21; application code unchanged from `ef1193e`, v0.1.4). Active branch: `planning-dashboard-site` (PR #135 — site data tiers, `--site`, WCAG AA palette, context record; awaiting merge). Site `main`: `a1dc2eb` (development-status page at `/planning/` + guard; site CI green 50922215581; the address shows a placeholder until PR #135 is on app `main`, then rebuilds on the next hourly deploy). The **GitHub project #3** is now the operational backlog: 11-state workflow, 9 planning fields, 3 milestones, 12 views and a reconciled annual programme (`docs/planning/`, context 41) |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
 | Release | **v0.1.4** published 2026-12-17T17:22:06Z (tag `v0.1.4` on `ef1193e`, tag run [50099051112](https://github.com/auxfix/winch/actions/runs/50099051112) success attempt 4 after three macOS capacity cancels; assets 9: 4 installers + SHA256SUMS + latest.json + 3 screenshots, `sha256sum -c SHA256SUMS` 4/4 OK, all 9 URLs 200, `latest.json` schema 1 latest v0.1.4 byte-identical on release + `releases` branch SHA-256 `61b287e8…`, 5 releases; v0.1.3 notes marked superseded; manual site Deploy run [50113158108](https://github.com/auxfix/winch-site/actions/runs/50113158108) success loaded 5 releases latest v0.1.4, live EN/RU v0.1.4 + RU changelog title, 12/12 screenshot hashes match, legal pages 200). **v0.1.3**, **v0.1.2**, **v0.1.1**, **v0.1.0** superseded. Contexts [40](docs/context/40_v0.1.4_release.context.md), [34](docs/context/34_v0.1.3_release.context.md), [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
@@ -667,7 +667,9 @@ First queue (Q0 — continuity): macOS FFmpeg Intel supply after January 2027
 Start
 each day from the regenerated dashboard
 (`unset ARGV0; node scripts/planning-dashboard.mjs` →
-docs/planning/dashboard.html): every task with its live status, what is
+docs/planning/dashboard.html; the same page is published at
+https://auxfix.github.io/winch-site/planning/, rebuilt on every site
+deploy): every task with its live status, what is
 ready to hand to an agent (with a copy-ready prompt) and what waits on the
 owner.
 
@@ -2416,7 +2418,6 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   to `AGENTS.md`. Record: `docs/context/40_v0.1.4_release.context.md`.
 
 ### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
-
 - The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
   programme. Executed as planning only: no product code, CI or release changed.
 - Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
@@ -2430,115 +2431,21 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   units, release policy, decision and risk registers, verification summary,
   inventory) and the generated master dashboard
   (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
-
-### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
-
-- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
-  programme. Executed as planning only: no product code, CI or release changed.
-- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
-  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
-  18 existing issues reconciled (updated, retained, or moved Testing → Done);
-  six initiative parents with native sub-issues and blocker links.
-- Inspection added real findings: the engine updater has no checksum
-  verification, no timeout, no backend guard and is unsupported on macOS; the
-  macOS re-queue script cannot handle tag refs.
-- Handoff docs in `docs/planning/` (index, programme, queues, board, work
-  units, release policy, decision and risk registers, verification summary,
-  inventory) and the generated master dashboard
-  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
-
-### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
-
-- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
-  programme. Executed as planning only: no product code, CI or release changed.
-- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
-  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
-  18 existing issues reconciled (updated, retained, or moved Testing → Done);
-  six initiative parents with native sub-issues and blocker links.
-- Inspection added real findings: the engine updater has no checksum
-  verification, no timeout, no backend guard and is unsupported on macOS; the
-  macOS re-queue script cannot handle tag refs.
-- Handoff docs in `docs/planning/` (index, programme, queues, board, work
-  units, release policy, decision and risk registers, verification summary,
-  inventory) and the generated master dashboard
-  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
-
-### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
-
-- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
-  programme. Executed as planning only: no product code, CI or release changed.
-- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
-  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
-  18 existing issues reconciled (updated, retained, or moved Testing → Done);
-  six initiative parents with native sub-issues and blocker links.
-- Inspection added real findings: the engine updater has no checksum
-  verification, no timeout, no backend guard and is unsupported on macOS; the
-  macOS re-queue script cannot handle tag refs.
-- Handoff docs in `docs/planning/` (index, programme, queues, board, work
-  units, release policy, decision and risk registers, verification summary,
-  inventory) and the generated master dashboard
-  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
-
-### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
-
-- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
-  programme. Executed as planning only: no product code, CI or release changed.
-- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
-  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
-  18 existing issues reconciled (updated, retained, or moved Testing → Done);
-  six initiative parents with native sub-issues and blocker links.
-- Inspection added real findings: the engine updater has no checksum
-  verification, no timeout, no backend guard and is unsupported on macOS; the
-  macOS re-queue script cannot handle tag refs.
-- Handoff docs in `docs/planning/` (index, programme, queues, board, work
-  units, release policy, decision and risk registers, verification summary,
-  inventory) and the generated master dashboard
-  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
-
-### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
-
-- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
-  programme. Executed as planning only: no product code, CI or release changed.
-- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
-  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
-  18 existing issues reconciled (updated, retained, or moved Testing → Done);
-  six initiative parents with native sub-issues and blocker links.
-- Inspection added real findings: the engine updater has no checksum
-  verification, no timeout, no backend guard and is unsupported on macOS; the
-  macOS re-queue script cannot handle tag refs.
-- Handoff docs in `docs/planning/` (index, programme, queues, board, work
-  units, release policy, decision and risk registers, verification summary,
-  inventory) and the generated master dashboard
-  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
-
-### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
-
-- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
-  programme. Executed as planning only: no product code, CI or release changed.
-- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
-  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
-  18 existing issues reconciled (updated, retained, or moved Testing → Done);
-  six initiative parents with native sub-issues and blocker links.
-- Inspection added real findings: the engine updater has no checksum
-  verification, no timeout, no backend guard and is unsupported on macOS; the
-  macOS re-queue script cannot handle tag refs.
-- Handoff docs in `docs/planning/` (index, programme, queues, board, work
-  units, release policy, decision and risk registers, verification summary,
-  inventory) and the generated master dashboard
-  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
-
-### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
-
-- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
-  programme. Executed as planning only: no product code, CI or release changed.
-- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
-  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
-  18 existing issues reconciled (updated, retained, or moved Testing → Done);
-  six initiative parents with native sub-issues and blocker links.
-- Inspection added real findings: the engine updater has no checksum
-  verification, no timeout, no backend guard and is unsupported on macOS; the
-  macOS re-queue script cannot handle tag refs.
-- Handoff docs in `docs/planning/` (index, programme, queues, board, work
-  units, release policy, decision and risk registers, verification summary,
-  inventory) and the generated master dashboard
-  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
+- The master dashboard was also published on the landing site at
+  <https://auxfix.github.io/winch-site/planning/>, rebuilt on every site
+  deploy (hourly) by `winch-site`'s reusable `planning-page.yml`: it checks
+  out app `main`, runs `scripts/planning-dashboard.mjs --site --fallback
+  data/planning-snapshot.json --report` with only the read-only
+  `PLANNING_TOKEN` in scope, and publishes live → snapshot → planned values
+  (labelled on the page) or a placeholder. Site PRs #23 and #24 and the guard
+  PR #26 were merged by the owner (`c525d8a`, `fecc8ff`, `a1dc2eb`); site
+  main CI is green (50922215581) and Deploy dispatch 50922996140 succeeded:
+  until app PR #135 is on `main` the address shows the placeholder. The real
+  generator from #135 was verified on a runner through the throwaway site PR
+  #25 (run 50922732828 green: report mode `snapshot`, 90 planned items, 90
+  statuses, 10 ranked units; link, HTML and pa11y gates on the real page,
+  9/9 URLs). PR #25 is closed and its branch deleted.
+- Fixed in the follow-up: this work-log section had been appended eight
+  times by repeated runs of the planning doc script (the same non-idempotent
+  anchor bug that was fixed for the snapshot paragraph); the duplicates are
+  removed here.
