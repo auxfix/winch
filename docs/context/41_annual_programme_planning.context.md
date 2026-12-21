@@ -3,8 +3,8 @@
 | | |
 | --- | --- |
 | Iteration | 41 |
-| Branch | `docs/annual-programme-2027` (planning documentation only; branched from `main` / `82a5d0e`) |
-| Pull request | planning-docs PR on `auxfix/winch` — the owner merges |
+| Branch | `docs/annual-programme-2027` (planning documentation only), merged by the owner as `b54605e`; follow-up on `planning-dashboard-site` (the page on the landing site) |
+| Pull request | [#134](https://github.com/auxfix/winch/pull/134), merged 2026-12-21T22:28Z; the follow-up is the PR for `planning-dashboard-site` |
 | Request | the owner, 2026-12-21: for `ASSIGNMENT-v0.2.0.md` — "1) read 2) analyse 3) implement 4) report when done" |
 | Baseline | app `82a5d0e` (v0.1.4 code = `5688236`; the owner's commit adds the assignment), site `82d2324`, project board #3 |
 | Tests | unchanged planning-only iteration: cargo **289**, vitest **175**, site **42** |
@@ -76,7 +76,18 @@ owner decisions and risks, and a hygiene section (unplanned open issues,
 items off the board, board-vs-plan drift, closed-but-not-Done). Without
 GitHub (`--offline`, no sign-in or rate limit) it still renders from the
 plan and says so in its badge. Verified with headless Chrome screenshots in
-offline and live mode.
+offline and live mode. The owner then asked for a site "which reflects
+current state of development", so the landing site publishes the same page
+at `https://auxfix.github.io/winch-site/planning/` on every deploy (about
+hourly): its reusable `planning-page.yml` workflow checks out this
+repository's `main` (scripts and `docs/planning` only), runs the generator
+with `--site --fallback --report` in its own job with only a read-only
+`PLANNING_TOKEN`, and ships the page as an artifact — three labelled tiers:
+live board data, the site's committed snapshot, the plan's planned values.
+For the deployed variant the palette was re-tuned to WCAG AA (every text
+colour at least 4.5:1; the site's pa11y gate audits the page, 9/9 URLs, 0
+errors) and the decision register, risk register and hygiene panel are left
+out of the public page.
 
 **Tooling** (kept outside the repositories in
 `/home/auxfix/code/mii/winch-planning/2026-12-21/`): baseline snapshot,
@@ -140,6 +151,15 @@ overlapping taxonomies were reconciled into one (recorded in
    no contributor or security document; no site security headers; no media
    fixtures), then the 18 bodies were rewritten and re-scored: minimum 16,
    first queue 20.
+10. **The first generator reached `main` before its follow-up.** The owner
+    merged #134 at 22:28Z, thirteen minutes before the follow-up commit
+    (data tiers, `--site`, WCAG palette) was pushed to the branch. The site's
+    workflow then ran the first generator from `main`: it ignored the
+    unknown `--site`/`--fallback` flags, produced the local-mode page with
+    planned values and the old palette, and the site's accessibility gate
+    rejected it (256 contrast errors) — the gate was right. The follow-up
+    went to a new branch rebased on `main`, and the site workflow now treats
+    a generator that writes no `--report` file as unavailable (placeholder).
 
 
 ## Evidence
@@ -168,8 +188,12 @@ overlapping taxonomies were reconciled into one (recorded in
   "Start here" section lists the ranked units with their live state and a
   Copy-prompt button; the hygiene section shows what does not add up.
   `--offline` renders from the plan alone, `--open` also opens it in the
-  browser. It is a local file, not a deployed site. Regenerate it whenever
-  an issue moves — nothing is stored in the page.
+  browser. Regenerate it whenever an issue moves — nothing is stored in the
+  page. The published copy needs no action: the site rebuilds it on every
+  deploy. `--json` writes the data snapshot the site keeps as its fallback.
+  A change to the generator must keep `--site`, `--fallback`, `--from`,
+  `--json` and `--report` working: the site's `planning-page.yml` calls
+  exactly those.
 - Pick work in the **02 · Next Agent Run** view or from
   `docs/planning/agent-work-units.md`; prompts are in the same file.
 - To add planned work later: give the issue a unique
@@ -182,9 +206,15 @@ overlapping taxonomies were reconciled into one (recorded in
 
 ## Left open
 
-- Owner merge click on the planning-docs PR (branch
-  `docs/annual-programme-2027`) and on the website pointer PR
-  (`auxfix/winch-site#23`).
+- Owner merge click on the follow-up PR (`planning-dashboard-site`) and on
+  the two website PRs (`auxfix/winch-site#23` pointer,
+  `auxfix/winch-site#24` status page). Until the follow-up is on `main`,
+  the site publishes the placeholder at `/planning/`.
+- For live board data on the published page the owner adds a classic token
+  with only `read:project` as the site repository's `PLANNING_TOKEN` secret
+  (agents never create secrets); until then it shows the committed snapshot.
+  Not verified on a GitHub runner at the time of writing: the site's
+  `planning-page.yml` itself and a real token.
 - Owner decisions D-01…D-13 in `docs/planning/decision-register.md`; D-01
   (macOS FFmpeg supply) matters in January 2027.
 

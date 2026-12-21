@@ -9,13 +9,24 @@
 //     on project #3, milestones and the latest release — all through `gh`;
 //   - the prompt templates from agent-work-units.md, filled per item.
 //
-//   unset ARGV0; node scripts/planning-dashboard.mjs          live
-//   node scripts/planning-dashboard.mjs --offline             plan only
-//   node scripts/planning-dashboard.mjs --out /tmp/dash.html  another target
-//   node scripts/planning-dashboard.mjs --open                then open it
+//   unset ARGV0; node scripts/planning-dashboard.mjs              live, local page
+//   node scripts/planning-dashboard.mjs --open                      … then open it
+//   node scripts/planning-dashboard.mjs --offline                   plan only
+//   node scripts/planning-dashboard.mjs --out /tmp/dash.html        another target
+//   node scripts/planning-dashboard.mjs --json snap.json            also write the data
+//   node scripts/planning-dashboard.mjs --site --from snap.json     the deployed variant
+//   node scripts/planning-dashboard.mjs --site --fallback s.json --report r.json   CI
+//
+// The landing site publishes the page at /planning/ on every deploy (about
+// hourly) by running this file in its own job, with only a read-only token
+// (`PLANNING_TOKEN`; the default Actions token cannot read project fields).
+// Three tiers, each labelled on the page: live board data → a committed data
+// snapshot (`--fallback`, with its own date) → the plan's planned statuses
+// (`--offline`). `--report` writes `{mode, …}` so a workflow can log which
+// tier it got without parsing prose.
 //
 // No dependencies. Every GitHub read is optional: when one fails (rate
-// limit, no sign-in) the page is still written from the plan and says so.
+// limit, no sign-in) the page is still written and says so.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -30,9 +41,19 @@ const SITE = "auxfix/winch-site";
 const PROJECT_URL = "https://github.com/users/auxfix/projects/3/";
 
 const argv = process.argv.slice(2);
-const OFFLINE = argv.includes("--offline");
-const OPEN = argv.includes("--open");
-const OUT = path.resolve(argv.includes("--out") ? argv[argv.indexOf("--out") + 1] : path.join(PLAN, "dashboard.html"));
+const flag = (name) => argv.includes(name);
+const opt = (name, fallback = null) => {
+  const i = argv.indexOf(name);
+  return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : fallback;
+};
+const OFFLINE = flag("--offline");
+const OPEN = flag("--open");
+const SITE_MODE = flag("--site"); // the variant published on the landing site
+const FROM = opt("--from"); // render this data snapshot instead of reading GitHub
+const FALLBACK = opt("--fallback"); // data snapshot used when live mode is impossible
+const JSON_OUT = opt("--json"); // also write the data snapshot here
+const REPORT = opt("--report"); // machine-readable result for a workflow
+const OUT = path.resolve(opt("--out", path.join(PLAN, "dashboard.html")));
 
 // ---------- GitHub (all optional) ----------
 const env = { ...process.env };
@@ -56,7 +77,7 @@ function gql(query, variables) {
 }
 const sources = {};
 function attempt(name, fn) {
-  if (OFFLINE) { sources[name] = "offline"; return null; }
+  if (OFFLINE || FROM) { sources[name] = "offline"; return null; }
   try {
     const value = fn();
     sources[name] = "ok";
@@ -133,6 +154,7 @@ function promptAfter(text, heading) {
   return m ? m[1].trim() : "";
 }
 
+function buildData() {
 // ---------- the committed plan ----------
 const inventory = JSON.parse(readPlan("inventory.json"));
 const unitsMd = readPlan("agent-work-units.md");
@@ -280,6 +302,44 @@ const data = {
   },
 };
 
+  return data;
+}
+
+// The deployed variant: docs link to the repository, local-only parts are hidden.
+function applySite(data) {
+  data.meta.site = true;
+  data.meta.landing = "https://auxfix.github.io/winch-site/";
+  data.meta.docsBase = `https://github.com/${APP}/blob/main/docs/planning/`;
+  return data;
+}
+
+// ---------- data: live, snapshot or plan ----------
+let data;
+if (FROM) {
+  data = JSON.parse(fs.readFileSync(FROM, "utf8"));
+  data.mode = "snapshot";
+  data.snapshotOf = data.generated;
+  data.sources = { source: `snapshot file ${path.basename(FROM)}` };
+} else {
+  data = buildData();
+  if (JSON_OUT) {
+    fs.mkdirSync(path.dirname(path.resolve(JSON_OUT)), { recursive: true });
+    fs.writeFileSync(JSON_OUT, JSON.stringify(data, null, 1) + "\n");
+  }
+  // A real snapshot beats the plan's planned statuses whenever the board could not be read.
+  if (data.mode !== "live" && FALLBACK && fs.existsSync(FALLBACK)) {
+    const snap = JSON.parse(fs.readFileSync(FALLBACK, "utf8"));
+    if (snap?.items?.length) {
+      snap.snapshotOf = snap.generated;
+      snap.mode = "snapshot";
+      snap.sources = { source: `committed snapshot ${path.basename(FALLBACK)}` };
+      data = snap;
+    }
+  }
+}
+if (SITE_MODE) applySite(data);
+const liveStatuses = data.items.filter((i) => i.live).length;
+
 // ---------- the page ----------
 const css = fs.readFileSync(path.join(HERE, "planning-dashboard", "style.css"), "utf8");
 const appJs = fs.readFileSync(path.join(HERE, "planning-dashboard", "app.js"), "utf8");
@@ -292,14 +352,14 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Winch — 2027 programme · master dashboard</title>
+<title>${data.meta.site ? 'Winch — development status' : 'Winch — 2027 programme · master dashboard'}</title>
 <meta name="color-scheme" content="light dark">
 <script>${theme}</script>
 <style>${css}</style>
 </head>
 <body>
 <div id="app"></div>
-<noscript><p style="padding:24px;font-family:sans-serif">The dashboard renders with JavaScript. Regenerate it with <code>${data.meta.regen}</code>.</p></noscript>
+<noscript><p style="padding:24px;font-family:sans-serif">The dashboard renders with JavaScript. ${data.meta.site ? 'It is rebuilt on every deploy of the site.' : 'Regenerate it with <code>' + data.meta.regen + '</code>.'}</p></noscript>
 <script type="application/json" id="plan-data">${json}</script>
 <script>${appJs}</script>
 </body>
@@ -307,11 +367,15 @@ const html = `<!doctype html>
 `;
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, html);
-const liveStatuses = items.filter((i) => i.live).length;
+if (REPORT) {
+  fs.mkdirSync(path.dirname(path.resolve(REPORT)), { recursive: true });
+  fs.writeFileSync(REPORT, JSON.stringify({ mode: data.mode, generated: data.generated.iso, snapshotOf: data.snapshotOf?.iso || null,
+    items: data.items.length, liveStatuses, out: OUT }, null, 1) + "\n");
+}
 console.log(`dashboard written: ${OUT}`);
-console.log(`  open: file://${OUT}`);
-console.log(`  mode ${mode} · ${items.length} planned items (${liveStatuses} statuses read from the board) · ${units.length} ranked units · ${decisions.length} decisions · ${risks.length} risks`);
-for (const [k, v] of Object.entries(sources)) console.log(`  ${k}: ${v}`);
+if (!SITE) console.log(`  open: file://${OUT}`);
+console.log(`  mode ${data.mode} · ${data.items.length} planned items (${liveStatuses} statuses read from the board) · ${data.units.length} ranked units · ${data.decisions.length} decisions · ${data.risks.length} risks`);
+for (const [k, v] of Object.entries(data.sources)) console.log(`  ${k}: ${v}`);
 if (OPEN) {
   const url = `file://${OUT}`;
   const [cmd, args] = process.platform === "darwin" ? ["open", [url]]
