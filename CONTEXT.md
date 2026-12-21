@@ -15,14 +15,14 @@
 | Item | Value |
 | --- | --- |
 | Version | **0.1.4** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.4** (2026-12-17) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `ef1193e` (PR [#69](https://github.com/auxfix/winch/pull/69) merged: #22/#24/#38/#10 and v0.1.4 prep; main CI run [50094560965](https://github.com/auxfix/winch/actions/runs/50094560965) green attempt 1 including Release rehearsal); active branch: `docs/v0.1.4-release` (release docs PR awaiting merge). Site `main`: `82d2324` (site PR #12 merged; manual Deploy run [50113158108](https://github.com/auxfix/winch-site/actions/runs/50113158108) success attempt 1, live v0.1.4 + RU changelog title verified); merged branches deleted |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `82a5d0e` (owner's commit of the 2027 master assignment; application code unchanged from `ef1193e`, v0.1.4). Active branch: `docs/annual-programme-2027` (planning docs PR awaiting merge). Site `main`: `82d2324`. The **GitHub project #3** is now the operational backlog: 11-state workflow, 9 planning fields, 3 milestones, 12 views and a reconciled annual programme (`docs/planning/`, context 41) |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
 | Release | **v0.1.4** published 2026-12-17T17:22:06Z (tag `v0.1.4` on `ef1193e`, tag run [50099051112](https://github.com/auxfix/winch/actions/runs/50099051112) success attempt 4 after three macOS capacity cancels; assets 9: 4 installers + SHA256SUMS + latest.json + 3 screenshots, `sha256sum -c SHA256SUMS` 4/4 OK, all 9 URLs 200, `latest.json` schema 1 latest v0.1.4 byte-identical on release + `releases` branch SHA-256 `61b287e8…`, 5 releases; v0.1.3 notes marked superseded; manual site Deploy run [50113158108](https://github.com/auxfix/winch-site/actions/runs/50113158108) success loaded 5 releases latest v0.1.4, live EN/RU v0.1.4 + RU changelog title, 12/12 screenshot hashes match, legal pages 200). **v0.1.3**, **v0.1.2**, **v0.1.1**, **v0.1.0** superseded. Contexts [40](docs/context/40_v0.1.4_release.context.md), [34](docs/context/34_v0.1.3_release.context.md), [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
 | Tests | cargo **289/289**, vitest **175/175**, site **42/42**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
-| Iteration context | [`docs/context/`](docs/context/README.md) — 41 long-form files (`00`–`40`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
+| Iteration context | [`docs/context/`](docs/context/README.md) — 42 long-form files (`00`–`41`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
 
 ---
 
@@ -656,29 +656,20 @@ downloads (every fetch is checksum-checked), "Windows release deferred",
 
 ## 13. Backlog / next steps (suggested order)
 
-**Open work as of 2026-12-17:** **v0.1.4 is shipped and verified** — issues
-[#22](https://github.com/auxfix/winch/issues/22) (EN/RU translated
-interface), [#24](https://github.com/auxfix/winch/issues/24) (manual Check
-for updates), [#38](https://github.com/auxfix/winch/issues/38) (design
-system, contrast/motion gates, About box) and
-[#10](https://github.com/auxfix/winch/issues/10) (off-by-default clipboard
-watcher) shipped in **v0.1.4** (tag `v0.1.4` on `ef1193e`, release
-published 2026-12-17T17:22:06Z), were closed as completed and sit in
-**Done** on project board #3 (contexts 35–40). The only open process item
-is the owner merge click on the release-docs PR (`docs/v0.1.4-release`).
-**v0.1.3 is shipped and verified**: #64/#65 closed as completed in
-**Done** on board #3 (contexts 31–34).
-Issues
-[#55](https://github.com/auxfix/winch/issues/55),
-[#56](https://github.com/auxfix/winch/issues/56),
-[#58](https://github.com/auxfix/winch/issues/58),
-[#59](https://github.com/auxfix/winch/issues/59),
-[#60](https://github.com/auxfix/winch/issues/60) and
-[#61](https://github.com/auxfix/winch/issues/61) shipped in **v0.1.2**, were
-closed as completed and sit in **Done** on project board #3 (context
-[30](docs/context/30_v0.1.2_release.context.md)). The older backlog below
-(issues #38/#26/#25, update_engine guards, macOS Intel source, etc.) is
-unchanged.
+**Open work as of 2026-12-22:** the backlog lives on
+[GitHub project #3](https://github.com/users/auxfix/projects/3/) and is
+indexed in [`docs/planning/README.md`](docs/planning/README.md) (context 41).
+**v0.1.4 is shipped and verified** (release docs merged as `5688236`);
+#22/#24/#38/#10 are closed and Done.
+First queue (Q0 — continuity): macOS FFmpeg Intel supply after January 2027
+(ENG-FFM-01 → ENG-FFM-02), engine updater integrity/timeouts/single-flight
+(ENG-UPD-01…05), tag-run re-queue (CI-MAC-01) and the v0.1.5 release tracker.
+Start
+each day from the regenerated dashboard
+(`unset ARGV0; node scripts/planning-dashboard.mjs` →
+docs/planning/dashboard.html): every task with its live status, what is
+ready to hand to an agent (with a copy-ready prompt) and what waits on the
+owner.
 
 **Before anything is tagged:** a green **Release rehearsal** on that exact
 commit and green checks on the branch head, then the owner's merge click.
@@ -2423,3 +2414,83 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
 - Issues #22/#24/#38/#10 commented, closed as completed and moved to Done
   on board #3; merged branches deleted. Added the tag-run requeue gotcha
   to `AGENTS.md`. Record: `docs/context/40_v0.1.4_release.context.md`.
+
+### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
+
+- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
+  programme. Executed as planning only: no product code, CI or release changed.
+- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
+  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
+  18 existing issues reconciled (updated, retained, or moved Testing → Done);
+  six initiative parents with native sub-issues and blocker links.
+- Inspection added real findings: the engine updater has no checksum
+  verification, no timeout, no backend guard and is unsupported on macOS; the
+  macOS re-queue script cannot handle tag refs.
+- Handoff docs in `docs/planning/` (index, programme, queues, board, work
+  units, release policy, decision and risk registers, verification summary,
+  inventory) and the generated master dashboard
+  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
+
+### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
+
+- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
+  programme. Executed as planning only: no product code, CI or release changed.
+- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
+  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
+  18 existing issues reconciled (updated, retained, or moved Testing → Done);
+  six initiative parents with native sub-issues and blocker links.
+- Inspection added real findings: the engine updater has no checksum
+  verification, no timeout, no backend guard and is unsupported on macOS; the
+  macOS re-queue script cannot handle tag refs.
+- Handoff docs in `docs/planning/` (index, programme, queues, board, work
+  units, release policy, decision and risk registers, verification summary,
+  inventory) and the generated master dashboard
+  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
+
+### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
+
+- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
+  programme. Executed as planning only: no product code, CI or release changed.
+- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
+  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
+  18 existing issues reconciled (updated, retained, or moved Testing → Done);
+  six initiative parents with native sub-issues and blocker links.
+- Inspection added real findings: the engine updater has no checksum
+  verification, no timeout, no backend guard and is unsupported on macOS; the
+  macOS re-queue script cannot handle tag refs.
+- Handoff docs in `docs/planning/` (index, programme, queues, board, work
+  units, release policy, decision and risk registers, verification summary,
+  inventory) and the generated master dashboard
+  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
+
+### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
+
+- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
+  programme. Executed as planning only: no product code, CI or release changed.
+- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
+  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
+  18 existing issues reconciled (updated, retained, or moved Testing → Done);
+  six initiative parents with native sub-issues and blocker links.
+- Inspection added real findings: the engine updater has no checksum
+  verification, no timeout, no backend guard and is unsupported on macOS; the
+  macOS re-queue script cannot handle tag refs.
+- Handoff docs in `docs/planning/` (index, programme, queues, board, work
+  units, release policy, decision and risk registers, verification summary,
+  inventory) and the generated master dashboard
+  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.
+
+### Annual programme planning: the GitHub backlog (iteration 41, 2026-12-21/22)
+
+- The owner supplied `ASSIGNMENT-v0.2.0.md`, a planning mandate for the 2027
+  programme. Executed as planning only: no product code, CI or release changed.
+- Project #3 rebuilt in place: 11 statuses, 9 fields, 3 milestones, 12 views,
+  one label taxonomy in both repositories; 72 new issues (62 app, 10 site) and
+  18 existing issues reconciled (updated, retained, or moved Testing → Done);
+  six initiative parents with native sub-issues and blocker links.
+- Inspection added real findings: the engine updater has no checksum
+  verification, no timeout, no backend guard and is unsupported on macOS; the
+  macOS re-queue script cannot handle tag refs.
+- Handoff docs in `docs/planning/` (index, programme, queues, board, work
+  units, release policy, decision and risk registers, verification summary,
+  inventory) and the generated master dashboard
+  (`scripts/planning-dashboard.mjs`). Record: `docs/context/41_annual_programme_planning.context.md`.

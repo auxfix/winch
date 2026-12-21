@@ -342,6 +342,20 @@ fix.
   forward, unknown keys preserved, invalid value → default + one notice.
   The defaults live in exactly one place (`Settings::default()`, asserted
   row by row by `s3_defaults_table`); don't grow defaults anywhere else.
+- **Planning system (iteration 41).** The GitHub project
+  (https://github.com/users/auxfix/projects/3/) is the operational backlog;
+  [`docs/planning/README.md`](docs/planning/README.md) is its index (queues,
+  work units, prompts, decision and risk registers). Every planned issue carries
+  `<!-- winch-work-id: ID -->`. When told to "implement issue #N", read
+  `docs/planning/agent-work-units.md`, the issue and its blockers, implement
+  only that scope, and record evidence on the issue. New planned issues need a
+  unique work id, Priority/Queue/Order/Size/Risk/Decision/Verification fields
+  and their parent and blocker links.
+  **The master entry point is the planning dashboard** — the generated,
+  gitignored docs/planning/dashboard.html. Regenerate it with
+  `unset ARGV0; node scripts/planning-dashboard.mjs` (add `--offline` when
+  GitHub is unreachable) at the start of a planning session and after an
+  issue moves; work from its Start-here list; never commit the HTML.
 - Frontend throttles progress (Rust ≥100 ms/≥1 % delta, JS coalesces bursts);
   don't remove those throttles — they exist because yt-dlp emits many lines/s.
 
