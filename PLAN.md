@@ -268,3 +268,9 @@ Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → pr
   manual site Deploy 50113158108 loaded latest v0.1.4 with live EN/RU pages,
   RU changelog title and 12/12 screenshot hashes; issues #22/#24/#38/#10
   closed and moved to Done. Record in iteration 40.
+- **2026-12-22** — **Annual programme (2027) established as the GitHub
+  backlog.** Planning only: no product decision changed. The programme,
+  queues, release policy and open owner decisions live in `docs/planning/`
+  and on project #3; superseding the v1 locks above is tracked as PLAN v2 in
+  issue #26 (D-02 in `docs/planning/decision-register.md`). Record in
+  iteration 41.
