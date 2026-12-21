@@ -15,7 +15,7 @@
 | Item | Value |
 | --- | --- |
 | Version | **0.1.4** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.4** (2026-12-17) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `b54605e` (planning docs and dashboard generator, PR #134, merged 2026-12-21; application code unchanged from `ef1193e`, v0.1.4). Active branch: `planning-dashboard-site` (PR #135 — site data tiers, `--site`, WCAG AA palette, context record; awaiting merge). Site `main`: `a1dc2eb` (development-status page at `/planning/` + guard; site CI green 50922215581; the address shows a placeholder until PR #135 is on app `main`, then rebuilds on the next hourly deploy). The **GitHub project #3** is now the operational backlog: 11-state workflow, 9 planning fields, 3 milestones, 12 views and a reconciled annual programme (`docs/planning/`, context 41) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `cd21dbf` (PR #135 — site data tiers, `--site`, WCAG AA palette, context record; rebased `3e9fb0b`, `d408ced`, `cd21dbf`, merged 2026-12-21T23:25Z; application code unchanged from `ef1193e`, v0.1.4). Active branch: `docs/planning-dashboard-current` (delivery prompt + "Keeping it current" + record). Site `main`: `a1dc2eb`; `/planning/` serves the real snapshot-tier page since Deploy 50924923190 (HTTP 200, mode `snapshot`; live tier once the owner adds `PLANNING_TOKEN`). The **GitHub project #3** is now the operational backlog: 11-state workflow, 9 planning fields, 3 milestones, 12 views and a reconciled annual programme (`docs/planning/`, context 41) |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
 | Release | **v0.1.4** published 2026-12-17T17:22:06Z (tag `v0.1.4` on `ef1193e`, tag run [50099051112](https://github.com/auxfix/winch/actions/runs/50099051112) success attempt 4 after three macOS capacity cancels; assets 9: 4 installers + SHA256SUMS + latest.json + 3 screenshots, `sha256sum -c SHA256SUMS` 4/4 OK, all 9 URLs 200, `latest.json` schema 1 latest v0.1.4 byte-identical on release + `releases` branch SHA-256 `61b287e8…`, 5 releases; v0.1.3 notes marked superseded; manual site Deploy run [50113158108](https://github.com/auxfix/winch-site/actions/runs/50113158108) success loaded 5 releases latest v0.1.4, live EN/RU v0.1.4 + RU changelog title, 12/12 screenshot hashes match, legal pages 200). **v0.1.3**, **v0.1.2**, **v0.1.1**, **v0.1.0** superseded. Contexts [40](docs/context/40_v0.1.4_release.context.md), [34](docs/context/34_v0.1.3_release.context.md), [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
@@ -2449,3 +2449,13 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   times by repeated runs of the planning doc script (the same non-idempotent
   anchor bug that was fixed for the snapshot paragraph); the duplicates are
   removed here.
+- PR #135 was merged by the owner at 2026-12-21T23:25Z as `cd21dbf`
+  (rebased `3e9fb0b`, `d408ced`, `cd21dbf`), branch deleted; Deploy
+  50924923190 then published the real snapshot-tier page at `/planning/`
+  (HTTP 200, 145449 bytes, title "Winch — development status", mode
+  `snapshot`). `main` CI 50923816941: all jobs green except the macOS
+  bundle, cancelled by runner capacity; `macos-requeue.yml` re-queued it
+  (attempt 2). Follow-up branch `docs/planning-dashboard-current`: delivery
+  prompt gains the status sequence and dashboard regeneration;
+  `docs/planning/README.md` gains "Keeping it current"; context 41 records
+  the merge and the live page.

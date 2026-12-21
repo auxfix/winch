@@ -3,9 +3,9 @@
 | | |
 | --- | --- |
 | Iteration | 41 |
-| Branch | `docs/annual-programme-2027` (planning documentation only), merged by the owner as `b54605e`; follow-up on `planning-dashboard-site` (the page on the landing site) |
-| Pull request | [#134](https://github.com/auxfix/winch/pull/134) merged 2026-12-21T22:28Z; follow-up [#135](https://github.com/auxfix/winch/pull/135) (`planning-dashboard-site`) |
-| Site publication | `auxfix/winch-site` PR #23 (`c525d8a`), #24 (`fecc8ff`) and guard #26 (`a1dc2eb`) merged; page at https://auxfix.github.io/winch-site/planning/ (placeholder until PR #135 is on app `main`) |
+| Branch | `docs/annual-programme-2027` (planning documentation only), merged by the owner as `b54605e`; follow-up `planning-dashboard-site` merged as `cd21dbf` (rebased `3e9fb0b`, `d408ced`, `cd21dbf`), branch deleted |
+| Pull request | [#134](https://github.com/auxfix/winch/pull/134) merged 2026-12-21T22:28Z; follow-up [#135](https://github.com/auxfix/winch/pull/135) merged 2026-12-21T23:25Z as `cd21dbf` |
+| Site publication | `auxfix/winch-site` PR #23 (`c525d8a`), #24 (`fecc8ff`) and guard #26 (`a1dc2eb`) merged; page at https://auxfix.github.io/winch-site/planning/ — live snapshot-tier page since Deploy 50924923190 (HTTP 200, mode `snapshot`) |
 | Request | the owner, 2026-12-21: for `ASSIGNMENT-v0.2.0.md` — "1) read 2) analyse 3) implement 4) report when done" |
 | Baseline | app `82a5d0e` (v0.1.4 code = `5688236`; the owner's commit adds the assignment), site `82d2324`, project board #3 |
 | Tests | unchanged planning-only iteration: cargo **289**, vitest **175**, site **42** |
@@ -177,7 +177,10 @@ overlapping taxonomies were reconciled into one (recorded in
     failed again with `Multiple artifacts named "github-pages"` because the
     job re-uploads the `github-pages` artifact; a fresh `workflow_dispatch`
     Deploy (50922996140) succeeded and put the placeholder live at
-    `/planning/`.
+    `/planning/`. PR #135 was merged by the owner at 23:25Z as `cd21dbf`
+    (rebased commits `3e9fb0b`, `d408ced`, `cd21dbf`; branch deleted),
+    and the next Deploy (50924923190, dispatched on `main`) published the
+    real snapshot-tier page at `/planning/`.
 
 
 ## Evidence
@@ -207,6 +210,19 @@ overlapping taxonomies were reconciled into one (recorded in
   report mode `snapshot`, 90 planned items, 90 statuses, 10 ranked units;
   gates passed on the real page including pa11y 9/9 URLs; PR #25 closed and
   branch deleted.
+- App PR #135 merged by the owner at 23:25Z as `cd21dbf` (rebased
+  `3e9fb0b`, `d408ced`, `cd21dbf`); branch `planning-dashboard-site` deleted
+  locally and remotely; `main` CI run 50923816941: Frontend, Rust, Linux and
+  Windows bundle green, macOS bundle cancelled by runner capacity on attempt
+  1 — `macos-requeue.yml` re-queued it automatically (attempt 2).
+- Site Deploy 50924923190 (`workflow_dispatch` on site `main` after the
+  merge) success: the planning job built the site-variant page from the
+  committed snapshot and the deploy published it. Live
+  https://auxfix.github.io/winch-site/planning/ returns HTTP 200 (145449
+  bytes), title "Winch — development status", data tier `snapshot`, no
+  placeholder. The follow-up docs commit also tightened the delivery prompt
+  in `docs/planning/agent-work-units.md` (status sequence, regenerate the
+  dashboard) and added "Keeping it current" to `docs/planning/README.md`.
 - Not verified at the time of writing: the live tier on a runner (it needs
   the owner's `PLANNING_TOKEN` secret).
 
@@ -219,8 +235,12 @@ overlapping taxonomies were reconciled into one (recorded in
   `--offline` renders from the plan alone, `--open` also opens it in the
   browser. Regenerate it whenever an issue moves — nothing is stored in the
   page. The published copy needs no action: the site rebuilds it on every
-  deploy (it shows a placeholder until #135 is on `main`; live board data
-  appears once the site repository has the `PLANNING_TOKEN` secret). `--json` writes the data snapshot the site keeps as its fallback.
+  deploy (live board data appears once the site repository has the
+  `PLANNING_TOKEN` secret; until then it shows the committed snapshot).
+  `docs/planning/README.md` ("Keeping it current") and the delivery prompt
+  in `agent-work-units.md` say what to update as work moves: the board
+  status/evidence on every issue, the plan files only on re-planning.
+  `--json` writes the data snapshot the site keeps as its fallback.
   A change to the generator must keep `--site`, `--fallback`, `--from`,
   `--json` and `--report` working: the site's `planning-page.yml` calls
   exactly those.
@@ -236,17 +256,14 @@ overlapping taxonomies were reconciled into one (recorded in
 
 ## Left open
 
-- Owner merge click on the follow-up PR
-  [#135](https://github.com/auxfix/winch/pull/135). Site #23, #24 and the
-  guard #26 are merged; until #135 is on `main` the site publishes the
-  placeholder at `/planning/`, then the next hourly deploy builds the real
-  snapshot-tier page.
 - For live board data on the published page the owner adds a classic token
   with only `read:project` as the site repository's `PLANNING_TOKEN` secret
-  (agents never create secrets); until then it shows the committed snapshot.
-  Verified on a runner: `planning-page.yml` and the real generator through
-  site PR #25 (snapshot tier, run 50922732828) and the guard/placeholder
-  path on site `main` (run 50922215581). Not verified: the live tier with a
+  (agents never create secrets); until then `/planning/` shows the committed
+  snapshot (`auxfix/winch-site` `data/planning-snapshot.json`), refreshed
+  with `--json` and a site commit when the public page must follow the board.
+  Verified on a runner: the snapshot tier through site PR #25 (50922732828)
+  and the real Deploy on `main` after #135 (50924923190), the
+  guard/placeholder path (50922215581). Not verified: the live tier with a
   real `PLANNING_TOKEN`.
 - Owner decisions D-01…D-13 in `docs/planning/decision-register.md`; D-01
   (macOS FFmpeg supply) matters in January 2027.
