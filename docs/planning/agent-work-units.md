@@ -77,7 +77,8 @@ Verification
 
 Delivery
 - Focused branch, reviewable commits, pull request referencing the issue with evidence per criterion.
-- Respect owner-controlled merging. Update the project status truthfully.
+- Update the project status truthfully as the work moves: In Progress when implementation starts, Review when the pull request is open, Verification/Done only when the evidence is recorded and the pull request is merged. Respect owner-controlled merging — never push to main.
+- After the merge, regenerate the local planning dashboard (`unset ARGV0; node scripts/planning-dashboard.mjs`) so the next unit starts from the current board. The published page follows the board on the next site deploy.
 ```
 
 ### Combined unit

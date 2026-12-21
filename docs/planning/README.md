@@ -39,6 +39,31 @@ that mode working (record: `auxfix/winch-site` `docs/decisions.md`, item 12).
 The page only reflects the issue and the board. When something on it is
 wrong, fix the issue or the board and regenerate.
 
+### Keeping it current
+
+The dashboard is never edited by hand — it is derived from two sources, and
+those are what you keep up to date:
+
+- **The project board** (source of truth for state): move the issue's Status
+  as work progresses (In Progress → Review → Verification → Done), link the
+  pull request, record evidence on the issue, and close it when the
+  acceptance criteria are met. Change Priority, Queue, Order, parent or
+  blocker links only when re-planning. The built-in project workflows also
+  move a closed issue to Done and surface linked or merged pull requests.
+- **These files** (source of truth for the plan): edit the queue narrative,
+  work units and prompts, decision register or risk register only when the
+  plan itself changes — for example when a new issue is added or the order
+  of the queues is revised.
+
+Then regenerate: the local page reads the board live
+(`unset ARGV0; node scripts/planning-dashboard.mjs --open`), and the
+published page at `/planning/` rebuilds on the next site deploy — live board
+data when `PLANNING_TOKEN` is set on the site repository, otherwise from the
+committed `data/planning-snapshot.json` (refresh that snapshot with
+`node scripts/planning-dashboard.mjs --json <file>` and a commit in
+`auxfix/winch-site` when the public page must follow the board without the
+token).
+
 ## Start here
 
 - Current project board: https://github.com/users/auxfix/projects/3/
