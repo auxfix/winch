@@ -540,6 +540,30 @@ export const ENGINE_HINTS = {
   saveFailed: (msg: string) => `Save failed: ${msg}`,
 } as const;
 
+// #80/#81: the typed "Update engine" failures (`errors::UpdateError` on the
+// Rust side) → prose. Every key is the wire `error` tag; the RU mirror
+// lives in src/i18n.tsx with the same key tree.
+export const ENGINE_UPDATE_ERRORS: Record<string, string> = {
+  timeout:
+    "The update server did not respond in time. Check your connection and try again.",
+  connection:
+    "Could not reach the update server. Check your connection and try again.",
+  checksumMismatch:
+    "The downloaded engine did not match the published checksum. The previous engine was kept.",
+  checksumMissing:
+    "The published checksum file has no entry for this engine build. The previous engine was kept.",
+  checksumMalformed:
+    "The published checksum file could not be read. The previous engine was kept.",
+  checksumUnavailable:
+    "This engine release publishes no checksum file, so the update was refused.",
+  noAsset: "No engine update is available for this system.",
+  httpStatus: "The update server refused the request. Try again later.",
+  verificationFailed:
+    "The downloaded engine failed verification. The previous engine was kept.",
+  io: "The engine update could not be saved to disk.",
+  other: "The engine update failed.",
+};
+
 // bytes → "1.4 GB" (row sizes; the backend formats the N-7 prompt itself)
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "";

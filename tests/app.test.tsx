@@ -450,6 +450,42 @@ describe("Winch tabs shell", () => {
     );
   });
 
+  it("shows the localized updater failure sentence and re-enables the button", async () => {
+    makeBackend({ save_path: null, cookie_file: null, engine_path: null });
+    await renderApp();
+    fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));
+    await screen.findByTestId("engine-info");
+    const fallback = invokeMock.getMockImplementation()!;
+    let failure: unknown = { error: "timeout" };
+    invokeMock.mockImplementation((cmd: string, args?: Record<string, unknown>) => {
+      if (cmd === "update_engine") return Promise.reject(failure);
+      return fallback(cmd, args);
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /update engine/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The update server did not respond in time. Check your connection and try again."
+    );
+    // #81: the button is usable again after a failure
+    expect(screen.getByRole("button", { name: /update engine/i })).toBeEnabled();
+
+    failure = { error: "checksumMismatch", expected: "a", actual: "b" };
+    fireEvent.click(screen.getByRole("button", { name: /update engine/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "The downloaded engine did not match the published checksum. The previous engine was kept."
+      )
+    );
+    expect(screen.getByRole("button", { name: /update engine/i })).toBeEnabled();
+
+    // an untagged rejection still reaches the user
+    failure = "raw backend failure";
+    fireEvent.click(screen.getByRole("button", { name: /update engine/i }));
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent("raw backend failure")
+    );
+  });
+
   it("surfaces a failed settings save instead of swallowing it", async () => {
     await renderApp();
     fireEvent.click(screen.getByRole("tab", { name: /Settings/ }));

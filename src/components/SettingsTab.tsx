@@ -198,6 +198,7 @@ export default function SettingsTab({
     CONTAINER_OPTIONS,
     COOKIE_REASONS,
     ENGINE_HINTS,
+    ENGINE_UPDATE_ERRORS,
     FPS_CAP_OPTIONS,
     NETWORK_LABELS,
     OUTPUT_LABELS,
@@ -345,7 +346,14 @@ export default function SettingsTab({
         .then(setEngine)
         .catch(() => setEngine(null));
     } catch (e) {
-      setUpdateError(String(e));
+      // #80/#81: the backend tags updater failures with an `error` key;
+      // map it to the localized sentence, falling back to its message/raw
+      const err = (e ?? {}) as { error?: unknown; message?: unknown };
+      const key = typeof err.error === "string" ? err.error : "";
+      setUpdateError(
+        ENGINE_UPDATE_ERRORS[key] ??
+          (typeof err.message === "string" ? err.message : String(e)),
+      );
     } finally {
       setUpdateBusy(false);
     }

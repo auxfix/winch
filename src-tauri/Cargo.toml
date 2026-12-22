@@ -1,6 +1,6 @@
 [package]
 name = "winch"
-version = "0.1.4"
+version = "0.1.5"
 description = "A desktop downloader for YouTube, Instagram, VK, Rutube and every other site yt-dlp supports — one link in, a file on your disk."
 authors = ["auxfix"]
 edition = "2024"
@@ -28,6 +28,9 @@ reqwest = { version = "0.13.5", default-features = false, features = ["blocking"
 # H-8: move deleted files to the system trash (Windows Recycle Bin, macOS
 # Trash, freedesktop trash) — MIT OR Apache-2.0
 trash = "5"
+# #80: SHA-256 of the downloaded engine against SHA2-256SUMS (already in the
+# tree transitively via tauri; MIT OR Apache-2.0)
+sha2 = "0.10"
 
 # N-7 free-space queries (already transitive via tauri; both MIT OR Apache-2.0)
 [target.'cfg(unix)'.dependencies]
