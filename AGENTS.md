@@ -481,7 +481,9 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   ffmpeg/ffprobe from ffmpeg.martin-riedl.de (release channel) and joins the
   two slices with `lipo`; the checksum sits next to the *final* download URL,
   not next to the `redirect/latest` URL. Upstream stops Intel release builds
-  in January 2027 — find a new source before then.
+  in January 2027. The notice, the pinned newest Intel build and the source
+  of every macOS binary are recorded in `docs/dependency-sources.md` (#78);
+  the replacement is decision D-01 in #79 — settle it before the cutoff.
 - `eugeneware/ffmpeg-static` macOS builds are `--enable-nonfree` — never a
   candidate.
 - ffmpeg.martin-riedl.de answers **HEAD requests 404 about half the time**
