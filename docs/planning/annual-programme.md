@@ -57,7 +57,7 @@ updates preserve a working installation; the next release has explicit scope.
 | [#26](https://github.com/auxfix/winch/issues/26) `WINCH-26` | PLAN v2 — supersede the v1 locks for v0.1.0 | P1 | Ready | M | `RUN-19` | — |
 | [#139](https://github.com/auxfix/winch/issues/139) `OS-DOWNGRADE-01` | Downgrade safety: the previous release keeps working on files a newer release wrote | P1 | Ready | M | `RUN-05` | — |
 | [#138](https://github.com/auxfix/winch/issues/138) `REL-CADENCE-01` | Release cadence: roll out per-unit patch releases, queue-exit minors and automatic tags | P0 | Ready | M | `RUN-37` | — |
-| [#86](https://github.com/auxfix/winch/issues/86) `REL-015` | Release: v0.1.5 — Reliability and continuity | P0 | Backlog | M | `RUN-37` | — |
+| [#86](https://github.com/auxfix/winch/issues/86) `REL-015` | Release: v0.2.0 — Reliability and continuity (Q0 complete) | P0 | Backlog | M | `RUN-37` | — |
 
 ### Q1 — Stabilise the foundation (Jan – Feb 2027) · Horizon A
 
@@ -79,7 +79,7 @@ reference and a security reporting policy.
 | [#96](https://github.com/auxfix/winch/issues/96) `SEC-PRV-01` | Privacy engineering reference: local data, network requests and sensitive inputs | P1 | Ready | M | `RUN-15` | — |
 | [#94](https://github.com/auxfix/winch/issues/94) `TST-COV-01` | Coverage baseline for Rust, frontend and site, with a non-arbitrary quality policy | P1 | Ready | S | `RUN-12` | — |
 | [#131](https://github.com/auxfix/winch/issues/131) `MAINT-01` | Maintenance programme: recurring review checklists (weekly, monthly, quarterly, twice-yearly) | P2 | Ready | S | `RUN-36` | — |
-| [#132](https://github.com/auxfix/winch/issues/132) `REL-020` | Release: v0.2.0 — Stable desktop foundation | P1 | Backlog | M | `RUN-37` | — |
+| [#132](https://github.com/auxfix/winch/issues/132) `REL-020` | Release: v0.3.0 — Stable desktop foundation (Q1 complete) | P1 | Backlog | M | `RUN-37` | — |
 
 ### Q2 — Architecture and maintainability (Feb – Apr 2027) · Horizon A/B
 
@@ -202,7 +202,7 @@ Valid ideas without a commitment, and work that needs an external event.
 | Window | Engineering focus | Parallel product and website work | Exit evidence |
 | --- | --- | --- | --- |
 | Dec 2026 | macOS dependency facts; updater integrity | Documentation accuracy | Risks have owners and executable tasks |
-| Jan 2027 | Updater reliability; release continuity | Tester recruitment preparation | Tested updater failure paths; v0.1.5 candidate |
+| Jan 2027 | Updater reliability; release continuity | Tester recruitment preparation | Tested updater failure paths; v0.2.0 candidate (Q0 exit) |
 | Feb 2027 | Desktop verification; storage and queue reliability | Onboarding, installation help, screenshots | Verified core desktop workflow |
 | Mar 2027 | Test architecture, fixtures, coverage gaps | Feedback templates | Important failure scenarios covered |
 | Apr 2027 | Bounded backend and command-boundary work | README and contributor guidance | Reduced maintenance friction, unchanged behaviour |

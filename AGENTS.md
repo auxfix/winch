@@ -389,7 +389,8 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
 ## CI, observing runs, releasing
 
 - One workflow, `.github/workflows/ci.yml`: gates (frontend, rust) + three
-  bundle pipelines + `Release` (tag pushes only) + `CI report`.
+  bundle pipelines + `Release` (tag pushes only) + `Release rehearsal`
+  (branch pushes) + `Auto tag` (green `main` only) + `CI report`.
 - **One run per push.** There is no `pull_request` trigger on purpose — it
   ran everything twice for the same commit; a pull request shows the checks
   of its head's push run. `concurrency` is `ci-<event>-<ref>` with
@@ -431,18 +432,33 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   and publishes. The notes file is **required** and must contain a line
   `<!-- pipelines -->` (where the pipeline links go); screenshots live next to
   it in `.github/release-notes/vX.Y.Z/` and are uploaded as release assets.
-  Bump the version in `package.json`, `src-tauri/tauri.conf.json`,
-  `src-tauri/Cargo.toml` (+ both lockfiles), then push the tag once main is
-  green. Re-pushing a tag is safe (release is edited in place).
+  Bump the version in `package.json`, `package-lock.json`,
+  `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and
+  `src-tauri/Cargo.lock` together; the `Auto tag` job pushes the annotated
+  tag once main is green. Re-pushing a tag is safe (release is edited in
+  place).
   **Cadence (owner decision D-14, 2026-12-22, `docs/planning/release-policy.md`):**
   every unit that changes `src/` or `src-tauri/` is a patch release — the unit's
   pull request carries the five-manifest patch bump and
   `.github/release-notes/vX.Y.Z.md` with `<!-- pipelines -->`; each queue ends
   with a minor release (Q0 → v0.2.0, Q1 → v0.3.0, …); research, documentation
   and CI-only units release nothing. The tag is pushed automatically once main
-  CI is green on the merge commit (no separate tag approval); until the
-  automatic tag workflow exists (#138), the agent pushes the
-  annotated tag by hand once main CI is green.
+  CI is green on the merge commit (no separate tag approval) by the `Auto tag`
+  job (`scripts/auto-tag.sh`).
+  **Auto tag (`scripts/auto-tag.sh`, REL-CADENCE-01, #138).** Runs only on a
+  push to `main`, after the Frontend, Rust, bundle pipelines and `Release
+  rehearsal` are green (`needs:` in the `tag` job — a red rehearsal never
+  tags). It requires the five manifests to agree on a version whose tag does
+  not exist yet, logs the plan, creates the annotated tag, pushes it, then
+  dispatches `ci.yml` on the tag ref (`gh workflow run ci.yml --ref "$tag"`,
+  retried up to 5 times with a 5 s pause because a fresh tag ref can take a
+  moment to become visible to `workflow_dispatch`): a tag pushed with
+  `GITHUB_TOKEN` starts no workflow run, and `workflow_dispatch` is one of
+  its two exceptions. A merge whose version is already tagged is a no-op.
+  Outside CI the script is a dry run unless `AUTO_TAG_APPLY=1`;
+  `scripts/test-auto-tag.sh` stub-verifies it in the `frontend` job. If a tag
+  run fails after the tag exists, re-push the tag or re-run the tag run — the
+  script does not re-tag an existing tag.
   **The `Release rehearsal` job runs the same download and
   `scripts/ci-release.sh` with `RELEASE_DRY_RUN=1` on every branch push**
   (verify, `SHA256SUMS`, notes, manifest build + validation — publishes
@@ -463,7 +479,9 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   Every optional step needs its secrets mapped into the job `env` (`secrets`
   is not available in `if:`) and skips with ONE log line when absent;
   `scripts/test-mirror.sh` stub-verifies both mirror scripts in the
-  `frontend` job (never create cloud resources; say "stub-verified").
+  `frontend` job (never create cloud resources; say "stub-verified");
+  `scripts/test-auto-tag.sh` does the same for the auto-tag script (stub
+  `git`/`gh`, no tags, no dispatch).
 - **The commit log comes from `gh release list`, not `git tag`.** A tag can
   exist without a release (`v0.0.2` was superseded); diffing the notes
   against such a tag empties them. The notes may carry YAML-ish front matter

@@ -78,7 +78,7 @@ Verification
 Delivery
 - Focused branch, reviewable commits, pull request referencing the issue with evidence per criterion.
 - Update the project status truthfully as the work moves: In Progress when implementation starts, Review when the pull request is open, Verification/Done only when the evidence is recorded and the pull request is merged. Respect owner-controlled merging — never push to main.
-- If the unit changes `src/` or `src-tauri/`, it is a release unit: in the same pull request bump all five version manifests to the next patch version and add `.github/release-notes/vX.Y.Z.md` with the `<!-- pipelines -->` marker (docs/planning/release-policy.md). The tag is pushed once main is green; research, documentation and CI-only units release nothing.
+- If the unit changes `src/` or `src-tauri/`, it is a release unit: in the same pull request bump all five version manifests to the next patch version and add `.github/release-notes/vX.Y.Z.md` with the `<!-- pipelines -->` marker (docs/planning/release-policy.md). The `Auto tag` job tags the merge commit and dispatches the tag run once main CI is green; research, documentation and CI-only units release nothing.
 - After the merge, regenerate the local planning dashboard (`unset ARGV0; node scripts/planning-dashboard.mjs`) so the next unit starts from the current board. The published page follows the board on the next site deploy.
 ```
 

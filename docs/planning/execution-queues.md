@@ -24,7 +24,7 @@ Ready now, in order: [#78](https://github.com/auxfix/winch/issues/78) `ENG-FFM-0
 | [#26](https://github.com/auxfix/winch/issues/26) `WINCH-26` | PLAN v2 — supersede the v1 locks for v0.1.0 | P1 | Ready | M | `RUN-19` | — |
 | [#139](https://github.com/auxfix/winch/issues/139) `OS-DOWNGRADE-01` | Downgrade safety: the previous release keeps working on files a newer release wrote | P1 | Ready | M | `RUN-05` | — |
 | [#138](https://github.com/auxfix/winch/issues/138) `REL-CADENCE-01` | Release cadence: roll out per-unit patch releases, queue-exit minors and automatic tags | P0 | Ready | M | `RUN-37` | — |
-| [#86](https://github.com/auxfix/winch/issues/86) `REL-015` | Release: v0.1.5 — Reliability and continuity | P0 | Backlog | M | `RUN-37` | — |
+| [#86](https://github.com/auxfix/winch/issues/86) `REL-015` | Release: v0.2.0 — Reliability and continuity (Q0 complete) | P0 | Backlog | M | `RUN-37` | — |
 
 ## Q1 — Stabilise the foundation
 
@@ -46,7 +46,7 @@ Ready now, in order: [#91](https://github.com/auxfix/winch/issues/91) `TST-DSK-0
 | [#96](https://github.com/auxfix/winch/issues/96) `SEC-PRV-01` | Privacy engineering reference: local data, network requests and sensitive inputs | P1 | Ready | M | `RUN-15` | — |
 | [#94](https://github.com/auxfix/winch/issues/94) `TST-COV-01` | Coverage baseline for Rust, frontend and site, with a non-arbitrary quality policy | P1 | Ready | S | `RUN-12` | — |
 | [#131](https://github.com/auxfix/winch/issues/131) `MAINT-01` | Maintenance programme: recurring review checklists (weekly, monthly, quarterly, twice-yearly) | P2 | Ready | S | `RUN-36` | — |
-| [#132](https://github.com/auxfix/winch/issues/132) `REL-020` | Release: v0.2.0 — Stable desktop foundation | P1 | Backlog | M | `RUN-37` | — |
+| [#132](https://github.com/auxfix/winch/issues/132) `REL-020` | Release: v0.3.0 — Stable desktop foundation (Q1 complete) | P1 | Backlog | M | `RUN-37` | — |
 
 ## Q2 — Architecture and maintainability
 
