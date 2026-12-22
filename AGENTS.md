@@ -434,6 +434,15 @@ per-user install mode and the installer artwork in `src-tauri/installer/`.
   Bump the version in `package.json`, `src-tauri/tauri.conf.json`,
   `src-tauri/Cargo.toml` (+ both lockfiles), then push the tag once main is
   green. Re-pushing a tag is safe (release is edited in place).
+  **Cadence (owner decision D-14, 2026-12-22, `docs/planning/release-policy.md`):**
+  every unit that changes `src/` or `src-tauri/` is a patch release — the unit's
+  pull request carries the five-manifest patch bump and
+  `.github/release-notes/vX.Y.Z.md` with `<!-- pipelines -->`; each queue ends
+  with a minor release (Q0 → v0.2.0, Q1 → v0.3.0, …); research, documentation
+  and CI-only units release nothing. The tag is pushed automatically once main
+  CI is green on the merge commit (no separate tag approval); until the
+  automatic tag workflow exists (#138), the agent pushes the
+  annotated tag by hand once main CI is green.
   **The `Release rehearsal` job runs the same download and
   `scripts/ci-release.sh` with `RELEASE_DRY_RUN=1` on every branch push**
   (verify, `SHA256SUMS`, notes, manifest build + validation — publishes
