@@ -274,3 +274,15 @@ Fresh install on Linux, **Windows** and **macOS** → paste a YouTube URL → pr
   and on project #3; superseding the v1 locks above is tracked as PLAN v2 in
   issue #26 (D-02 in `docs/planning/decision-register.md`). Record in
   iteration 41.
+- **2026-12-22** — **Release cadence changed (owner decision D-14).**
+  Every unit that changes `src/` or `src-tauri/` ships as a patch release and
+  carries its version bump and notes in the unit's pull request; each queue
+  ends with a minor release (Q0 → v0.2.0, Q1 → v0.3.0, Q2 → v0.4.0, …);
+  research, documentation and CI-only units release nothing; the tag is
+  pushed as soon as main CI is green on the merge commit, without a separate
+  tag approval; the site keeps every published version downloadable and a
+  downgrade must not lose user data. No product boundary changed (DRM,
+  passwords, telemetry, local-first, bundled engine and the 1080p cap stay).
+  Policy in `docs/planning/release-policy.md`; roll-out tracked in #138,
+  the versions archive in auxfix/winch-site#27, the downgrade check in #139.
+  Record in iteration 43.

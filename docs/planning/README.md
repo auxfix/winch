@@ -74,7 +74,7 @@ token).
 - Verification gaps: [verification-summary.md](verification-summary.md)
 - Current roadmap: [annual-programme.md](annual-programme.md) and [execution-queues.md](execution-queues.md)
 - How the board works: [project-board.md](project-board.md)
-- Release rules: [release-policy.md](release-policy.md)
+- Release rules and cadence (a patch per app unit, a minor per queue): [release-policy.md](release-policy.md)
 - Risks: [risk-register.md](risk-register.md)
 - Issue inventory (generated): [inventory.md](inventory.md) · [inventory.json](inventory.json)
 

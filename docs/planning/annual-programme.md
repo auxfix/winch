@@ -52,8 +52,11 @@ updates preserve a working installation; the next release has explicit scope.
 | [#82](https://github.com/auxfix/winch/issues/82) `ENG-UPD-03` | Engine updater: single-flight guard and interrupted-update recovery | P1 | Ready | S | `bundle:engine-updater-01` | — |
 | [#83](https://github.com/auxfix/winch/issues/83) `ENG-UPD-04` | Engine updater: support macOS (yt-dlp_macos) or document it as unsupported | P1 | Ready | S | `bundle:engine-updater-01` | — |
 | [#85](https://github.com/auxfix/winch/issues/85) `CI-MAC-01` | CI: re-queue macOS capacity cancels on tag runs and document release recovery | P1 | Ready | S | `bundle:ci-release-01` | — |
+| [winch-site#27](https://github.com/auxfix/winch-site/issues/27) `SITE-VERSIONS-01` | Website: previous versions archive so a regression always has a way back | P1 | Ready | M | `RUN-26` | — |
 | [#84](https://github.com/auxfix/winch/issues/84) `ENG-UPD-05` | Engine management regression matrix: deterministic updater and engine-resolution tests | P1 | Backlog | M | `bundle:engine-updater-01` | #80, #81, #82 |
 | [#26](https://github.com/auxfix/winch/issues/26) `WINCH-26` | PLAN v2 — supersede the v1 locks for v0.1.0 | P1 | Ready | M | `RUN-19` | — |
+| [#139](https://github.com/auxfix/winch/issues/139) `OS-DOWNGRADE-01` | Downgrade safety: the previous release keeps working on files a newer release wrote | P1 | Ready | M | `RUN-05` | — |
+| [#138](https://github.com/auxfix/winch/issues/138) `REL-CADENCE-01` | Release cadence: roll out per-unit patch releases, queue-exit minors and automatic tags | P0 | Ready | M | `RUN-37` | — |
 | [#86](https://github.com/auxfix/winch/issues/86) `REL-015` | Release: v0.1.5 — Reliability and continuity | P0 | Backlog | M | `RUN-37` | — |
 
 ### Q1 — Stabilise the foundation (Jan – Feb 2027) · Horizon A

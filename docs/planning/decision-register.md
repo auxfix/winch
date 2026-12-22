@@ -13,7 +13,6 @@ become lightweight ADRs under `docs/architecture/decisions/` once
 | D-02 | PLAN v2: which v1 locks are superseded | product / governance | keep v1 text; rewrite as v2; replace with this planning set | rewrite as v2 keeping permanent boundaries (DRM, no password collection, no telemetry, local-first, bundled engine, 1080p cap as a *current* limit) | documentation keeps contradicting the shipped product | [#26](https://github.com/auxfix/winch/issues/26) | v0.1.5 |
 | D-03 | Code signing and notarization budget | funding | stay unsigned; sign Windows only; sign both | cost it in [#127](https://github.com/auxfix/winch/issues/127) first; sign when the cost is approved | SmartScreen and Gatekeeper warnings stay | [#18](https://github.com/auxfix/winch/issues/18) | Q5 |
 | D-04 | Reporting channel for security issues | policy | GitHub private vulnerability reporting; a dedicated e-mail; none | enable GitHub private vulnerability reporting | [#95](https://github.com/auxfix/winch/issues/95) cannot be finalised | [#95](https://github.com/auxfix/winch/issues/95) | Q1 |
-| D-05 | Scope of v0.1.5 (required vs optional) | release | minimum (FFmpeg + updater integrity/timeout/guard); include macOS updater support and re-queue fix | minimum required, the rest optional if complete | the release cannot be tagged | [#86](https://github.com/auxfix/winch/issues/86) | v0.1.5 |
 | D-06 | Repository history cleanup (354 MB backup ref) | operational | leave as is; drop the ref and gc | approve the cleanup outside a release window | clone size stays large | [#114](https://github.com/auxfix/winch/issues/114) | Q2 |
 | D-07 | Primary audience and positioning | product | global English-speaking desktop users; Russian-speaking users; both equally | decide after [#121](https://github.com/auxfix/winch/issues/121) and the first validation results | website copy and launch material cannot be finalised | [#121](https://github.com/auxfix/winch/issues/121) | Q3 |
 | D-08 | Voluntary funding / sponsorship | funding | nothing; GitHub Sponsors; other | nothing until a funding objective (signing, hardware) is agreed | — | [#129](https://github.com/auxfix/winch/issues/129) | Q4 |
@@ -33,6 +32,8 @@ become lightweight ADRs under `docs/architecture/decisions/` once
 | Branch protection | Owner merge click only, one review, linear history | `docs/context/20_branch_protection.context.md` |
 | Cookies default | Off by default since schema v3 | `docs/context/21_p1_fixes_v0.1.1.context.md` |
 | Bundled engine | Bundled baseline, nightly override in app data, separate sibling tools | PLAN.md |
+| D-14 · Release cadence | Decided 2026-12-22: every app unit ships as a patch release; each queue ends with a minor release; the tag is pushed automatically once main is green; the site keeps every published version downloadable; a downgrade must not lose user data | [#138](https://github.com/auxfix/winch/issues/138), `docs/planning/release-policy.md`, PLAN.md decision log |
+| D-05 · Scope of v0.1.5 | Superseded by D-14: there is no single v0.1.5 scope decision — the first Q0 app unit ships as v0.1.5 | [#138](https://github.com/auxfix/winch/issues/138) |
 
 ## Engineering decisions to record as ADRs (proposed by the programme)
 

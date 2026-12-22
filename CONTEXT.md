@@ -15,14 +15,14 @@
 | Item | Value |
 | --- | --- |
 | Version | **0.1.4** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.4** (2026-12-17) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `cd21dbf` (PR #135 — site data tiers, `--site`, WCAG AA palette, context record; rebased `3e9fb0b`, `d408ced`, `cd21dbf`, merged 2026-12-21T23:25Z; application code unchanged from `ef1193e`, v0.1.4). Active branch: `docs/planning-dashboard-current` (delivery prompt + "Keeping it current" + record). Site `main`: `a1dc2eb`; `/planning/` serves the real snapshot-tier page since Deploy 50924923190 (HTTP 200, mode `snapshot`; live tier once the owner adds `PLANNING_TOKEN`). The **GitHub project #3** is now the operational backlog: 11-state workflow, 9 planning fields, 3 milestones, 12 views and a reconciled annual programme (`docs/planning/`, context 41) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `715b269` (PR #137 — macOS dependency facts, unit 1 of Q0 / #78, documentation only; main CI 51026084757 all seven jobs green incl. Release rehearsal). Active branch: `planning/release-cadence` (decision D-14: patch per app unit, minor per queue, automatic tags, site versions archive, downgrade safety; context 43). Site `main`: `a1dc2eb`; `/planning/` serves the real snapshot-tier page since Deploy 50924923190 (HTTP 200, mode `snapshot`; live tier once the owner adds `PLANNING_TOKEN`). The **GitHub project #3** is the operational backlog: 11-state workflow, 9 planning fields, 3 milestones (renamed at Q0 exit by #138), 12 views and a reconciled annual programme of 93 items (`docs/planning/`, contexts 41, 43). Q0 execution started 2026-12-22: unit 1 (#78) Done |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
 | Release | **v0.1.4** published 2026-12-17T17:22:06Z (tag `v0.1.4` on `ef1193e`, tag run [50099051112](https://github.com/auxfix/winch/actions/runs/50099051112) success attempt 4 after three macOS capacity cancels; assets 9: 4 installers + SHA256SUMS + latest.json + 3 screenshots, `sha256sum -c SHA256SUMS` 4/4 OK, all 9 URLs 200, `latest.json` schema 1 latest v0.1.4 byte-identical on release + `releases` branch SHA-256 `61b287e8…`, 5 releases; v0.1.3 notes marked superseded; manual site Deploy run [50113158108](https://github.com/auxfix/winch-site/actions/runs/50113158108) success loaded 5 releases latest v0.1.4, live EN/RU v0.1.4 + RU changelog title, 12/12 screenshot hashes match, legal pages 200). **v0.1.3**, **v0.1.2**, **v0.1.1**, **v0.1.0** superseded. Contexts [40](docs/context/40_v0.1.4_release.context.md), [34](docs/context/34_v0.1.3_release.context.md), [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; a `v*` tag additionally runs **Release**; every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
 | Tests | cargo **289/289**, vitest **175/175**, site **42/42**, `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
-| Iteration context | [`docs/context/`](docs/context/README.md) — 42 long-form files (`00`–`41`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
+| Iteration context | [`docs/context/`](docs/context/README.md) — 44 long-form files (`00`–`43`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
 
 ---
 
@@ -2478,3 +2478,36 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   `-version`/`-L` lines come from the macOS job of run 51013888899. No script
   changed; tests unchanged (cargo 289, vitest 175, site 42). Record:
   `docs/context/42_macos_dependency_facts.context.md`.
+- PR #137 was merged by the owner as `715b269`, branch deleted, #78 closed as
+  completed (Done on the board); main CI run 51026084757 all seven jobs green
+  including Release rehearsal.
+
+### Release cadence: patch per app unit, minor per queue, automatic tags (D-14, 2026-12-22)
+
+- Owner request after unit 1 merged: every app unit bumps the patch version
+  and ships a release so each step can be installed and tested by hand; each
+  queue ends with a minor bump; the site needs an archive of every version so
+  a regression has a way back. Two choices confirmed by the owner: numbering
+  "patch per unit, minor at queue end" and tags "automatically on green main".
+- Recorded as decision D-14 in `PLAN.md` and in
+  `docs/planning/decision-register.md` (D-05 superseded); the policy is
+  rewritten in `docs/planning/release-policy.md` — release cadence table
+  (Q0 patches v0.1.5… → exit v0.2.0, Q1 → v0.3.0, Q2 → v0.4.0, …), release
+  kinds, unit-patch gates (bump + notes in the unit PR, green main CI incl.
+  Release rehearsal, annotated tag on that commit, tag run green,
+  C-12/C-13/C-14 on the unit issue, owner acceptance, unit context),
+  queue-exit gates, regression and downgrade rules, transition table for the
+  existing milestones/trackers.
+- Three planned issues created on board #3 via the planning tooling
+  (`manifest_d.py`, `06_cadence_apply.py`): #138 REL-CADENCE-01 (roll out:
+  re-map milestones Q0→v0.2.0, Q1→v0.3.0, Q2→v0.4.0; re-scope REL-015 and
+  REL-020; automatic tag on green main), #139 OS-DOWNGRADE-01 (previous
+  release keeps working on newer settings/history/queue files), site #27
+  SITE-VERSIONS-01 (`/versions/` + `/ru/versions/` archive). Q0 now 15 items
+  (93 total); `docs/planning/` regenerated from the updated templates.
+- `docs/planning/agent-work-units.md` Delivery block: an app unit's PR
+  carries the patch bump and `.github/release-notes/vX.Y.Z.md`; docs/CI
+  units release nothing. `AGENTS.md` release bullet gains the cadence rule
+  and the manual-tag fallback until #138 lands.
+- No product code, manifests or tests changed (cargo 289, vitest 175, site
+  42 unchanged). Record: `docs/context/43_release_cadence.context.md`.
