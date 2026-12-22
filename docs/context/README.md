@@ -114,3 +114,4 @@ sufficient.
 | 41 | [Annual programme planning](41_annual_programme_planning.context.md) | GitHub backlog, fields, milestones, views and planning docs for the 2027 programme |
 | 42 | [macOS engine dependency facts](42_macos_dependency_facts.context.md) | The Intel FFmpeg deadline verified and every macOS binary's source, version and checksum recorded (#78) |
 | 43 | [Release cadence](43_release_cadence.context.md) | Decision D-14: a patch release per app unit, a minor per queue, automatic tags, a versions archive and downgrade safety |
+| 44 | [Release cadence roll-out](44_release_cadence_rollout.context.md) | Milestone re-map, REL-015/REL-020 re-scoped as queue-exit trackers, `Auto tag` job and `scripts/auto-tag.sh` (#138) |

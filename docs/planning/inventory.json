@@ -371,7 +371,7 @@
    "bundle": "",
    "parent": "",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "area:engine area:release platform:cross-platform type:epic",
    "human_gate": ""
   },
@@ -397,7 +397,7 @@
    "bundle": "bundle:macos-media-01",
    "parent": "#25",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:dependencies area:packaging needs:external-confirmation platform:macos risk:supply-chain type:research",
    "human_gate": ""
   },
@@ -423,7 +423,7 @@
    "bundle": "bundle:engine-updater-01",
    "parent": "INIT-A",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:engine area:updater platform:cross-platform risk:supply-chain type:stability",
    "human_gate": ""
   },
@@ -449,7 +449,7 @@
    "bundle": "bundle:macos-media-01",
    "parent": "INIT-A",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:dependencies area:packaging platform:macos risk:supply-chain type:infrastructure",
    "human_gate": ""
   },
@@ -475,7 +475,7 @@
    "bundle": "bundle:macos-media-01",
    "parent": "#25",
    "requires": "ENG-FFM-01",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:ci area:dependencies area:packaging needs:owner-decision platform:macos risk:compatibility risk:supply-chain type:infrastructure",
    "human_gate": "Owner approves the chosen source and the support statement; dropping or freezing Intel support is an owner decision."
   },
@@ -501,7 +501,7 @@
    "bundle": "bundle:engine-updater-01",
    "parent": "INIT-A",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:network area:updater platform:cross-platform type:stability",
    "human_gate": ""
   },
@@ -527,7 +527,7 @@
    "bundle": "bundle:engine-updater-01",
    "parent": "INIT-A",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:settings area:updater platform:cross-platform type:stability",
    "human_gate": ""
   },
@@ -553,7 +553,7 @@
    "bundle": "bundle:engine-updater-01",
    "parent": "INIT-A",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:engine area:updater platform:macos risk:compatibility type:bug",
    "human_gate": ""
   },
@@ -579,7 +579,7 @@
    "bundle": "bundle:ci-release-01",
    "parent": "INIT-A",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:ci area:release platform:macos type:ci",
    "human_gate": ""
   },
@@ -631,7 +631,7 @@
    "bundle": "bundle:engine-updater-01",
    "parent": "INIT-A",
    "requires": "ENG-UPD-01; ENG-UPD-02; ENG-UPD-03",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:engine area:testing area:updater platform:cross-platform type:test",
    "human_gate": ""
   },
@@ -657,7 +657,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "agent:ready area:architecture area:documentation needs:owner-decision platform:cross-platform type:documentation",
    "human_gate": ""
   },
@@ -718,7 +718,7 @@
    "repository": "auxfix/winch",
    "issue": 86,
    "url": "https://github.com/auxfix/winch/issues/86",
-   "title": "Release: v0.1.5 — Reliability and continuity",
+   "title": "Release: v0.2.0 — Reliability and continuity (Q0 complete)",
    "disposition": "create",
    "type": "type:release",
    "area": "area:release",
@@ -735,9 +735,9 @@
    "bundle": "",
    "parent": "INIT-A",
    "requires": "",
-   "milestone": "v0.1.5 — Reliability and continuity",
+   "milestone": "v0.2.0 — Reliability and continuity (Q0 complete)",
    "labels": "area:release needs:owner-decision needs:release-evidence platform:cross-platform type:release",
-   "human_gate": "Owner approves scope, the release candidate and the tag."
+   "human_gate": "Owner accepts the Q0 queue outcome on the release build; the tag follows automatically from green main."
   },
   {
    "work_id": "INIT-B",
@@ -761,7 +761,7 @@
    "bundle": "",
    "parent": "",
    "requires": "",
-   "milestone": "v0.2.0 — Stable desktop foundation",
+   "milestone": "v0.3.0 — Stable desktop foundation (Q1 complete)",
    "labels": "area:packaging area:testing platform:cross-platform type:epic",
    "human_gate": ""
   },
@@ -787,7 +787,7 @@
    "bundle": "bundle:desktop-verification-01",
    "parent": "INIT-B",
    "requires": "",
-   "milestone": "v0.2.0 — Stable desktop foundation",
+   "milestone": "v0.3.0 — Stable desktop foundation (Q1 complete)",
    "labels": "agent:human-required area:packaging area:testing needs:hardware needs:manual-verification platform:windows risk:compatibility type:test",
    "human_gate": "Needs a Windows 10 and a Windows 11 machine and a person to run the checklist."
   },
@@ -813,7 +813,7 @@
    "bundle": "bundle:desktop-verification-01",
    "parent": "INIT-B",
    "requires": "",
-   "milestone": "v0.2.0 — Stable desktop foundation",
+   "milestone": "v0.3.0 — Stable desktop foundation (Q1 complete)",
    "labels": "agent:human-required area:packaging area:testing needs:hardware needs:manual-verification platform:macos risk:compatibility type:test",
    "human_gate": "Needs macOS hardware (Apple Silicon, and Intel if available) and a person to run the checklist."
   },
@@ -839,7 +839,7 @@
    "bundle": "bundle:desktop-verification-01",
    "parent": "INIT-B",
    "requires": "",
-   "milestone": "v0.2.0 — Stable desktop foundation",
+   "milestone": "v0.3.0 — Stable desktop foundation (Q1 complete)",
    "labels": "agent:human-required area:packaging area:testing needs:hardware needs:manual-verification platform:linux type:test",
    "human_gate": "Needs GNOME Wayland and KDE sessions; the Xvfb evidence from v0.1.4 covers only X11."
   },
@@ -891,7 +891,7 @@
    "bundle": "",
    "parent": "INIT-B",
    "requires": "",
-   "milestone": "v0.2.0 — Stable desktop foundation",
+   "milestone": "v0.3.0 — Stable desktop foundation (Q1 complete)",
    "labels": "agent:ready area:history area:persistence area:queue area:settings platform:cross-platform risk:data-integrity type:test",
    "human_gate": ""
   },
@@ -969,7 +969,7 @@
    "bundle": "",
    "parent": "INIT-B",
    "requires": "",
-   "milestone": "v0.2.0 — Stable desktop foundation",
+   "milestone": "v0.3.0 — Stable desktop foundation (Q1 complete)",
    "labels": "agent:ready area:history area:persistence area:queue area:settings platform:cross-platform risk:data-integrity type:test",
    "human_gate": ""
   },
@@ -1056,7 +1056,7 @@
    "repository": "auxfix/winch",
    "issue": 132,
    "url": "https://github.com/auxfix/winch/issues/132",
-   "title": "Release: v0.2.0 — Stable desktop foundation",
+   "title": "Release: v0.3.0 — Stable desktop foundation (Q1 complete)",
    "disposition": "create",
    "type": "type:release",
    "area": "area:release",
@@ -1073,9 +1073,9 @@
    "bundle": "",
    "parent": "INIT-B",
    "requires": "",
-   "milestone": "v0.2.0 — Stable desktop foundation",
+   "milestone": "v0.3.0 — Stable desktop foundation (Q1 complete)",
    "labels": "area:release needs:owner-decision needs:release-evidence platform:cross-platform type:release",
-   "human_gate": "Owner approves scope, the candidate and the tag."
+   "human_gate": "Owner accepts the Q1 queue outcome on the release build; the tag follows automatically from green main."
   },
   {
    "work_id": "INIT-C",
@@ -1099,7 +1099,7 @@
    "bundle": "",
    "parent": "",
    "requires": "",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "area:architecture area:testing platform:cross-platform type:epic",
    "human_gate": ""
   },
@@ -1125,7 +1125,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "agent:ready area:architecture area:documentation platform:cross-platform type:architecture",
    "human_gate": ""
   },
@@ -1151,7 +1151,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "agent:ready area:ci area:documentation platform:cross-platform type:documentation",
    "human_gate": ""
   },
@@ -1177,7 +1177,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "ARC-INV-01",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "area:architecture area:engine area:updater needs:architecture-review platform:cross-platform risk:breaking-change type:refactor",
    "human_gate": ""
   },
@@ -1203,7 +1203,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "ARC-INV-01",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "area:architecture area:react needs:architecture-review platform:cross-platform type:architecture",
    "human_gate": ""
   },
@@ -1281,7 +1281,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "CI-REF-01",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "area:ci area:packaging platform:cross-platform risk:breaking-change type:ci",
    "human_gate": ""
   },
@@ -1307,7 +1307,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "agent:ready area:ci area:dependencies platform:cross-platform type:infrastructure",
    "human_gate": ""
   },
@@ -1333,7 +1333,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "ARC-INV-01",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "area:architecture area:react needs:architecture-review platform:cross-platform type:refactor",
    "human_gate": ""
   },
@@ -1359,7 +1359,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "TST-PER-01",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "area:architecture area:persistence needs:architecture-review platform:cross-platform risk:data-integrity type:architecture",
    "human_gate": ""
   },
@@ -1385,7 +1385,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "agent:ready area:errors area:i18n platform:cross-platform type:architecture",
    "human_gate": ""
   },
@@ -1437,7 +1437,7 @@
    "bundle": "bundle:ci-release-01",
    "parent": "INIT-C",
    "requires": "",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "agent:ready area:ci area:release needs:release-evidence platform:cross-platform type:release",
    "human_gate": ""
   },
@@ -1489,7 +1489,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "SEC-PRV-01",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "area:diagnostics area:privacy needs:owner-decision platform:cross-platform type:feature",
    "human_gate": ""
   },
@@ -1541,7 +1541,7 @@
    "bundle": "",
    "parent": "INIT-C",
    "requires": "",
-   "milestone": "v0.3.0 — Architecture and product maturity",
+   "milestone": "v0.4.0 — Architecture and product maturity (Q2 complete)",
    "labels": "agent:ready area:react area:testing platform:cross-platform type:performance",
    "human_gate": ""
   },

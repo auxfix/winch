@@ -55,28 +55,35 @@ emergency in its notes.
 | --- | --- | --- | --- |
 | v0.2.0 | Q0 complete — reliability and continuity | macOS FFmpeg supply secured; engine updates integrity-verified, time-bounded, single-flight, recoverable | [#86](https://github.com/auxfix/winch/issues/86) |
 | v0.3.0 | Q1 complete — stable desktop foundation | Independently verified installation and core workflows; persistence and recovery fixtures; support readiness | [#132](https://github.com/auxfix/winch/issues/132) |
-| v0.4.0 | Q2 complete — architecture and product maturity | Bounded architecture improvements with unchanged behaviour; CI clarity; selected usability work | none yet — created when v0.3.0 evidence exists |
+| v0.4.0 | Q2 complete — architecture and product maturity | Bounded architecture improvements with unchanged behaviour; CI clarity; selected usability work | none yet — opened when v0.3.0 evidence exists |
 | v1.0.0 | Stable product declaration | Only if every readiness criterion is met | [#133](https://github.com/auxfix/winch/issues/133) |
 
-Later themes from the programme (media workflow, distribution, long-term
-stability) are **not** milestones yet. They become milestones when the
-preceding release's evidence exists; a dozen speculative version milestones
-would make the roadmap look complete without being real.
+The repository carries three milestones, one per planned queue: `v0.2.0 —
+Reliability and continuity (Q0 complete)` for Q0 items, `v0.3.0 — Stable
+desktop foundation (Q1 complete)` for Q1 items and `v0.4.0 — Architecture and
+product maturity (Q2 complete)` for Q2 items. Later themes from the programme
+(media workflow, distribution, long-term stability) are **not** milestones
+yet. They become milestones when the preceding release's evidence exists; a
+dozen speculative version milestones would make the roadmap look complete
+without being real.
 
-### Transition
+### Applied state (2026-12-22)
 
-The scheme above is the target. Until [#138](https://github.com/auxfix/winch/issues/138) lands, the
-board's milestones and the two release trackers still carry the names of the
-previous one-release-per-queue model. The mapping being applied:
+[#138](https://github.com/auxfix/winch/issues/138) applied the scheme: the three milestones were renamed
+in place to the names above, [#86](https://github.com/auxfix/winch/issues/86) became the Q0 exit release
+tracker (v0.2.0) and [#132](https://github.com/auxfix/winch/issues/132) the Q1 exit release tracker (v0.3.0).
 
-| On the board today | Becomes |
-| --- | --- |
-| `v0.1.5 — Reliability and continuity` (Q0 items) | `v0.2.0 — Reliability and continuity (Q0 complete)` |
-| `v0.2.0 — Stable desktop foundation` (Q1 items) | `v0.3.0 — Stable desktop foundation (Q1 complete)` |
-| `v0.3.0 — Architecture and product maturity` (Q2 items) | `v0.4.0 — Architecture and product maturity (Q2 complete)` |
-
-Until the automatic tag exists, the agent pushes the tag when main CI is
-green, which produces the same result by hand.
+The tag is automatic. The `Auto tag` job in `.github/workflows/ci.yml` runs on
+a push to `main` only after the Frontend, Rust, bundle pipelines and Release
+rehearsal are green on the commit. `scripts/auto-tag.sh` checks that the five
+version manifests agree and that the tag `vX.Y.Z` does not exist yet, logs the
+plan, creates the annotated tag, pushes it and dispatches the tag run (a tag
+pushed with `GITHUB_TOKEN` starts no workflow run; `workflow_dispatch` does).
+A merge whose version is already tagged releases nothing; a merge that keeps
+the version changes no release. Outside CI the script is a dry run unless
+`AUTO_TAG_APPLY=1`, and `scripts/test-auto-tag.sh` stub-verifies it in the
+`frontend` job. If a tag run fails after the tag exists, re-push the tag or
+re-run the tag run: the script does not re-tag an existing tag.
 
 ## Scope classes
 

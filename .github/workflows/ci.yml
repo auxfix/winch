@@ -47,6 +47,8 @@ jobs:
         run: bash scripts/ci-step.sh test-check-context node scripts/test-check-context.mjs
       - name: Mirror scripts against a stub aws/curl (no cloud, no secrets)
         run: bash scripts/ci-step.sh test-mirror bash scripts/test-mirror.sh
+      - name: Auto-tag script against stub git/gh (no tags, no dispatch)
+        run: bash scripts/ci-step.sh test-auto-tag bash scripts/test-auto-tag.sh
       - uses: ./.github/actions/ci-report
         if: always()
         with:
@@ -344,11 +346,43 @@ jobs:
           name: rehearsal
           status: ${{ job.status }}
 
+  tag:
+    name: Auto tag
+    # on a push to main only, after every pipeline and the rehearsal are
+    # green on the commit: creates and pushes the annotated tag for the
+    # version the five manifests agree on when it has no tag yet, then
+    # dispatches ci.yml on that tag (REL-CADENCE-01, decision D-14). The
+    # dispatch is the point: GitHub starts no workflow run for a tag pushed
+    # with GITHUB_TOKEN, and workflow_dispatch is one of its two exceptions.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [frontend, rust, linux, windows, macos, rehearsal]
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      AUTO_TAG_APPLY: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Auto tag
+        run: bash scripts/ci-step.sh auto-tag bash scripts/auto-tag.sh
+      - uses: ./.github/actions/ci-report
+        if: always()
+        with:
+          name: auto-tag
+          status: ${{ job.status }}
+
   report:
     name: CI report
     # always: a failed run is exactly what needs a readable report
     if: always()
-    needs: [frontend, rust, linux, windows, macos, release, rehearsal]
+    needs: [frontend, rust, linux, windows, macos, release, rehearsal, tag]
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -367,6 +401,7 @@ jobs:
             macos=${{ needs.macos.result }}
             release=${{ needs.release.result }}
             rehearsal=${{ needs.rehearsal.result }}
+            tag=${{ needs.tag.result }}
         run: |
           {
             echo "# CI report"
