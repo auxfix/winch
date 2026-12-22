@@ -14,15 +14,15 @@
 
 | Item | Value |
 | --- | --- |
-| Version | **0.1.4** in the manifests (`package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` — keep all equal). Latest published release: **v0.1.4** (2026-12-17) |
-| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `a3e04ee` (PR #140 — D-14 release cadence policy, planning and docs only; main CI 51063061506). Active branch: `unit/138-release-cadence-rollout` (REL-CADENCE-01 / #138: milestone re-map, REL-015/REL-020 re-scoped, `Auto tag` job + `scripts/auto-tag.sh` + stub test; context 44). Site `main`: `a1dc2eb`; PR #28 (`unit/site-27-versions`, SITE-VERSIONS-01 / site#27, `/versions/` + `/ru/versions/`) is open with green CI (run 51063572201) awaiting the merge click. `/planning/` serves the real snapshot-tier page since Deploy 50924923190 (HTTP 200, mode `snapshot`; live tier once the owner adds `PLANNING_TOKEN`). The **GitHub project #3** is the operational backlog: 11-state workflow, 9 planning fields, 3 milestones — `v0.2.0 — Reliability and continuity (Q0 complete)`, `v0.3.0 — Stable desktop foundation (Q1 complete)`, `v0.4.0 — Architecture and product maturity (Q2 complete)` (renamed in #138) — 12 views and a reconciled annual programme of 93 items (`docs/planning/`, contexts 41, 43, 44). Q0 execution started 2026-12-22: unit 1 (#78) Done; #138 in Review |
+| Version | **0.1.5** in the manifests on branch `unit/80-81-engine-updater-integrity-timeouts` (PR #142 — first patch release under D-14; awaiting the owner's merge, then the `Auto tag` job publishes v0.1.5). Latest published release: **v0.1.4** (2026-12-17) |
+| Git HEAD | `main` is protected — the owner's merge click is the only way anything lands (context 20). Latest `main`: `a19c3ad` (PR #141 — REL-CADENCE-01 / #138: `Auto tag` job, `scripts/auto-tag.sh` + stub test, milestone re-map; main CI 51086595976 green, `Auto tag` logged `v0.1.4 already exists — nothing to do`). Active branch: `unit/80-81-engine-updater-integrity-timeouts` (ENG-UPD-01/02 / #80 + #81: updater SHA2-256SUMS verification, timeouts/byte caps, typed EN/RU errors, v0.1.5 release; context 45). Site `main`: `7cec1cad` (PR #28 merged — SITE-VERSIONS-01 / site#27, `/versions/` + `/ru/versions/` archive, site deploy run 51086507469; site#27 closed/Done). `/planning/` serves the real snapshot-tier page since Deploy 50924923190 (HTTP 200, mode `snapshot`; live tier once the owner adds `PLANNING_TOKEN`). The **GitHub project #3** is the operational backlog: 11-state workflow, 9 planning fields, 3 milestones — `v0.2.0 — Reliability and continuity (Q0 complete)`, `v0.3.0 — Stable desktop foundation (Q1 complete)`, `v0.4.0 — Architecture and product maturity (Q2 complete)` (renamed in #138) — 12 views and a reconciled annual programme of 93 items (`docs/planning/`, contexts 41, 43, 44). Q0 execution: unit 1 (#78) Done; #138 in Verification (auto tag proven on main; real tag proof is v0.1.5); units 2+3 (#80 + #81) in Review |
 | Remote | `git@github.com:auxfix/winch.git` (**SSH**) |
 | Release | **v0.1.4** published 2026-12-17T17:22:06Z (tag `v0.1.4` on `ef1193e`, tag run [50099051112](https://github.com/auxfix/winch/actions/runs/50099051112) success attempt 4 after three macOS capacity cancels; assets 9: 4 installers + SHA256SUMS + latest.json + 3 screenshots, `sha256sum -c SHA256SUMS` 4/4 OK, all 9 URLs 200, `latest.json` schema 1 latest v0.1.4 byte-identical on release + `releases` branch SHA-256 `61b287e8…`, 5 releases; v0.1.3 notes marked superseded; manual site Deploy run [50113158108](https://github.com/auxfix/winch-site/actions/runs/50113158108) success loaded 5 releases latest v0.1.4, live EN/RU v0.1.4 + RU changelog title, 12/12 screenshot hashes match, legal pages 200). **v0.1.3**, **v0.1.2**, **v0.1.1**, **v0.1.0** superseded. Contexts [40](docs/context/40_v0.1.4_release.context.md), [34](docs/context/34_v0.1.3_release.context.md), [30](docs/context/30_v0.1.2_release.context.md), [23](docs/context/23_v0.1.1_release.context.md), [18](docs/context/18_release_v0.1.0.context.md) |
 | CI | one workflow (`.github/workflows/ci.yml`): Frontend + Rust gates and the **Linux, Windows and macOS** bundle pipelines on every push; **Release rehearsal** on branch pushes; a `v*` tag additionally runs **Release**; a green `main` push runs **Auto tag** (`scripts/auto-tag.sh`) after the rehearsal — it tags an untagged version and dispatches the tag run (REL-CADENCE-01); every run publishes its step logs to the `ci-report` branch; branch protection requires all seven jobs + one approving review (admin bypass = the owner's merge click) |
-| Tests | cargo **289/289**, vitest **175/175**, site **42/42** on `main` (48/48 on PR #28), `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK, `bash scripts/test-auto-tag.sh` 25/25 OK |
+| Tests | cargo **309/309** (+20 for #80/#81), vitest **176/176** (+1), site **48/48** on `main` (PR #28 merged), `cargo clippy --all-targets` clean, `tsc` + vite build clean, `bash scripts/check-brand.sh` OK, `node scripts/check-context.mjs` OK, `bash scripts/test-auto-tag.sh` 25/25 OK |
 | Brand | **Winch** (`winch`, `com.auxfix.winch`) — `brand/brand.json` is the single source of truth; `scripts/check-brand.sh` is a CI gate; full story in [`docs/brand.md`](docs/brand.md). The old name survives only in the B-14 allowlist places |
 | OS targets | **Linux, Windows and macOS**, all first-class (macOS 12+; one universal DMG). Builds are unsigned — signing hooks are wired in CI |
-| Iteration context | [`docs/context/`](docs/context/README.md) — 45 long-form files (`00`–`44`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
+| Iteration context | [`docs/context/`](docs/context/README.md) — 46 long-form files (`00`–`45`, with `11` as a documented numbering-gap placeholder), written when the task is done and mechanically checked by `scripts/check-context.mjs` (AGENTS.md rule 14) |
 
 ---
 
@@ -2551,3 +2551,41 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
 - No product code or manifests changed (version stays 0.1.4; cargo 289,
   vitest 175; site 48 on PR #28). First patch release v0.1.5 will be unit 2
   (#80), which also proves the automatic tag.
+
+### Engine updater integrity, timeouts and v0.1.5 release prep (#80 + #81, 2026-12-22)
+
+- Branch `unit/80-81-engine-updater-integrity-timeouts` off `a19c3ad`
+  (PR #141 merged, branch deleted; main CI 51086595976 green including
+  `Auto tag`, which logged `v0.1.4 already exists — nothing to do`; site
+  PR #28 merged as `7cec1cad`, site#27 closed and moved to Done).
+- #80 (`ENG-UPD-01`): `updater.rs` fetches `SHA2-256SUMS` from the same
+  nightly release (`PickedAsset.sums_url`), parses the row for
+  `yt-dlp_linux`/`yt-dlp.exe` strictly (`checksum_for` — missing row,
+  malformed list, conflicting duplicates refused), hashes the `.part` file
+  (`sha256_file`, new direct `sha2 = "0.10"` dependency already in the
+  lock tree), and only on a matching digest probes it and renames it onto
+  the engine (`verify_and_install`); every failure removes `.part` and
+  keeps the previous engine. Integrity against the publisher's list, not
+  publisher authenticity (no `.sig`).
+- #81 (`ENG-UPD-02`): `blocking_client` sets connect 10 s + overall 30 s;
+  `fetch_text` enforces per-request timeout, a byte cap (8 MiB metadata,
+  1 MiB sums), a read-loop deadline and UTF-8; `download_engine_with`
+  enforces 300 s + 512 MiB cap; non-2xx → `HttpStatus`. `errors::UpdateError`
+  (serde tag `error`, 11 variants, `key()`, `sentence()`, `is_transient()`
+  for `Timeout`/`Connection`, `classify_update_request`/`classify_update_io`)
+  and `ENGINE_UPDATE_ERRORS` in `src/strings.ts` + `src/i18n.tsx`;
+  `SettingsTab` maps the tagged rejection to the localized sentence.
+  `update_engine` returns `Result<String, errors::UpdateError>`.
+- Tests: cargo **309** (+20: 16 updater incl. local-socket stalled-body,
+  stalled-metadata, oversized-body and 503 tests; 4 errors), vitest **176**
+  (+1 localized failure + button re-enable), clippy clean after fixing an
+  unused import, a `collapsible_if` and two test-only-method dead-code
+  warnings. Disk hit 100 % during clippy; freed 8.6 G by deleting
+  `target/debug/incremental` and `target/release`.
+- Release v0.1.5: five manifests bumped, `.github/release-notes/v0.1.5.md`
+  added (highlights, download table, `<!-- pipelines -->`, licensing);
+  `AGENTS.md` updater rules, `THIRD-PARTY-LICENSES.md` `sha2` sentence,
+  context file 45 + index row, snapshot refreshed. PR opened for #80/#81;
+  owner merge → `Auto tag` creates `v0.1.5` and dispatches the tag run →
+  post-release checks C-12/C-13/C-14, #138 to Done. Record:
+  `docs/context/45_engine_updater_integrity_timeouts.context.md`.

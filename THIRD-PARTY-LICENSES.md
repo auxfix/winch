@@ -146,6 +146,9 @@ and `tauri-plugin-opener` (PR 4) gains the path permissions
 `$HOME/**` and `$DOWNLOAD/**`. Added in PR 9: `trash` (MIT OR Apache-2.0 —
 the cross-platform system-trash move behind the `delete_history_file`
 command: Windows Recycle Bin, macOS Trash, freedesktop trash on Linux).
+Added in #80 (v0.1.5): `sha2` (MIT OR Apache-2.0, already in the tree
+transitively via Tauri — SHA-256 of the downloaded engine for the updater's
+`SHA2-256SUMS` verification).
 
 ## Frontend & tooling
 

@@ -17,6 +17,7 @@
 //! failure, so that decision belongs to the caller that pressed the button.
 
 use crate::platform::{self, Platform};
+use serde::Serialize;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ErrorClass {
@@ -513,6 +514,184 @@ pub fn looks_like_cookie_header(text: &str) -> bool {
     }
 }
 
+// --- "Update engine" failures (#80, #81) ------------------------------------
+
+/// Why "Update engine" failed (#80, #81). The updater is our own HTTP and
+/// checksum code rather than engine output, so these outcomes are typed
+/// instead of parsed from text. The wire form carries an `error` tag — the
+/// key the UI maps to its localized sentence (`ENGINE_UPDATE_ERRORS` in
+/// `src/strings.ts`, mirrored in `src/i18n.tsx`); [`UpdateError::sentence`]
+/// is the English sentence and the fallback for a key the UI does not know.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "error", rename_all = "camelCase")]
+pub enum UpdateError {
+    /// The update server did not answer within the configured timeout.
+    Timeout,
+    /// The update server could not be reached (refused, reset, DNS, TLS).
+    Connection,
+    /// The downloaded bytes do not match the row in `SHA2-256SUMS`.
+    ChecksumMismatch { expected: String, actual: String },
+    /// `SHA2-256SUMS` has no row for the release asset.
+    ChecksumMissing { asset: String },
+    /// `SHA2-256SUMS` could not be parsed.
+    ChecksumMalformed,
+    /// The release publishes no `SHA2-256SUMS` asset at all.
+    ChecksumUnavailable,
+    /// The release has no asset for this operating system.
+    NoAsset { os: String },
+    /// The server answered with a non-success HTTP status.
+    HttpStatus { status: u16 },
+    /// The downloaded file is not a working yt-dlp.
+    VerificationFailed { message: String },
+    /// Writing the download or replacing the engine failed.
+    Io { message: String },
+    /// Anything else (response too large, invalid UTF-8, client build error).
+    Other { message: String },
+}
+
+impl UpdateError {
+    /// Stable wire key — the `ENGINE_UPDATE_ERRORS` key in `src/strings.ts`
+    /// and its Russian mirror in `src/i18n.tsx` (the serde tag; the tests
+    /// pin the key and the tag together so they cannot drift).
+    #[allow(dead_code)]
+    pub fn key(&self) -> &'static str {
+        match self {
+            UpdateError::Timeout => "timeout",
+            UpdateError::Connection => "connection",
+            UpdateError::ChecksumMismatch { .. } => "checksumMismatch",
+            UpdateError::ChecksumMissing { .. } => "checksumMissing",
+            UpdateError::ChecksumMalformed => "checksumMalformed",
+            UpdateError::ChecksumUnavailable => "checksumUnavailable",
+            UpdateError::NoAsset { .. } => "noAsset",
+            UpdateError::HttpStatus { .. } => "httpStatus",
+            UpdateError::VerificationFailed { .. } => "verificationFailed",
+            UpdateError::Io { .. } => "io",
+            UpdateError::Other { .. } => "other",
+        }
+    }
+
+    /// Timeout and connection failures are transient (#81): the user can
+    /// retry the same update without changing anything. The retry hint is
+    /// part of their sentences; the tests pin the flag per class.
+    #[allow(dead_code)]
+    pub fn is_transient(&self) -> bool {
+        matches!(self, UpdateError::Timeout | UpdateError::Connection)
+    }
+
+    /// The English sentence; the UI shows the localized table entry for
+    /// `key()` and falls back to this text.
+    pub fn sentence(&self) -> &'static str {
+        match self {
+            UpdateError::Timeout => {
+                "The update server did not respond in time. Check your connection and try again."
+            }
+            UpdateError::Connection => {
+                "Could not reach the update server. Check your connection and try again."
+            }
+            UpdateError::ChecksumMismatch { .. } => {
+                "The downloaded engine did not match the published checksum. The previous engine was kept."
+            }
+            UpdateError::ChecksumMissing { .. } => {
+                "The published checksum file has no entry for this engine build. The previous engine was kept."
+            }
+            UpdateError::ChecksumMalformed => {
+                "The published checksum file could not be read. The previous engine was kept."
+            }
+            UpdateError::ChecksumUnavailable => {
+                "This engine release publishes no checksum file, so the update was refused."
+            }
+            UpdateError::NoAsset { .. } => "No engine update is available for this system.",
+            UpdateError::HttpStatus { .. } => {
+                "The update server refused the request. Try again later."
+            }
+            UpdateError::VerificationFailed { .. } => {
+                "The downloaded engine failed verification. The previous engine was kept."
+            }
+            UpdateError::Io { .. } => "The engine update could not be saved to disk.",
+            UpdateError::Other { .. } => "The engine update failed.",
+        }
+    }
+}
+
+impl std::fmt::Display for UpdateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            UpdateError::ChecksumMismatch { expected, actual } => {
+                write!(f, "{} (expected {expected}, got {actual})", self.sentence())
+            }
+            UpdateError::ChecksumMissing { asset } => write!(f, "{} ({asset})", self.sentence()),
+            UpdateError::NoAsset { os } => write!(f, "{} ({os})", self.sentence()),
+            UpdateError::HttpStatus { status } => write!(f, "{} (HTTP {status})", self.sentence()),
+            UpdateError::VerificationFailed { message }
+            | UpdateError::Io { message }
+            | UpdateError::Other { message } => write!(f, "{} ({message})", self.sentence()),
+            other => f.write_str(other.sentence()),
+        }
+    }
+}
+
+impl std::error::Error for UpdateError {}
+
+/// #81: classify a reqwest failure from the updater's HTTP calls. Timeouts
+/// and connection failures are the transient kinds; an HTTP error status
+/// keeps its status code.
+pub fn classify_update_request(err: &reqwest::Error) -> UpdateError {
+    if err.is_timeout() {
+        return UpdateError::Timeout;
+    }
+    if err.is_connect() || source_has_transient_io(err) {
+        return UpdateError::Connection;
+    }
+    if err.is_status() {
+        return UpdateError::HttpStatus {
+            status: err.status().map(|s| s.as_u16()).unwrap_or(0),
+        };
+    }
+    UpdateError::Other { message: err.to_string() }
+}
+
+/// #81: classify an io error from reading the response body. reqwest wraps
+/// its own error inside `Response::read` errors; a raw timeout, dropped
+/// connection or truncated body is transient too.
+pub fn classify_update_io(err: &std::io::Error) -> UpdateError {
+    if let Some(inner) = err.get_ref().and_then(|e| e.downcast_ref::<reqwest::Error>()) {
+        return classify_update_request(inner);
+    }
+    if err.kind() == std::io::ErrorKind::TimedOut {
+        return UpdateError::Timeout;
+    }
+    if is_transient_io_kind(err.kind()) {
+        return UpdateError::Connection;
+    }
+    UpdateError::Io { message: err.to_string() }
+}
+
+fn is_transient_io_kind(kind: std::io::ErrorKind) -> bool {
+    use std::io::ErrorKind;
+    matches!(
+        kind,
+        ErrorKind::ConnectionRefused
+            | ErrorKind::ConnectionReset
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::NotConnected
+            | ErrorKind::TimedOut
+            | ErrorKind::UnexpectedEof
+    )
+}
+
+fn source_has_transient_io(err: &(dyn std::error::Error + 'static)) -> bool {
+    let mut source = err.source();
+    while let Some(e) = source {
+        if let Some(io) = e.downcast_ref::<std::io::Error>()
+            && is_transient_io_kind(io.kind())
+        {
+            return true;
+        }
+        source = e.source();
+    }
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -832,5 +1011,82 @@ mod tests {
         for bad in ["", "abc", "2026.13.01", "2026.0.9", "2026"] {
             assert_eq!(engine_age_days(bad, today), None, "stamp: {bad}");
         }
+    }
+
+    // --- #80/#81: "Update engine" failures -----------------------------------
+
+    #[test]
+    fn update_errors_carry_a_unique_key_and_an_english_sentence() {
+        let all = [
+            UpdateError::Timeout,
+            UpdateError::Connection,
+            UpdateError::ChecksumMismatch { expected: "a".into(), actual: "b".into() },
+            UpdateError::ChecksumMissing { asset: "yt-dlp_linux".into() },
+            UpdateError::ChecksumMalformed,
+            UpdateError::ChecksumUnavailable,
+            UpdateError::NoAsset { os: "linux".into() },
+            UpdateError::HttpStatus { status: 404 },
+            UpdateError::VerificationFailed { message: "not yt-dlp".into() },
+            UpdateError::Io { message: "disk".into() },
+            UpdateError::Other { message: "other".into() },
+        ];
+        let mut keys = std::collections::HashSet::new();
+        for err in &all {
+            assert!(keys.insert(err.key()), "duplicate key {}", err.key());
+            assert!(!err.sentence().is_empty(), "no sentence for {}", err.key());
+            assert!(!err.to_string().is_empty(), "no display for {}", err.key());
+        }
+    }
+
+    #[test]
+    fn update_error_wire_tag_matches_its_key() {
+        let cases = [
+            (UpdateError::Timeout, "timeout"),
+            (UpdateError::Connection, "connection"),
+            (UpdateError::ChecksumMalformed, "checksumMalformed"),
+            (UpdateError::ChecksumUnavailable, "checksumUnavailable"),
+        ];
+        for (err, key) in cases {
+            let value = serde_json::to_value(&err).unwrap();
+            assert_eq!(value["error"], key, "{err:?}");
+        }
+        let value = serde_json::to_value(UpdateError::ChecksumMissing {
+            asset: "yt-dlp_linux".into(),
+        })
+        .unwrap();
+        assert_eq!(value["error"], "checksumMissing");
+        assert_eq!(value["asset"], "yt-dlp_linux");
+    }
+
+    #[test]
+    fn only_timeout_and_connection_are_transient() {
+        assert!(UpdateError::Timeout.is_transient());
+        assert!(UpdateError::Connection.is_transient());
+        assert!(!UpdateError::ChecksumMismatch { expected: "a".into(), actual: "b".into() }.is_transient());
+        assert!(!UpdateError::ChecksumMissing { asset: "yt-dlp_linux".into() }.is_transient());
+        assert!(!UpdateError::ChecksumMalformed.is_transient());
+        assert!(!UpdateError::ChecksumUnavailable.is_transient());
+        assert!(!UpdateError::HttpStatus { status: 503 }.is_transient());
+        assert!(!UpdateError::Other { message: "x".into() }.is_transient());
+        // the transient sentences carry a retry hint
+        assert!(UpdateError::Timeout.sentence().contains("try again"));
+        assert!(UpdateError::Connection.sentence().contains("try again"));
+    }
+
+    #[test]
+    fn transient_io_kinds_classify_as_connection_and_timeout() {
+        let timed_out = std::io::Error::new(std::io::ErrorKind::TimedOut, "slow");
+        assert_eq!(classify_update_io(&timed_out), UpdateError::Timeout);
+        for kind in [
+            std::io::ErrorKind::ConnectionRefused,
+            std::io::ErrorKind::ConnectionReset,
+            std::io::ErrorKind::ConnectionAborted,
+            std::io::ErrorKind::UnexpectedEof,
+        ] {
+            let err = std::io::Error::new(kind, "dropped");
+            assert_eq!(classify_update_io(&err), UpdateError::Connection, "{kind:?}");
+        }
+        let disk = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "denied");
+        assert!(matches!(classify_update_io(&disk), UpdateError::Io { .. }));
     }
 }

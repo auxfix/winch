@@ -340,7 +340,7 @@ fn health_check(app: AppHandle, state: State<AppState>) -> health::HealthReport 
 }
 
 #[tauri::command(async)]
-fn update_engine(app: AppHandle, state: State<AppState>) -> Result<String, String> {
+fn update_engine(app: AppHandle, state: State<AppState>) -> Result<String, errors::UpdateError> {
     // X-3: the updater goes through the global proxy when one is configured
     let proxy = {
         let settings = lock(&state.store).load();
@@ -351,29 +351,37 @@ fn update_engine(app: AppHandle, state: State<AppState>) -> Result<String, Strin
         }
     };
     let os = if cfg!(windows) { "windows" } else { "linux" };
-    let json = updater::blocking_client(proxy.as_deref())?
-        .get(updater::latest_url())
-        .send()
-        .map_err(|e| e.to_string())?
-        .error_for_status()
-        .map_err(|e| e.to_string())?
-        .text()
-        .map_err(|e| e.to_string())?;
-    let pick = updater::pick_asset(&json, os).ok_or("no asset for this OS")?;
+    let client = updater::blocking_client(proxy.as_deref())
+        .map_err(|message| errors::UpdateError::Other { message })?;
+    let json = updater::fetch_release_json(&client)?;
+    let pick = updater::pick_asset(&json, os)
+        .ok_or_else(|| errors::UpdateError::NoAsset { os: os.to_string() })?;
+    // #80: the checksum list must come from the same release as the asset;
+    // a release without one is refused rather than activated unverified
+    let sums_url = pick
+        .sums_url
+        .as_deref()
+        .ok_or(errors::UpdateError::ChecksumUnavailable)?;
+    let sums = updater::fetch_sums(&client, sums_url)?;
     let data_dir = app
         .path()
         .app_data_dir()
         .unwrap_or_else(|_| std::env::temp_dir());
     let dest = data_dir.join(engine_file_name());
-    // download to a side file, verify it really is yt-dlp, then atomically
-    // replace: resolve_engine prefers app-data over the bundled copy, so a
-    // partial or wrong download written straight to `dest` would poison
-    // every later download until the user manually clears the override
-    updater::download_to_file(&pick.url, &dest, proxy.as_deref(), |candidate| {
+    // download to a side file, verify its SHA-256 against SHA2-256SUMS and
+    // that it really is yt-dlp, then atomically replace: resolve_engine
+    // prefers app-data over the bundled copy, so a partial, tampered or
+    // wrong download written straight to `dest` would poison every later
+    // download until the user manually clears the override
+    updater::download_engine(&client, &pick.url, &dest, &pick.asset, &sums, |candidate| {
         match health::probe_engine_version(candidate, Duration::from_secs(5)) {
             Some(v) if health::looks_like_ytdlp(&v) => Ok(()),
-            Some(v) => Err(format!("downloaded engine is not yt-dlp (reported: {v})")),
-            None => Err("downloaded engine failed verification".to_string()),
+            Some(v) => Err(errors::UpdateError::VerificationFailed {
+                message: format!("downloaded engine is not yt-dlp (reported: {v})"),
+            }),
+            None => Err(errors::UpdateError::VerificationFailed {
+                message: "downloaded engine failed verification".to_string(),
+            }),
         }
     })?;
     Ok(pick.tag)

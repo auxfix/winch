@@ -63,6 +63,7 @@ const EN = {
   HISTORY_DELETE_ERRORS: S.HISTORY_DELETE_ERRORS,
   TIME_REL: S.TIME_REL,
   ENGINE_HINTS: S.ENGINE_HINTS,
+  ENGINE_UPDATE_ERRORS: S.ENGINE_UPDATE_ERRORS,
   CLIPBOARD: S.CLIPBOARD,
   UPDATE: S.UPDATE,
   ABOUT: S.ABOUT,
@@ -454,6 +455,26 @@ const RU = {
     engineLabel: "Движок:",
     updateFailed: (msg: string) => `Не удалось обновить движок: ${msg}`,
     saveFailed: (msg: string) => `Не удалось сохранить: ${msg}`,
+  },
+  ENGINE_UPDATE_ERRORS: {
+    timeout:
+      "Сервер обновлений не ответил вовремя. Проверьте соединение и попробуйте ещё раз.",
+    connection:
+      "Не удалось связаться с сервером обновлений. Проверьте соединение и попробуйте ещё раз.",
+    checksumMismatch:
+      "Скачанный движок не совпал с опубликованной контрольной суммой. Прежний движок сохранён.",
+    checksumMissing:
+      "В опубликованном файле контрольных сумм нет записи для этой сборки движка. Прежний движок сохранён.",
+    checksumMalformed:
+      "Не удалось прочитать опубликованный файл контрольных сумм. Прежний движок сохранён.",
+    checksumUnavailable:
+      "Эта сборка движка не публикует файл контрольных сумм, поэтому обновление отклонено.",
+    noAsset: "Для этой системы нет обновления движка.",
+    httpStatus: "Сервер обновлений отклонил запрос. Попробуйте позже.",
+    verificationFailed:
+      "Скачанный движок не прошёл проверку. Прежний движок сохранён.",
+    io: "Не удалось сохранить обновление движка на диск.",
+    other: "Не удалось обновить движок.",
   },
   CLIPBOARD: {
     offer: (link: string) => `Скопирована ссылка: ${link}`,

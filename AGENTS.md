@@ -293,7 +293,22 @@ fix.
 - `src-tauri/src/health.rs` — preflight incl. `--version` identity probe
   (a file that exists but isn't yt-dlp must fail).
 - `src-tauri/src/{settings,history,updater}.rs` — atomic JSON stores and the
-  nightly updater (`.part` → verify → rename).
+  nightly updater. **Update engine** (#80/#81): `update_engine` fetches the
+  nightly release listing and `SHA2-256SUMS` from the same release, checks
+  the row for the picked asset (`yt-dlp_linux`/`yt-dlp.exe`) with
+  `updater::checksum_for`, streams the binary into `yt-dlp.part` under a
+  512 MiB cap (metadata 8 MiB, sums 1 MiB), hashes it (`sha2` crate,
+  `sha256_file`), and only on a matching digest probes it (`health`) and
+  atomically renames it into place (`updater::verify_and_install`); any
+  failure removes `.part` and keeps the previous engine. The checksum
+  proves **integrity against the publisher's list, not publisher
+  authenticity** (no `.sig` is checked). Timeouts: connect 10 s, metadata
+  30 s (`blocking_client`), engine download 300 s — plus a read-loop
+  deadline and byte cap on every body. Failures are typed
+  `errors::UpdateError` (`#[serde(tag = "error")]`), mapped to
+  `ENGINE_UPDATE_ERRORS` in `src/strings.ts`/`src/i18n.tsx` by
+  `SettingsTab`; `Timeout`/`Connection` are the transient classes. Tests
+  use local sockets and temp dirs only — never the network.
 - `src-tauri/src/history.rs` — the history store (PR 9): ONE JSON array,
   1,000-entry cap, oldest evicted first with its cached thumbnail under
   app-data `thumbnails/<id>` (filled at `load()` from one `read_dir`, so
@@ -334,9 +349,15 @@ fix.
   `Settings::default()` table.
 - **Update check is manual only.** `check_for_update` reads the fixed release
   manifest (`RELEASE_MANIFEST_URL`) through `updater::blocking_client(proxy)`
-  with a 10 s timeout; never call it on mount or automatically. External links
-  opened from the app go through `open_link` and must be added to
-  `allowed_external_url` (never to the CSP).
+  (connect timeout 10 s, overall 30 s); never call it on mount or
+  automatically. External links opened from the app go through `open_link`
+  and must be added to `allowed_external_url` (never to the CSP).
+- **Engine updates are verified and bounded (#80/#81).** `update_engine`
+  never installs a download without a matching `SHA2-256SUMS` row from the
+  same release and removes `.part` on every failure; every new updater
+  request needs a timeout + byte cap, and a new failure kind joins
+  `errors::UpdateError` plus both `ENGINE_UPDATE_ERRORS` dictionaries
+  (EN in `src/strings.ts`, RU in `src/i18n.tsx`).
 - Every settings read goes through the ONE migration function
   (`settings::migrate`) — schema version in the file, 0.0.x format migrates
   forward, unknown keys preserved, invalid value → default + one notice.
