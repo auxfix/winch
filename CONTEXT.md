@@ -2459,3 +2459,22 @@ Same branch (`fix/live-run`), found by the live end-to-end run on
   prompt gains the status sequence and dashboard regeneration;
   `docs/planning/README.md` gains "Keeping it current"; context 41 records
   the merge and the live page.
+
+### macOS engine dependency facts: the Intel FFmpeg deadline (ENG-FFM-01, issue #78, 2026-12-22)
+
+- First Q0 unit, started by the owner from the dashboard. Documentation only:
+  `docs/dependency-sources.md` (new) quotes the upstream notice from
+  ffmpeg.martin-riedl.de ("starting January 2027: no more release builds for
+  macOS Intel"; Intel snapshots already stopped in January 2026), tabulates
+  the source, checksum file, resolved URL, version, size, SHA-256 and licence
+  of all seven downloads behind the DMG's four binaries, and pins the newest
+  Intel release build: 9.1 of 2026-11-20, `ffmpeg.zip`
+  `35b3d82c…c51f1e`, `ffprobe.zip` `41ca7b7c…074ad`.
+- Only the universal DMG is at risk: `scripts/fetch-engine.sh macos` needs an
+  amd64 FFmpeg; Linux and Windows take FFmpeg-Builds. Whether the Intel files
+  stay downloadable after the cutoff is not stated upstream and is recorded
+  as unverified. The replacement is decision D-01 in #79.
+- All seven files were downloaded and their SHA-256 confirmed on 2026-12-22;
+  `-version`/`-L` lines come from the macOS job of run 51013888899. No script
+  changed; tests unchanged (cargo 289, vitest 175, site 42). Record:
+  `docs/context/42_macos_dependency_facts.context.md`.
