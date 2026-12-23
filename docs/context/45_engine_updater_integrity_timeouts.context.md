@@ -183,8 +183,26 @@ under D-14, so it also proves the automatic tag):
 - Tag baseline: `Auto tag` already ran once on `main` (`a19c3ad`, CI run
   51086595976) and logged `v0.1.4 already exists — nothing to do`; v0.1.5 is
   the first merge that must create a tag and dispatch the tag run.
-- Release/CI evidence (main run, auto-tag log, tag run, C-12/C-13/C-14
-  checks) is recorded on #80/#81 and #138 once the owner merges.
+- **Release (2026-12-23):** PR #142 merged as `abe7ff0`. Main CI run
+  [51091379698](https://github.com/auxfix/winch/actions/runs/51091379698) —
+  macOS capacity-cancelled on attempts 1–3 (the automatic re-queue stops at
+  three; the run sat red overnight), manual `gh run rerun --failed`; attempt
+  4 green including `Release rehearsal` and **`Auto tag`**. The first real
+  automatic tag: `AUTO-TAG plan: create annotated tag v0.1.5 on abe7ff0…` →
+  `[new tag] v0.1.5 -> v0.1.5` → `AUTO-TAG: created v0.1.5 … and dispatched
+  the tag run`. Tag run
+  [51345981615](https://github.com/auxfix/winch/actions/runs/51345981615)
+  success attempt 1; [Winch v0.1.5](https://github.com/auxfix/winch/releases/tag/v0.1.5)
+  published 2026-12-23T13:53:53Z (Latest).
+- **C-12:** 4 installers + `SHA256SUMS`, all URLs 200, `sha256sum -c` 4/4;
+  release and `releases` branch `latest.json` byte-identical (SHA-256
+  `c22cddaf3875d4c4b0b26724d87b05c521c9d579861e51e12967a7184d73f283`,
+  schema 1, latest v0.1.5, 6 releases). **C-13:** v0.1.4 notes open with
+  "Superseded by Winch v0.1.5". **C-14:** manual site Deploy
+  [51349523422](https://github.com/auxfix/winch-site/actions/runs/51349523422)
+  success; live `/`, `/ru/`, `/versions/`, `/ru/versions/` show v0.1.5.
+- #80, #81 and #138 closed as completed and moved to Done; branch deleted.
+  Row-by-row record: `docs/verification.md` §12.
 
 ## How to work with it
 
@@ -217,12 +235,15 @@ under D-14, so it also proves the automatic tag):
   next updater unit.
 - **#82** (single-flight / interrupted-update recovery) and **#84**
   (regression matrix) remain separate Q0 units.
-- **Live release proof pending the owner's merge:** push of `v0.1.5` by the
-  `Auto tag` job, the dispatched tag run, Release job artifacts, C-12
-  (4 installers + SHA256SUMS), C-13 (v0.1.4 notes superseded) and C-14
-  (site shows v0.1.5) are verified after merge and recorded on the issues;
-  #138 moves from Verification to Done when the auto-tag log shows the tag
-  created and the tag run is green.
+- **The release shipped without screenshots** (v0.1.4 had three): none were
+  captured for this unit; the notes' download table and `<!-- pipelines -->`
+  links are the only visuals.
+- **A red `main` run can wait for a human after three capacity cancels** —
+  the re-queue workflow stops there and the auto tag depends on the run;
+  this release lost ~18 hours to it. Worth folding into #85 (tag-run
+  re-queue fix) or the re-queue script's `main` behaviour.
+- **The release does not trigger a site deploy** (the dispatch secret is
+  absent); C-14 always needs a manual `gh workflow run deploy.yml`.
 - **Windows/macOS compilation of `update_engine`** is exercised only by the
   CI Rust/bundle jobs on this PR (the Linux local run compiles neither
   `cfg(windows)` branch nor macOS-specific paths).
