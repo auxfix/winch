@@ -315,3 +315,55 @@ proxy in Settings first — Winch never installs or changes one.
 - Issues #22/#24/#38/#10 closed as completed and moved to Done on board #3;
   merged branches deleted. Not verified: manual Windows/macOS windowed app,
   native clipboard read on a real desktop, signing/notarization.
+
+## 12. v0.1.5 built-app drive and release (2026-12-22/23)
+
+Build: the Linux **debug** binary of the PR #142 branch on Xvfb `:98`
+(`GDK_BACKEND=x11`, `WAYLAND_DISPLAY` unset, isolated `XDG_CONFIG_HOME` /
+`XDG_DATA_HOME` / `HOME`, Vite dev server on 1420 because a debug build loads
+`devUrl`), previous engine `2026.12.10.232943` copied into the isolated
+app-data directory. Input through XTEST.
+
+| Check | Result | Date |
+| --- | --- | --- |
+| Update engine, first attempt | **failed**: button stuck on "Updating…", app log `thread 'tokio-rt-worker' panicked … Cannot drop a runtime in a context where blocking is not allowed` — a `reqwest::blocking::Client` built/dropped inside `#[tauri::command(async)]` (tokio worker) | 2026-12-22 |
+| Check for updates, first attempt | same panic | 2026-12-22 |
+| Fix | `update_engine`, `check_for_update`, `test_proxy` became `async fn`s running their blocking bodies in `tauri::async_runtime::spawn_blocking` (`updater::run_blocking`); regression test added | 2026-12-22 |
+| Test connection, after fix | no panic, request completes | 2026-12-22 |
+| Check for updates, after fix | "You have the latest version (v0.1.5)." | 2026-12-22 |
+| Update engine, after fix | finished in ~6 s; UI `Engine: 2026.12.18.232715 (user)`; app-data `yt-dlp` SHA-256 `518a0e9b76f047eb12c4a08446e56a9c9e8ab8e1d277ec1e0fba635e54eb651f` = the live `SHA2-256SUMS` row for `yt-dlp_linux`; no `.part` left; no panic | 2026-12-22 |
+
+Not exercised live: a forced failed update through the GUI (checksum
+mismatch, timeout — unit tests cover them with local sockets), Windows and
+macOS.
+
+- PR #142 merged by the owner as `abe7ff0`. Main CI run
+  [51091379698](https://github.com/auxfix/winch/actions/runs/51091379698):
+  Frontend, Rust, Linux and Windows green on attempt 1; the macOS bundle was
+  capacity-cancelled on attempts 1–3 (the automatic re-queue stops after
+  three), a manual `gh run rerun --failed` started **attempt 4**, which
+  succeeded together with `Release rehearsal` and **`Auto tag`**.
+- `Auto tag` (first real run; `ci-report/ci-report-auto-tag/auto-tag.log`):
+  `AUTO-TAG plan: create annotated tag v0.1.5 on abe7ff0… and dispatch ci.yml
+  on v0.1.5` → `[new tag] v0.1.5 -> v0.1.5` → `AUTO-TAG: created v0.1.5 on
+  abe7ff0… and dispatched the tag run`.
+- Tag run [51345981615](https://github.com/auxfix/winch/actions/runs/51345981615)
+  **success on attempt 1** (all bundles, Release, CI report).
+- Release [Winch v0.1.5](https://github.com/auxfix/winch/releases/tag/v0.1.5)
+  published 2026-12-23T13:53:53Z, marked Latest, six assets (4 installers,
+  SHA256SUMS, latest.json — no screenshots this release).
+- **C-12:** all four installers and `SHA256SUMS` downloaded (HTTP 200) and
+  `sha256sum -c SHA256SUMS` matched **4/4**; release and `releases` branch
+  `latest.json` byte-identical (SHA-256
+  `c22cddaf3875d4c4b0b26724d87b05c521c9d579861e51e12967a7184d73f283`),
+  schema 1, `latest: v0.1.5`, six releases listed.
+- **C-13:** published v0.1.4 notes carry a "Superseded by Winch v0.1.5" line
+  at the top.
+- **C-14:** manual site Deploy run
+  [51349523422](https://github.com/auxfix/winch-site/actions/runs/51349523422)
+  success (the release dispatches no site deploy — the secret is absent).
+  Live `/`, `/ru/`, `/versions/`, `/ru/versions/` return 200 with v0.1.5 and
+  `Winch_0.1.5_*` asset names; the AppImage and Windows installer links
+  answer 200.
+- #80, #81 and #138 closed as completed and Done on board #3; branch deleted.
+
