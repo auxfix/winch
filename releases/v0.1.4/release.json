@@ -1,0 +1,63 @@
+{
+  "version": "0.1.4",
+  "tag": "v0.1.4",
+  "title": "Winch v0.1.4 — Russian interface, About box, updates and clipboard preview",
+  "publishedAt": "2026-12-17T17:22:06Z",
+  "prerelease": false,
+  "notesUrl": "https://github.com/auxfix/winch/releases/tag/v0.1.4",
+  "highlights": [
+    "English and Russian interface — switch the language instantly in Settings → Interface, or follow the system language",
+    "About box with the app version, \"Powered by yt-dlp\", project links and the neutral disclaimer",
+    "\"Check for updates\" button that reads the release manifest only when clicked and opens the download page",
+    "Optional clipboard watcher (off by default) offers to preview a copied link — nothing downloads by itself"
+  ],
+  "requirements": {
+    "windows": "Windows 10 or newer on x64; the Microsoft Edge WebView2 Runtime is fetched by the installer when missing",
+    "macos": "macOS 12 or newer; one universal build for Apple Silicon and Intel",
+    "linux": "x86_64 with WebKitGTK 4.1, which current desktop distributions ship"
+  },
+  "screenshots": [],
+  "assets": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "appimage",
+      "name": "Winch_0.1.4_amd64.AppImage",
+      "bytes": 296606200,
+      "sha256": "199affa2a8d6cdcf3e9b17676ebf07e9b0f7233d0605906430f705d882f84afe",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.4/Winch_0.1.4_amd64.AppImage",
+      "mirrors": []
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "deb",
+      "name": "Winch_0.1.4_amd64.deb",
+      "bytes": 237647910,
+      "sha256": "60b25eeabaa67b953adbca5c9dce5b270cb05fce36e5fbb7b357d07d21d1d4f6",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.4/Winch_0.1.4_amd64.deb",
+      "mirrors": []
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "dmg",
+      "name": "Winch_0.1.4_universal.dmg",
+      "bytes": 255399231,
+      "sha256": "b21bc2c562466cbb5592793d368ef55faff1e2e5796d96cc56811e44f1e2f71f",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.4/Winch_0.1.4_universal.dmg",
+      "mirrors": [],
+      "archNote": "universal binary: x86_64 + arm64"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "nsis",
+      "name": "Winch_0.1.4_x64-setup.exe",
+      "bytes": 156695680,
+      "sha256": "eb33440732e4cb195a1be06ce1afbf3629abfafa5527e6f3afb0141119c2e8d9",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.4/Winch_0.1.4_x64-setup.exe",
+      "mirrors": []
+    }
+  ]
+}

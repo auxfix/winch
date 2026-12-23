@@ -1,0 +1,63 @@
+{
+  "version": "0.1.5",
+  "tag": "v0.1.5",
+  "title": "Winch v0.1.5 — verified, time-bounded engine updates",
+  "publishedAt": "2026-12-23T13:53:53Z",
+  "prerelease": false,
+  "notesUrl": "https://github.com/auxfix/winch/releases/tag/v0.1.5",
+  "highlights": [
+    "\"Update engine\" now verifies the downloaded yt-dlp against the SHA2-256SUMS published with the same nightly release before it replaces the engine — a wrong, tampered or truncated download never becomes the engine Winch runs",
+    "A failed update keeps the previous engine: a checksum mismatch, a missing checksum row, an unreadable checksum list or a failed probe leaves the installed engine untouched and removes the partial file",
+    "Every updater request is bounded — connect timeout, overall request timeout and a byte cap — so a stalled server ends with a clear message and the button becomes usable again instead of hanging",
+    "Timeout and connection failures are reported as transient errors in English and Russian, with a retry hint"
+  ],
+  "requirements": {
+    "windows": "Windows 10 or newer on x64; the Microsoft Edge WebView2 Runtime is fetched by the installer when missing",
+    "macos": "macOS 12 or newer; one universal build for Apple Silicon and Intel",
+    "linux": "x86_64 with WebKitGTK 4.1, which current desktop distributions ship"
+  },
+  "screenshots": [],
+  "assets": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "appimage",
+      "name": "Winch_0.1.5_amd64.AppImage",
+      "bytes": 296749560,
+      "sha256": "d0aedb65e02596b869b2f676f9edc2b3dcd72b1b742418af2798084dfda7bdf2",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.5/Winch_0.1.5_amd64.AppImage",
+      "mirrors": []
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "deb",
+      "name": "Winch_0.1.5_amd64.deb",
+      "bytes": 237650070,
+      "sha256": "20a345eafde07f8312c8f51fa63d3ee3636f9e7532a2ab2f3ffe7210fc777704",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.5/Winch_0.1.5_amd64.deb",
+      "mirrors": []
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "dmg",
+      "name": "Winch_0.1.5_universal.dmg",
+      "bytes": 255074801,
+      "sha256": "64d9034469f090ca2da54cd7a6f32dfe6dc06fb09f3ddb75dc0a8bd2ca69177c",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.5/Winch_0.1.5_universal.dmg",
+      "mirrors": [],
+      "archNote": "universal binary: x86_64 + arm64"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "nsis",
+      "name": "Winch_0.1.5_x64-setup.exe",
+      "bytes": 156896596,
+      "sha256": "5606f3e9794aec8a5fa294c8e050e13bc475b27b3e700cdf1b96a207f0484392",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.5/Winch_0.1.5_x64-setup.exe",
+      "mirrors": []
+    }
+  ]
+}

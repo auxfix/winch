@@ -1,0 +1,63 @@
+{
+  "version": "0.1.3",
+  "tag": "v0.1.3",
+  "title": "Winch v0.1.3 — numbered filenames and legal information",
+  "publishedAt": "2026-12-17T14:59:31Z",
+  "prerelease": false,
+  "notesUrl": "https://github.com/auxfix/winch/releases/tag/v0.1.3",
+  "highlights": [
+    "Instagram profile downloads no longer overwrite each other — duplicate titles get Chrome-style numbers (1), (2) inside the platform folder",
+    "Legal information is separated from marketing — LEGAL.md and LEGAL_CHANGELOG.md in the repository and dedicated English and Russian /legal/ pages on the landing site",
+    "README and FAQ wording is neutral, with a dependency-licence table, a complaint-response template and a legal changelog",
+    "Accessibility checks now cover both legal pages (8 URLs); the suite stays at cargo 287, vitest 160 and site 42 tests"
+  ],
+  "requirements": {
+    "windows": "Windows 10 or newer on x64; the Microsoft Edge WebView2 Runtime is fetched by the installer when missing",
+    "macos": "macOS 12 or newer; one universal build for Apple Silicon and Intel",
+    "linux": "x86_64 with WebKitGTK 4.1, which current desktop distributions ship"
+  },
+  "screenshots": [],
+  "assets": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "appimage",
+      "name": "Winch_0.1.3_amd64.AppImage",
+      "bytes": 296581624,
+      "sha256": "656fb31c7bee894c72b9eb959abf9fce3060d39a48bb1658d21ca41f9973855c",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.3/Winch_0.1.3_amd64.AppImage",
+      "mirrors": []
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "deb",
+      "name": "Winch_0.1.3_amd64.deb",
+      "bytes": 237625038,
+      "sha256": "385e03a17149f11212f0d495d687d8aaa16cf7ac53818be723fbe853e7c44a72",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.3/Winch_0.1.3_amd64.deb",
+      "mirrors": []
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "dmg",
+      "name": "Winch_0.1.3_universal.dmg",
+      "bytes": 255388931,
+      "sha256": "d99154b09a017cee422d07f04558b438d24375e705e9c9405c16f5b7e7eb8931",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.3/Winch_0.1.3_universal.dmg",
+      "mirrors": [],
+      "archNote": "universal binary: x86_64 + arm64"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "nsis",
+      "name": "Winch_0.1.3_x64-setup.exe",
+      "bytes": 156677218,
+      "sha256": "36df8e49d3206c84e068732f866e306fa827a87fe5b58754115b37e02e88f28b",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.3/Winch_0.1.3_x64-setup.exe",
+      "mirrors": []
+    }
+  ]
+}

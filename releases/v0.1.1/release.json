@@ -1,0 +1,63 @@
+{
+  "version": "0.1.1",
+  "tag": "v0.1.1",
+  "title": "Winch v0.1.1 — bug-fix release",
+  "publishedAt": "2026-12-16T15:12:26Z",
+  "prerelease": false,
+  "notesUrl": "https://github.com/auxfix/winch/releases/tag/v0.1.1",
+  "highlights": [
+    "Video downloads now pick the best video + audio up to the chosen resolution, not a low-res fallback",
+    "Cookie-free by default — Chrome's cookie store is touched only when you choose it",
+    "The newest queue item sits on top, rows show thumbnails, and details expanders work on Windows",
+    "Larger, responsive layout, no hover shifts, a centred theme icon, and no flashing console windows on Windows"
+  ],
+  "requirements": {
+    "windows": "Windows 10 or newer on x64; the Microsoft Edge WebView2 Runtime is fetched by the installer when missing",
+    "macos": "macOS 12 or newer; one universal build for Apple Silicon and Intel",
+    "linux": "x86_64 with WebKitGTK 4.1, which current desktop distributions ship"
+  },
+  "screenshots": [],
+  "assets": [
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "appimage",
+      "name": "Winch_0.1.1_amd64.AppImage",
+      "bytes": 296626680,
+      "sha256": "df51046f6eb9f9e31a3ed5ecd56169f7ed3cf7cfa095f2851241aec8e93a3ce1",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.1/Winch_0.1.1_amd64.AppImage",
+      "mirrors": []
+    },
+    {
+      "os": "linux",
+      "arch": "x86_64",
+      "kind": "deb",
+      "name": "Winch_0.1.1_amd64.deb",
+      "bytes": 237603620,
+      "sha256": "2e4444d424b17e360df3260733eec7ac5b57b3ad37f0946bba9b78ee61083939",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.1/Winch_0.1.1_amd64.deb",
+      "mirrors": []
+    },
+    {
+      "os": "macos",
+      "arch": "x86_64",
+      "kind": "dmg",
+      "name": "Winch_0.1.1_universal.dmg",
+      "bytes": 255369758,
+      "sha256": "82d0f8e1c3abbdf022a7b283aff10c6d66beeb057ef078b24f43cd51b0e1bb8a",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.1/Winch_0.1.1_universal.dmg",
+      "mirrors": [],
+      "archNote": "universal binary: x86_64 + arm64"
+    },
+    {
+      "os": "windows",
+      "arch": "x86_64",
+      "kind": "nsis",
+      "name": "Winch_0.1.1_x64-setup.exe",
+      "bytes": 156692216,
+      "sha256": "75b6503db21edad8d55696ca8caa4099ec18f3817ba898496d7361e5afeffe00",
+      "url": "https://github.com/auxfix/winch/releases/download/v0.1.1/Winch_0.1.1_x64-setup.exe",
+      "mirrors": []
+    }
+  ]
+}
