@@ -1,0 +1,9 @@
+check-context self-test: PASS — broken index target
+check-context self-test: PASS — unindexed iteration file
+check-context self-test: PASS — numbering gap
+check-context self-test: PASS — broken relative link
+check-context self-test: PASS — missing template section
+check-context self-test: PASS — AGENTS referenced script missing
+check-context self-test: PASS — manifest version disagreement
+check-context self-test: PASS — release notes missing marker
+check-context self-test: OK — all 8 deliberate failures detected

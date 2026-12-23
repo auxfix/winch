@@ -1,0 +1,16 @@
+Fetching engine set for: windows
+- yt-dlp (yt-dlp.exe, nightly)
+  verified yt-dlp.exe (sha256 a43298ed80e0b321…)
+- ffmpeg + ffprobe
+  verified ffmpeg-master-latest-win64-gpl.zip (sha256 0248fc1176b5e8e0…)
+- deno (deno-x86_64-pc-windows-msvc.zip)
+  verified deno-x86_64-pc-windows-msvc.zip (sha256 a450f28de01bcad4…)
+Engine ready in /d/a/winch/winch/src-tauri/engine:
+total 460109
+drwxr-xr-x 1 runneradmin 197121         0 Dec 22 15:09 .
+drwxr-xr-x 1 runneradmin 197121         0 Dec 22 15:09 ..
+-rw-r--r-- 1 runneradmin 197121       359 Dec 22 15:04 README.txt
+-rwxr-xr-x 1 runneradmin 197121 101156128 Dec 22 12:50 deno.exe
+-rwxr-xr-x 1 runneradmin 197121 173312512 Dec 21 22:11 ffmpeg.exe
+-rwxr-xr-x 1 runneradmin 197121 173093888 Dec 21 22:11 ffprobe.exe
+-rwxr-xr-x 1 runneradmin 197121  23576103 Dec 22 15:09 yt-dlp.exe

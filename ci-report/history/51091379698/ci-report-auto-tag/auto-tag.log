@@ -1,0 +1,5 @@
+AUTO-TAG plan: create annotated tag v0.1.5 on abe7ff0a1c2fa1628b0f46c1805d0890aed6a6dc (feat(updater): verify engine downloads against SHA2-256SUMS and bound network operations; release v0.1.5 (#80, #81)) and dispatch ci.yml on v0.1.5
+To https://github.com/auxfix/winch
+ * [new tag]         v0.1.5 -> v0.1.5
+https://github.com/auxfix/winch/actions/runs/51345981615
+AUTO-TAG: created v0.1.5 on abe7ff0a1c2fa1628b0f46c1805d0890aed6a6dc and dispatched the tag run

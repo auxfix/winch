@@ -1,0 +1,26 @@
+ok   - dry-run succeeds
+ok   - dry-run logs the plan
+ok   - dry-run says nothing was done
+ok   - dry-run does not tag, push or dispatch
+ok   - apply succeeds
+ok   - apply creates the annotated tag on the commit
+ok   - apply pushes the tag ref
+ok   - apply dispatches ci.yml on the tag
+ok   - the plan is logged before the action
+ok   - existing tag exits 0
+ok   - existing tag logs nothing to do
+ok   - existing tag does not tag, push or dispatch
+ok   - mismatched manifests fail
+ok   - mismatched manifests name the disagreement
+ok   - mismatched manifests do not tag, push or dispatch
+ok   - lockfile root-package mismatch fails
+ok   - HEAD != GITHUB_SHA fails
+ok   - HEAD mismatch does not tag, push or dispatch
+ok   - failed ls-remote fails
+ok   - failed ls-remote does not tag, push or dispatch
+ok   - transient dispatch failure is retried
+ok   - the retry logs the failed attempt
+ok   - the dispatch was attempted three times
+ok   - persistent dispatch failure fails
+ok   - the tag was pushed before the dispatch gave up
+test-auto-tag: OK — all checks passed
